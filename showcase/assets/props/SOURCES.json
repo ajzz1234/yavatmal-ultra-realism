@@ -1,0 +1,449 @@
+{
+ "street_food_cart.glb": {
+  "source_page": "https://mint.gg/free-3d-models/street-food-cart",
+  "license": "CC0 1.0 Universal (Public Domain Dedication) - https://creativecommons.org/publicdomain/zero/1.0/",
+  "triangles": 18704,
+  "bytes": 1696016,
+  "what": "two-wheeled vendor handcart with striped canopy",
+  "description": "A two-wheeled vendor cart with a plain silver-grey box body and a raised lid on top, sheltered by a red and white striped canopy on four thin poles. A push handle with a black grip extends from one end, and the spoked wheels have black tyres. Use it for street scenes, parks, fairs and city games.",
+  "real_size_m": {
+   "height": 2.0
+  },
+  "delivered_bbox_m_xyz": [
+   0.853,
+   1.899,
+   1.728
+  ],
+  "note": "Model delivered normalised to ~1.9 m longest axis: scale to real_size_m. Facing not stated on page; longest delivered axis is the model length.",
+  "facing": "not stated"
+ },
+ "market_stall.glb": {
+  "source_page": "https://mint.gg/free-3d-models/wooden-market-stall",
+  "license": "CC0 1.0 Universal (Public Domain Dedication) - https://creativecommons.org/publicdomain/zero/1.0/",
+  "triangles": 18804,
+  "bytes": 2182624,
+  "what": "wooden market stall",
+  "description": "Stylized market stall built from four wooden posts, a planked counter with dark metal corner brackets and a pitched roof painted in red and cream stripes. The wood has hand-painted grain and light wear. Place it in medieval towns, village markets, festival scenes and fantasy game environments.",
+  "real_size_m": {
+   "height": 2.0
+  },
+  "delivered_bbox_m_xyz": [
+   1.649,
+   1.893,
+   1.637
+  ],
+  "note": "Model delivered normalised to ~1.9 m longest axis: scale to real_size_m. Facing not stated on page; longest delivered axis is the model length.",
+  "facing": "not stated"
+ },
+ "newsstand_kiosk.glb": {
+  "source_page": "https://mint.gg/free-3d-models/street-newsstand-kiosk",
+  "license": "CC0 1.0 Universal (Public Domain Dedication) - https://creativecommons.org/publicdomain/zero/1.0/",
+  "triangles": 19802,
+  "bytes": 1980492,
+  "what": "street newsstand kiosk (use as chai/paan kiosk)",
+  "description": "A green metal street kiosk with a closed roller shutter, a green and white striped awning on gray arms and a blank sign panel on the roof fascia. Angled display racks are fixed to the side and a wire shelf to the front, all on a gray slab. Good for city sidewalks and street scenes.",
+  "real_size_m": {
+   "height": 2.3
+  },
+  "delivered_bbox_m_xyz": [
+   1.496,
+   1.895,
+   1.572
+  ],
+  "note": "Model delivered normalised to ~1.9 m longest axis: scale to real_size_m. Facing not stated on page; longest delivered axis is the model length.",
+  "facing": "not stated"
+ },
+ "cow.glb": {
+  "source_page": "https://mint.gg/free-3d-models/brahman-cow",
+  "license": "CC0 1.0 Universal (Public Domain Dedication) - https://creativecommons.org/publicdomain/zero/1.0/",
+  "triangles": 19884,
+  "bytes": 1590004,
+  "what": "Brahman (zebu) cow",
+  "description": "This realistic Brahman cow has a white coat, a prominent hump over the shoulders, loose skin folding under the neck and drooping pinkish ears. Short dark horns, a black muzzle, dark hooves and a black-tipped tail add contrast to the pale body. Works as livestock in farm and village scenes, agriculture education, game environments and nature animations.",
+  "real_size_m": {
+   "length": 2.0
+  },
+  "delivered_bbox_m_xyz": [
+   0.627,
+   1.533,
+   1.902
+  ],
+  "note": "Model delivered normalised to ~1.9 m longest axis: scale to real_size_m. Facing not stated on page; longest delivered axis is the model length.",
+  "facing": "not stated"
+ },
+ "buffalo.glb": {
+  "source_page": "https://mint.gg/free-3d-models/domestic-water-buffalo",
+  "license": "CC0 1.0 Universal (Public Domain Dedication) - https://creativecommons.org/publicdomain/zero/1.0/",
+  "triangles": 19900,
+  "bytes": 1631672,
+  "what": "domestic water buffalo",
+  "description": "This domestic water buffalo stands square with a heavy slate-gray body, a pale band on the throat, and long horns sweeping back in wide gray curves. The lower legs are lighter with muddy brown hooves. Suitable for farm and rice paddy scenes, rural Asian village settings, livestock displays, and background animals in games.",
+  "real_size_m": {
+   "length": 2.1
+  },
+  "delivered_bbox_m_xyz": [
+   1.075,
+   1.63,
+   1.909
+  ],
+  "note": "Model delivered normalised to ~1.9 m longest axis: scale to real_size_m. Facing not stated on page; longest delivered axis is the model length.",
+  "facing": "not stated"
+ },
+ "goat.glb": {
+  "source_page": "https://mint.gg/free-3d-models/farm-goat",
+  "license": "CC0 1.0 Universal (Public Domain Dedication) - https://creativecommons.org/publicdomain/zero/1.0/",
+  "triangles": 19414,
+  "bytes": 1758896,
+  "what": "farm goat",
+  "description": "A white goat stands on four slender legs with dark hooves, curved tan horns, upright ears, a short beard and a raised tail. Its smooth coat and gentle face give it a clean, realistic look. Use it in farm and barnyard scenes, petting zoo games, children's animation and rural landscape dressing.",
+  "real_size_m": {
+   "length": 0.95
+  },
+  "delivered_bbox_m_xyz": [
+   0.563,
+   1.74,
+   1.906
+  ],
+  "note": "Model delivered normalised to ~1.9 m longest axis: scale to real_size_m. Facing not stated on page; longest delivered axis is the model length.",
+  "facing": "not stated"
+ },
+ "dog.glb": {
+  "source_page": "https://mint.gg/free-3d-models/shiba-inu-dog",
+  "license": "CC0 1.0 Universal (Public Domain Dedication) - https://creativecommons.org/publicdomain/zero/1.0/",
+  "triangles": 19278,
+  "bytes": 1964060,
+  "what": "Shiba Inu dog (stand-in for street dog)",
+  "description": "A realistic Shiba Inu stands on all four legs with its head turned slightly to the side. The coat is a warm red-orange with cream markings on the muzzle, cheeks, chest and paws, and the pointed upright ears and tightly curled tail are clearly modeled. Suited to pet games, home scene dressing, AR pet previews, animation and veterinary or breed teaching material.",
+  "real_size_m": {
+   "length": 0.7
+  },
+  "delivered_bbox_m_xyz": [
+   0.626,
+   1.735,
+   1.897
+  ],
+  "note": "Model delivered normalised to ~1.9 m longest axis: scale to real_size_m. Facing not stated on page; longest delivered axis is the model length.",
+  "facing": "not stated"
+ },
+ "plastic_table.glb": {
+  "source_page": "https://mint.gg/free-3d-models/plastic-folding-table",
+  "license": "CC0 1.0 Universal (Public Domain Dedication) - https://creativecommons.org/publicdomain/zero/1.0/",
+  "triangles": 19072,
+  "bytes": 1351740,
+  "what": "plastic folding table",
+  "description": "A rectangular folding table with a white molded plastic top and rounded corners, supported by dark gray tubular steel legs. Each end has a U-shaped leg frame with a crossbar, bent feet with black caps, and hinged braces underneath. Handy for event and banquet scenes, garage or classroom interiors, trade show booths, and product mockups.",
+  "real_size_m": {
+   "width": 1.5
+  },
+  "delivered_bbox_m_xyz": [
+   1.91,
+   0.92,
+   1.016
+  ],
+  "note": "Model delivered normalised to ~1.9 m longest axis: scale to real_size_m. Facing not stated on page; longest delivered axis is the model length.",
+  "facing": "not stated"
+ },
+ "wooden_crate.glb": {
+  "source_page": "https://mint.gg/free-3d-models/wooden-crate",
+  "license": "CC0 1.0 Universal (Public Domain Dedication) - https://creativecommons.org/publicdomain/zero/1.0/",
+  "triangles": 18962,
+  "bytes": 1639036,
+  "what": "wooden crate",
+  "description": "Pale horizontal planks form the sides of this closed wooden crate, with matching light boards across the top. Darker square posts reinforce the corners, and small knots and fastener marks punctuate the otherwise plain faces. Stack crates on a loading dock or place one in a storeroom as a game prop.",
+  "real_size_m": {
+   "width": 0.6
+  },
+  "delivered_bbox_m_xyz": [
+   1.917,
+   1.426,
+   1.688
+  ],
+  "note": "Model delivered normalised to ~1.9 m longest axis: scale to real_size_m. Facing not stated on page; longest delivered axis is the model length.",
+  "facing": "not stated"
+ },
+ "plastic_barrel.glb": {
+  "source_page": "https://mint.gg/free-3d-models/blue-plastic-barrel",
+  "license": "CC0 1.0 Universal (Public Domain Dedication) - https://creativecommons.org/publicdomain/zero/1.0/",
+  "triangles": 19768,
+  "bytes": 1174368,
+  "what": "blue plastic barrel / water drum",
+  "description": "Bright blue plastic drum with a slightly bulging body, two molded reinforcing ribs and a flat lid fitted with four dark bung caps. A black clamp ring with a metal latch secures the lid around the rim. Fits warehouse, factory, farm and construction scenes, and works as a cover object or storage prop in shooters and survival games.",
+  "real_size_m": {
+   "height": 0.9
+  },
+  "delivered_bbox_m_xyz": [
+   1.364,
+   1.89,
+   1.383
+  ],
+  "note": "Model delivered normalised to ~1.9 m longest axis: scale to real_size_m. Facing not stated on page; longest delivered axis is the model length.",
+  "facing": "not stated"
+ },
+ "wheeled_bin.glb": {
+  "source_page": "https://mint.gg/free-3d-models/wheeled-trash-bin",
+  "license": "CC0 1.0 Universal (Public Domain Dedication) - https://creativecommons.org/publicdomain/zero/1.0/",
+  "triangles": 19186,
+  "bytes": 1179448,
+  "what": "wheeled trash bin",
+  "description": "Dark green plastic wheelie bin with a hinged lid, two black wheels at the back and an embossed recycling symbol on the front. The body tapers toward the base and has a molded recess near the bottom. A practical street prop for city scenes, alleyways, suburban driveways and game environments.",
+  "real_size_m": {
+   "height": 1.05
+  },
+  "delivered_bbox_m_xyz": [
+   1.146,
+   1.905,
+   1.309
+  ],
+  "note": "Model delivered normalised to ~1.9 m longest axis: scale to real_size_m. Facing not stated on page; longest delivered axis is the model length.",
+  "facing": "not stated"
+ },
+ "street_bin.glb": {
+  "source_page": "https://mint.gg/free-3d-models/metal-street-trash-can",
+  "license": "CC0 1.0 Universal (Public Domain Dedication) - https://creativecommons.org/publicdomain/zero/1.0/",
+  "triangles": 19156,
+  "bytes": 1342132,
+  "what": "metal street trash can",
+  "description": "Green from top to bottom, this cylindrical bin has evenly spaced vertical slats, a domed lid with a round opening, and a solid ring base. The smooth, slightly glossy finish gives it a clean, simple appearance. Works as street furniture in city scenes, park dressing, urban game levels, and architectural visualizations.",
+  "real_size_m": {
+   "height": 0.9
+  },
+  "delivered_bbox_m_xyz": [
+   1.072,
+   1.895,
+   1.073
+  ],
+  "note": "Model delivered normalised to ~1.9 m longest axis: scale to real_size_m. Facing not stated on page; longest delivered axis is the model length.",
+  "facing": "not stated"
+ },
+ "traffic_cone.glb": {
+  "source_page": "https://mint.gg/free-3d-models/orange-traffic-cone",
+  "license": "CC0 1.0 Universal (Public Domain Dedication) - https://creativecommons.org/publicdomain/zero/1.0/",
+  "triangles": 19368,
+  "bytes": 1135600,
+  "what": "orange traffic cone",
+  "description": "Here is a standard orange traffic cone with two white reflective bands and a square black rubber base. The surfaces show light scuffs and dirt for a used, realistic look. Place it in road work scenes, parking lots, construction sites, or driving games, and its simple solid form also suits 3D printing.",
+  "real_size_m": {
+   "height": 0.75
+  },
+  "delivered_bbox_m_xyz": [
+   1.271,
+   1.891,
+   1.261
+  ],
+  "note": "Model delivered normalised to ~1.9 m longest axis: scale to real_size_m. Facing not stated on page; longest delivered axis is the model length.",
+  "facing": "not stated"
+ },
+ "road_barricade.glb": {
+  "source_page": "https://mint.gg/free-3d-models/striped-road-barricade",
+  "license": "CC0 1.0 Universal (Public Domain Dedication) - https://creativecommons.org/publicdomain/zero/1.0/",
+  "triangles": 19224,
+  "bytes": 1868016,
+  "what": "striped road barricade",
+  "description": "A road barricade made of two horizontal boards with diagonal orange and white stripes, mounted on dark gray A-frame metal legs with round foot pads. The paint shows light wear and the bolts are visible on the boards. Useful for road work zones, construction sites, closed streets and urban driving games.",
+  "real_size_m": {
+   "length": 1.8
+  },
+  "delivered_bbox_m_xyz": [
+   1.901,
+   1.196,
+   0.815
+  ],
+  "note": "Model delivered normalised to ~1.9 m longest axis: scale to real_size_m. Facing not stated on page; longest delivered axis is the model length.",
+  "facing": "not stated"
+ },
+ "parasol.glb": {
+  "source_page": "https://mint.gg/free-3d-models/patio-umbrella",
+  "license": "CC0 1.0 Universal (Public Domain Dedication) - https://creativecommons.org/publicdomain/zero/1.0/",
+  "triangles": 19882,
+  "bytes": 2073564,
+  "what": "patio umbrella / parasol",
+  "description": "Round patio umbrella with a cream fabric canopy, a small top vent and visible rib tips around the edge. A slim wooden pole rises from a heavy dark gray circular base. Useful for terraces, cafe exteriors, pool and garden scenes, resort visualizations and outdoor furniture mockups.",
+  "real_size_m": {
+   "height": 2.4
+  },
+  "delivered_bbox_m_xyz": [
+   1.841,
+   1.887,
+   1.796
+  ],
+  "note": "Model delivered normalised to ~1.9 m longest axis: scale to real_size_m. Facing not stated on page; longest delivered axis is the model length.",
+  "facing": "not stated"
+ },
+ "gas_cylinder.glb": {
+  "source_page": "https://mint.gg/free-3d-models/industrial-gas-cylinder",
+  "license": "CC0 1.0 Universal (Public Domain Dedication) - https://creativecommons.org/publicdomain/zero/1.0/",
+  "triangles": 19654,
+  "bytes": 1665248,
+  "what": "industrial gas cylinder",
+  "description": "Tall and narrow, this gas cylinder has a worn green painted body with rust-coloured bands, a black domed shoulder and a brass valve fitted with a handwheel and small pressure gauge. A ring foot sits at the base. Use it for workshops, factories, welding bays, laboratories and hazard props in games.",
+  "real_size_m": {
+   "height": 1.5
+  },
+  "delivered_bbox_m_xyz": [
+   0.478,
+   1.913,
+   0.475
+  ],
+  "note": "Model delivered normalised to ~1.9 m longest axis: scale to real_size_m. Facing not stated on page; longest delivered axis is the model length.",
+  "facing": "not stated"
+ },
+ "bicycle.glb": {
+  "source_page": "https://mint.gg/free-3d-models/city-commuter-bicycle",
+  "license": "CC0 1.0 Universal (Public Domain Dedication) - https://creativecommons.org/publicdomain/zero/1.0/",
+  "triangles": 19042,
+  "bytes": 2239132,
+  "what": "city commuter bicycle",
+  "description": "City commuter bicycle with a black step-through frame, black mudguards, silver handlebars and brown leather-look grips and saddle. A woven brown basket sits on the rear rack above a red tail light, and the wheels have black tires on pale rims. Fits street and cafe scenes, architectural visualization, lifestyle mockups and game props.",
+  "real_size_m": {
+   "length": 1.75
+  },
+  "delivered_bbox_m_xyz": [
+   0.742,
+   1.366,
+   1.904
+  ],
+  "note": "Model delivered normalised to ~1.9 m longest axis: scale to real_size_m. Facing not stated on page; longest delivered axis is the model length.",
+  "facing": "not stated"
+ },
+ "cycle_rickshaw.glb": {
+  "source_page": "https://mint.gg/free-3d-models/cycle-rickshaw-pedicab",
+  "license": "CC0 1.0 Universal (Public Domain Dedication) - https://creativecommons.org/publicdomain/zero/1.0/",
+  "triangles": 18860,
+  "bytes": 2261268,
+  "what": "cycle rickshaw",
+  "description": "This three-wheeled cycle rickshaw has a dark green steel frame, a padded red passenger bench and a curved red canopy on slender metal supports. Up front sit a black rider saddle, chrome handlebars, a round headlamp and spoked wheels, with a wooden footboard for passengers. Ideal for Asian street market scenes, tourism visuals, travel game props and urban animation backgrounds.",
+  "real_size_m": {
+   "length": 2.5
+  },
+  "delivered_bbox_m_xyz": [
+   0.948,
+   1.774,
+   1.897
+  ],
+  "note": "Model delivered normalised to ~1.9 m longest axis: scale to real_size_m. Facing not stated on page; longest delivered axis is the model length.",
+  "facing": "not stated"
+ },
+ "auto_rickshaw.glb": {
+  "source_page": "https://mint.gg/free-3d-models/auto-rickshaw",
+  "license": "CC0 1.0 Universal (Public Domain Dedication) - https://creativecommons.org/publicdomain/zero/1.0/",
+  "triangles": 19428,
+  "bytes": 1904580,
+  "what": "auto rickshaw",
+  "description": "A three-wheeled auto rickshaw with a green lower body, yellow upper cab and a black soft canopy roof. It has a large flat windshield, two round headlights, a single front wheel under a green mudguard and a brown passenger bench in the open rear cabin. Suitable for street scenes, city traffic in games, and animation backgrounds set in South Asian towns.",
+  "real_size_m": {
+   "length": 2.7
+  },
+  "delivered_bbox_m_xyz": [
+   0.934,
+   1.411,
+   1.902
+  ],
+  "note": "Model delivered normalised to ~1.9 m longest axis: scale to real_size_m. Facing not stated on page; longest delivered axis is the model length.",
+  "facing": "not stated"
+ },
+ "clay_pot.glb": {
+  "source_page": "https://mint.gg/free-3d-models/terracotta-flower-pot",
+  "license": "CC0 1.0 Universal (Public Domain Dedication) - https://creativecommons.org/publicdomain/zero/1.0/",
+  "triangles": 19524,
+  "bytes": 1248704,
+  "what": "terracotta flower pot",
+  "description": "Shaped like a classic tapered garden pot, this model has a thick rolled rim and a smooth, pale terracotta finish. The interior shows a green surface near the top, giving the impression of soil or moss inside. Good for garden and patio scenes, windowsill dressing, plant product mockups, and casual game props.",
+  "real_size_m": {
+   "diameter": 0.4
+  },
+  "delivered_bbox_m_xyz": [
+   1.902,
+   1.476,
+   1.886
+  ],
+  "note": "Model delivered normalised to ~1.9 m longest axis: scale to real_size_m. Facing not stated on page; longest delivered axis is the model length.",
+  "facing": "not stated"
+ },
+ "cement_sack.glb": {
+  "source_page": "https://mint.gg/free-3d-models/cement-bag",
+  "license": "CC0 1.0 Universal (Public Domain Dedication) - https://creativecommons.org/publicdomain/zero/1.0/",
+  "triangles": 18886,
+  "bytes": 1364808,
+  "what": "cement bag / sack",
+  "description": "An off-white woven sack, full and slightly bulging, with crimped seams at the top and bottom corners. The surface is plain and unprinted with soft folds along the edges. Fits construction sites, warehouse shelves, hardware store scenes and building game props, alone or stacked in piles.",
+  "real_size_m": {
+   "height": 0.75
+  },
+  "delivered_bbox_m_xyz": [
+   1.54,
+   1.899,
+   0.778
+  ],
+  "note": "Model delivered normalised to ~1.9 m longest axis: scale to real_size_m. Facing not stated on page; longest delivered axis is the model length.",
+  "facing": "not stated"
+ },
+ "wooden_stool.glb": {
+  "source_page": "https://mint.gg/free-3d-models/three-legged-wooden-stool",
+  "license": "CC0 1.0 Universal (Public Domain Dedication) - https://creativecommons.org/publicdomain/zero/1.0/",
+  "triangles": 19794,
+  "bytes": 1143596,
+  "what": "three-legged wooden stool",
+  "description": "Pale blond wood forms this simple stool, with a round, slightly thick seat and three splayed, gently tapered legs. A turned stretcher with decorative beading joins the legs in a Y shape partway down. Good for farmhouse kitchens, workshops, rustic cabins and milking-shed scenes, as a game prop or furniture mockup, and as a solid shape that could suit 3D printing.",
+  "real_size_m": {
+   "height": 0.45
+  },
+  "delivered_bbox_m_xyz": [
+   1.597,
+   1.94,
+   1.707
+  ],
+  "note": "Model delivered normalised to ~1.9 m longest axis: scale to real_size_m. Facing not stated on page; longest delivered axis is the model length.",
+  "facing": "not stated"
+ },
+ "plastic_monobloc_chair_01/plastic_monobloc_chair_01_1k.gltf": {
+  "source_page": "https://polyhaven.com/a/plastic_monobloc_chair_01",
+  "license": "CC0 1.0 (Poly Haven, https://polyhaven.com/license)",
+  "triangles": 3356,
+  "bytes": 1952867,
+  "what": "plastic monobloc chair",
+  "real_size_m": {
+   "height": 0.88
+  },
+  "polyhaven_dimensions_m": [
+   0.642,
+   0.628,
+   0.88
+  ],
+  "note": "glTF 1k with .bin and textures/ in same folder; true metric scale (Y-up per Blender export, verify)",
+  "facing": "not stated"
+ },
+ "plastic_crate_02/plastic_crate_02_1k.gltf": {
+  "source_page": "https://polyhaven.com/a/plastic_crate_02",
+  "license": "CC0 1.0 (Poly Haven, https://polyhaven.com/license)",
+  "triangles": 5840,
+  "bytes": 1838779,
+  "what": "plastic crate",
+  "real_size_m": {
+   "length": 0.5
+  },
+  "polyhaven_dimensions_m": [
+   0.506,
+   0.406,
+   0.254
+  ],
+  "note": "glTF 1k with .bin and textures/ in same folder; true metric scale (Y-up per Blender export, verify)",
+  "facing": "not stated"
+ },
+ "barrel_03/barrel_03_1k.gltf": {
+  "source_page": "https://polyhaven.com/a/barrel_03",
+  "license": "CC0 1.0 (Poly Haven, https://polyhaven.com/license)",
+  "triangles": 1473,
+  "bytes": 574136,
+  "what": "weathered blue steel barrel",
+  "real_size_m": {
+   "height": 0.93
+  },
+  "polyhaven_dimensions_m": [
+   0.634,
+   0.639,
+   0.93
+  ],
+  "note": "glTF 1k with .bin and textures/ in same folder; true metric scale (Y-up per Blender export, verify)",
+  "facing": "not stated"
+ }
+}

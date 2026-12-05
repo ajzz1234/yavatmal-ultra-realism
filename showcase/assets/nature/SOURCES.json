@@ -1,0 +1,130 @@
+{
+  "banyan_tree.glb": {
+    "source_page": "https://mint.gg/free-3d-models/banyan-tree",
+    "download": "https://cdn.mint.gg/owned-artifacts/85cd2956507be2e63412a7e22eee3f082cabe1e3debe6d283a94998f8edb24f6",
+    "licence": "CC0 1.0 (public domain) https://creativecommons.org/publicdomain/zero/1.0/",
+    "triangles": 19024,
+    "bytes": 3984196,
+    "what": "Banyan (Ficus benghalensis) tree with aerial roots",
+    "real_world_size_m": "18 m tall, ~25 m canopy width",
+    "raw_glb_extent_xyz": [
+      1.88,
+      1.36,
+      1.89
+    ],
+    "suggested_uniform_scale": 13.24,
+    "note": "Mint models are normalised to ~1.9 unit max extent; scale to real size using suggested_uniform_scale (Y = height)"
+  },
+  "mango_tree.glb": {
+    "source_page": "https://mint.gg/free-3d-models/mango-tree",
+    "download": "https://cdn.mint.gg/owned-artifacts/5ddd56c4154530a04be78de5cb2b1acb18c7f78cf518e571e72963710c75e609",
+    "licence": "CC0 1.0 (public domain) https://creativecommons.org/publicdomain/zero/1.0/",
+    "triangles": 19430,
+    "bytes": 3184392,
+    "what": "Mango tree, dense dark-green crown",
+    "real_world_size_m": "12 m tall, ~12 m canopy",
+    "raw_glb_extent_xyz": [
+      1.82,
+      1.81,
+      1.9
+    ],
+    "suggested_uniform_scale": 6.63,
+    "note": "Mint models are normalised to ~1.9 unit max extent; scale to real size using suggested_uniform_scale (Y = height)"
+  },
+  "fig_tree.glb": {
+    "source_page": "https://mint.gg/free-3d-models/fig-tree",
+    "download": "https://cdn.mint.gg/owned-artifacts/5267df243ad99d497e4fecae706361e05e61c438244920acdc6a80bd0f1d3a3c",
+    "licence": "CC0 1.0 (public domain) https://creativecommons.org/publicdomain/zero/1.0/",
+    "triangles": 18624,
+    "bytes": 2709452,
+    "what": "Fig tree (usable as peepal / Ficus religiosa)",
+    "real_world_size_m": "15 m tall",
+    "raw_glb_extent_xyz": [
+      1.71,
+      1.86,
+      1.56
+    ],
+    "suggested_uniform_scale": 8.06,
+    "note": "Mint models are normalised to ~1.9 unit max extent; scale to real size using suggested_uniform_scale (Y = height)"
+  },
+  "teak_tree.glb": {
+    "source_page": "https://mint.gg/free-3d-models/teak-tree",
+    "download": "https://cdn.mint.gg/owned-artifacts/b2ddb3131500cb1d50e25af4765c1044f1cbfa311e995df26b5e2529f703a194",
+    "licence": "CC0 1.0 (public domain) https://creativecommons.org/publicdomain/zero/1.0/",
+    "triangles": 18650,
+    "bytes": 2462612,
+    "what": "Teak tree, broad-leaf (neem-like silhouette)",
+    "real_world_size_m": "15 m tall, ~8.5 m canopy",
+    "raw_glb_extent_xyz": [
+      1.07,
+      1.9,
+      1.16
+    ],
+    "suggested_uniform_scale": 7.89,
+    "note": "Mint models are normalised to ~1.9 unit max extent; scale to real size using suggested_uniform_scale (Y = height)"
+  },
+  "mahogany_tree.glb": {
+    "source_page": "https://mint.gg/free-3d-models/mahogany-tree",
+    "download": "https://cdn.mint.gg/owned-artifacts/fa7f2a5ea12b84d4380fe94a8a8426365057437f85685e2ab93d725370fc9840",
+    "licence": "CC0 1.0 (public domain) https://creativecommons.org/publicdomain/zero/1.0/",
+    "triangles": 19404,
+    "bytes": 2817492,
+    "what": "Mahogany tree, pinnate canopy (stand-in for neem)",
+    "real_world_size_m": "15 m tall",
+    "raw_glb_extent_xyz": [
+      1.26,
+      1.89,
+      1.27
+    ],
+    "suggested_uniform_scale": 7.94,
+    "note": "Mint models are normalised to ~1.9 unit max extent; scale to real size using suggested_uniform_scale (Y = height)"
+  },
+  "coconut_palm.glb": {
+    "source_page": "https://mint.gg/free-3d-models/coconut-palm-tree",
+    "download": "https://cdn.mint.gg/owned-artifacts/8e3682817ae6257ad8068014018cf68763474c16a1012e605f82f0763c232825",
+    "licence": "CC0 1.0 (public domain) https://creativecommons.org/publicdomain/zero/1.0/",
+    "triangles": 19584,
+    "bytes": 3628664,
+    "what": "Coconut palm",
+    "real_world_size_m": "14 m tall",
+    "raw_glb_extent_xyz": [
+      0.98,
+      1.89,
+      0.97
+    ],
+    "suggested_uniform_scale": 7.41,
+    "note": "Mint models are normalised to ~1.9 unit max extent; scale to real size using suggested_uniform_scale (Y = height)"
+  },
+  "round_bush.glb": {
+    "source_page": "https://mint.gg/free-3d-models/round-green-bush",
+    "download": "https://cdn.mint.gg/owned-artifacts/7f24d750e6eec3422bff592423e9a18f5cb90dbd678d99b40e7deed604fd55e2",
+    "licence": "CC0 1.0 (public domain) https://creativecommons.org/publicdomain/zero/1.0/",
+    "triangles": 19150,
+    "bytes": 3273828,
+    "what": "Round green shrub",
+    "real_world_size_m": "1.2 m tall and wide",
+    "raw_glb_extent_xyz": [
+      1.87,
+      1.88,
+      1.87
+    ],
+    "suggested_uniform_scale": 0.64,
+    "note": "Mint models are normalised to ~1.9 unit max extent; scale to real size using suggested_uniform_scale (Y = height)"
+  },
+  "bougainvillea.glb": {
+    "source_page": "https://mint.gg/free-3d-models/magenta-bougainvillea-plant",
+    "download": "https://cdn.mint.gg/owned-artifacts/d58ca11e91526095b5950b85b2e0953cea233be7507aae2bbdef47df67b0eece",
+    "licence": "CC0 1.0 (public domain) https://creativecommons.org/publicdomain/zero/1.0/",
+    "triangles": 19308,
+    "bytes": 3558680,
+    "what": "Magenta bougainvillea shrub",
+    "real_world_size_m": "2 m tall, 2.2 m wide",
+    "raw_glb_extent_xyz": [
+      1.87,
+      1.72,
+      1.86
+    ],
+    "suggested_uniform_scale": 1.16,
+    "note": "Mint models are normalised to ~1.9 unit max extent; scale to real size using suggested_uniform_scale (Y = height)"
+  }
+}

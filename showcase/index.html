@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yavatmal · Ultra-Realism Showcase</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,600,1,0">
+<style>
+  :root { --ink: #fff8ee; --bg: rgba(14, 12, 10, 0.56); --acc: #ffb838; --p: #ffb838; --on-p: #1e1102; --sc-high: rgba(16,13,10,0.68); --sc-top: rgba(20,16,12,0.82); --on-surf: #fff8ee; --rim: 0 0 0 1px rgba(255,255,255,0.14); --r-full: 999px; --r-xs: 6px; --font: system-ui, "Segoe UI", sans-serif; }
+  .ms { font-family: "Material Symbols Rounded"; font-weight: normal; font-style: normal; line-height: 1; display: inline-block; }
+  html, body { margin: 0; height: 100%; background: #120f0c; overflow: hidden; font: 500 13px/1.4 var(--font); color: var(--ink); }
+  canvas { display: block; }
+  #hud { position: fixed; left: 14px; top: 14px; max-width: min(370px, calc(100vw - 28px)); background: var(--bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.12); border-radius: 14px; padding: 10px 12px; transition: opacity 0.25s; z-index: 30; }
+  body.libre #hud { left: auto; right: 14px; }
+  /* Original game #roam HUD styles */
+  #roam { display: none; position: fixed; left: 14px; top: 14px; z-index: 22; width: 210px; pointer-events: none; }
+  #roam.on { display: grid; gap: 7px; }
+  #roam .vie, #roam .bouclier { display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: var(--r-full); background: var(--sc-high); box-shadow: var(--rim); backdrop-filter: blur(10px); }
+  #roam .vie .ms { color: #ff5d5d; font-size: 18px; }
+  #roam .vie i, #roam .bouclier i { flex: 1; height: 8px; border-radius: 9px; background: rgba(255,255,255,.16); overflow: hidden; }
+  #roam .vie b { display: block; height: 100%; width: 100%; background: #5fd36a; transition: width .2s; }
+  #roam .vie.bas b { background: #ff5d5d; }
+  #roam .bouclier.vide { opacity: .4; }
+  #roam .bouclier .ms { color: #38bdf8; font-size: 17px; }
+  #roam .bouclier b { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #0ea5e9, #38e8ff); transition: width .2s; }
+  #roam .etoiles { min-height: 22px; display: flex; gap: 2px; filter: drop-shadow(0 1px 4px rgba(0,0,0,.6)); }
+  #roam .etoiles .ms { font-size: 22px; color: rgba(255,255,255,.32); }
+  #roam .etoiles .ms.on { color: var(--p); }
+  #roam .argent { font: 800 22px/1 var(--font); color: #9ef09e; text-shadow: 0 2px 8px rgba(0,0,0,.7); }
+  #roam .arme { display: inline-block; width: fit-content; padding: 4px 10px; border-radius: var(--r-full); background: rgba(7,27,51,.78); box-shadow: var(--rim); font: 800 11px/1 var(--font); letter-spacing: .08em; color: #7be8ff; }
+  #roam-invite, #roam-bulle { position: fixed; left: 50%; z-index: 23; transform: translateX(-50%); padding: 10px 18px; border-radius: var(--r-full); background: var(--sc-top); box-shadow: var(--rim); backdrop-filter: blur(10px); font: 600 14px/1 var(--font); color: var(--on-surf); white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  #roam-invite { bottom: 38px; cursor: pointer; } #roam-invite.on { opacity: 1; pointer-events: auto; }
+  #roam-bulle { top: 24%; background: rgba(122,16,16,0.92); color: #fff; font-weight: 800; } #roam-bulle.on { opacity: 1; }
+  #roam-invite kbd { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; margin-right: 6px; border-radius: var(--r-xs); background: var(--p); color: var(--on-p); font: 800 12px/1 var(--font); }
+  #roam-gros { position: fixed; inset: 0; z-index: 28; display: grid; place-content: center; justify-items: center; gap: 10px; background: rgba(60, 0, 0, .48); opacity: 0; pointer-events: none; transition: opacity .5s; }
+  #roam-gros.on { opacity: 1; }
+  #roam-gros b { font: 900 clamp(48px, 11vw, 110px)/1 var(--font); color: #ffd23d; text-shadow: 0 6px 30px rgba(0,0,0,.7); }
+  #roam-gros span { font: 700 18px/1 var(--font); letter-spacing: .16em; color: #fff; }
+  #roam-manche, #roam-zone { display: none; }
+  /* Shakti Armoury Weapons & DBZ Powers Shop + Flash FX (from root index.html) */
+  #armoury-modal { position: fixed; inset: 0; z-index: 65; display: none; place-items: center; padding: 16px; background: rgba(4,10,22,.72); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+  #armoury-modal.on { display: grid; }
+  .arm-card { width: min(460px, 100%); max-height: 85vh; overflow: auto; border-radius: 18px; background: #0c1729; color: #ecf4ff; border: 1px solid rgba(56,232,255,.35); box-shadow: 0 18px 50px rgba(0,0,0,.65); padding: 16px; font-family: var(--font); }
+  .arm-head { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,.12); }
+  .arm-head b { display: block; font-size: 16px; letter-spacing: .06em; color: #38e8ff; }
+  .arm-head span { display: block; font-size: 11px; color: #9ab3cf; margin-top: 2px; }
+  .arm-bal { margin-left: auto; font: 800 16px/1 var(--font); color: #9ef09e; }
+  .arm-x { width: 32px; height: 32px; border: 0; border-radius: 50%; background: rgba(255,255,255,.12); color: #fff; font: 700 15px/1 var(--font); cursor: pointer; }
+  .arm-list { display: grid; gap: 10px; margin-top: 12px; }
+  .arm-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); }
+  .arm-item.eq { border-color: #38e8ff; background: rgba(56,232,255,.10); }
+  .arm-item.dbz { border-color: rgba(255,196,46,.55); background: linear-gradient(135deg, rgba(16,64,140,.45), rgba(25,20,60,.45)); }
+  .arm-info b { display: block; font-size: 14px; color: #fff; }
+  .arm-info span { display: block; font-size: 11.5px; line-height: 1.35; color: #b4c6de; margin-top: 2px; }
+  .arm-item button { flex-shrink: 0; min-width: 96px; padding: 8px 12px; border: 0; border-radius: 999px; font: 800 12px/1 var(--font); cursor: pointer; background: #26354d; color: #d8e7ff; }
+  .arm-item button.buy { background: #28c76f; color: #052010; }
+  .arm-item button.cant { background: rgba(255,95,95,.25); color: #ff9c9c; }
+  .arm-item button:disabled { background: #38e8ff; color: #041729; cursor: default; }
+  #dbz-fx { position: fixed; inset: 0; z-index: 27; pointer-events: none; }
+  .dbz-flash { position: absolute; inset: 0; background: radial-gradient(circle, #ffffff 0%, #7be8ff 45%, rgba(16,130,255,0) 85%); opacity: 0; }
+  .dbz-flash.on { animation: dbzFlash 1.2s ease-out forwards; }
+  @keyframes dbzFlash { 0% { opacity: .95; } 35% { opacity: .55; } 100% { opacity: 0; } }
+  .dbz-call { position: absolute; left: 50%; top: 22%; transform: translateX(-50%) scale(.9); font: 900 clamp(22px, 5vw, 44px)/1 var(--font); letter-spacing: .12em; color: #e8fcff; text-shadow: 0 0 18px #1ec8ff, 0 0 36px #0077ff, 0 4px 14px #000; opacity: 0; white-space: nowrap; transition: opacity .15s, transform .2s; }
+  .dbz-call.on { opacity: 1; transform: translateX(-50%) scale(1); }
+  .dbz-call.on.fire { color: #fff9c4; text-shadow: 0 0 26px #38e8ff, 0 0 54px #009dff, 0 4px 16px #000; transform: translateX(-50%) scale(1.16); }
+  #hud.min #hud-body { display: none; }
+  .hud-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  #hud h1 { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: 0.02em; }
+  #stats { font-size: 11px; opacity: 0.72; font-variant-numeric: tabular-nums; margin-right: auto; }
+  #toggle { padding: 3px 8px; font-size: 11px; }
+  #play-btn { background: linear-gradient(135deg, #ff9922, #ff5522); color: #fff; border-color: #ff9922; font-weight: 700; padding: 4px 11px; font-size: 12px; }
+  #play-btn:hover { filter: brightness(1.12); }
+  #hud-body { margin-top: 8px; }
+  #shots, #fx { display: flex; flex-wrap: wrap; gap: 5px; }
+  #fx { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.1); }
+  button { font: inherit; font-size: 12px; color: var(--ink); background: rgba(255, 255, 255, 0.09); border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 999px; padding: 4px 10px; cursor: pointer; transition: background 0.15s; }
+  button:hover { background: rgba(255, 255, 255, 0.2); }
+  button.on { background: var(--acc); color: #1c1102; border-color: var(--acc); font-weight: 600; }
+  #credits { position: fixed; right: 12px; bottom: 10px; font-size: 10.5px; opacity: 0.65; background: var(--bg); backdrop-filter: blur(8px); padding: 4px 8px; border-radius: 8px; max-width: calc(100vw - 24px); }
+  #load { position: fixed; inset: 0; display: grid; place-items: center; background: #120f0c; color: var(--acc); font-size: 18px; letter-spacing: 0.04em; transition: opacity 0.6s; z-index: 10; }
+  #load.done { opacity: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="load">Loading Yavatmal…</div>
+<div id="hud">
+  <div class="hud-head">
+    <h1>Yavatmal · Postal Ground</h1>
+    <span id="stats"></span>
+    <button id="play-btn">▶ Play Game</button>
+    <button id="toggle" onclick="document.getElementById('hud').classList.toggle('min'); this.textContent = document.getElementById('hud').classList.contains('min') ? 'Controls' : 'Hide';">Hide</button>
+  </div>
+  <div id="hud-body">
+    <div id="shots"></div>
+    <div id="fx"></div>
+  </div>
+</div>
+<div id="credits">Map © OpenStreetMap (ODbL) · PBR, HDRI &amp; props: Poly Haven (CC0) · Vehicles &amp; props: mint.gg (CC0) · three.js WebGPU/TSL</div>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.webgpu.js",
+  "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.webgpu.js",
+  "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.tsl.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.185.1/examples/jsm/"
+} }
+</script>
+<script type="module" src="main.js"></script>
+</body>
+</html>

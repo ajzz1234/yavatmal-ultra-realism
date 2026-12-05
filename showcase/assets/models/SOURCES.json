@@ -1,0 +1,86 @@
+{
+ "hatch_white": {
+  "source": "https://mint.gg/free-3d-models/white-city-car",
+  "license": "CC0 1.0",
+  "triangles": "19,464",
+  "bytes": 1496768,
+  "glb": true
+ },
+ "hatch_silver": {
+  "source": "https://mint.gg/free-3d-models/silver-city-car",
+  "license": "CC0 1.0",
+  "triangles": "18,792",
+  "bytes": 1472576,
+  "glb": true
+ },
+ "sedan_taxi": {
+  "source": "https://mint.gg/free-3d-models/white-taxi-sedan",
+  "license": "CC0 1.0",
+  "triangles": "19,416",
+  "bytes": 1615008,
+  "glb": true
+ },
+ "sedan_silver": {
+  "source": "https://mint.gg/free-3d-models/silver-sedan-car",
+  "license": "CC0 1.0",
+  "triangles": "19,736",
+  "bytes": 2008392,
+  "glb": true
+ },
+ "suv_white": {
+  "source": "https://mint.gg/free-3d-models/white-suv",
+  "license": "CC0 1.0",
+  "triangles": "19,136",
+  "bytes": 2178376,
+  "glb": true
+ },
+ "truck_flatbed": {
+  "source": "https://mint.gg/free-3d-models/flatbed-truck",
+  "license": "CC0 1.0",
+  "triangles": "19,000",
+  "bytes": 2091644,
+  "glb": true
+ },
+ "truck_tanker": {
+  "source": "https://mint.gg/free-3d-models/water-tanker-truck",
+  "license": "CC0 1.0",
+  "triangles": "18,740",
+  "bytes": 1808924,
+  "glb": true
+ },
+ "moped": {
+  "source": "https://mint.gg/free-3d-models/black-moped",
+  "license": "CC0 1.0",
+  "triangles": "18,662",
+  "bytes": 2008168,
+  "glb": true
+ },
+ "scooter_retro": {
+  "source": "https://mint.gg/free-3d-models/mint-green-retro-scooter",
+  "license": "CC0 1.0",
+  "triangles": "19,062",
+  "bytes": 1750844,
+  "glb": true
+ },
+ "moto_classic": {
+  "source": "https://mint.gg/free-3d-models/vintage-classic-motorcycle",
+  "license": "CC0 1.0",
+  "triangles": "19,070",
+  "bytes": 2720548,
+  "glb": true
+ },
+ "erickshaw": {
+  "source": "https://mint.gg/free-3d-models/electric-cargo-tricycle",
+  "license": "CC0 1.0",
+  "triangles": "19,794",
+  "bytes": 1968032,
+  "glb": true
+ },
+ "auto": {
+  "source": "https://mint.gg/free-3d-models/auto-rickshaw",
+  "license": "CC0 1.0",
+  "triangles": "19,428",
+  "bytes": 1904580,
+  "glb": true
+ }
+}

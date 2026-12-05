@@ -1,0 +1,46 @@
+{
+ "version": 1,
+ "boucles": [
+  "moteur_ralenti",
+  "moteur_bas",
+  "moteur_moyen",
+  "moteur_haut",
+  "vent_route",
+  "crissement",
+  "raclement",
+  "ambiance",
+  "vapeur",
+  "feu"
+ ],
+ "coups": [
+  "choc_fort_1",
+  "choc_fort_2",
+  "choc_fort_3",
+  "choc_moyen_1",
+  "choc_moyen_2",
+  "choc_leger_1",
+  "choc_leger_2",
+  "verre_1",
+  "verre_2",
+  "tonneau_1",
+  "tonneau_2",
+  "debris",
+  "frein",
+  "passage_1",
+  "passage_2",
+  "ralenti_entree",
+  "ralenti_sortie",
+  "klaxon_1",
+  "klaxon_2",
+  "explosion_1",
+  "explosion_2",
+  "petarade",
+  "carillon"
+ ],
+ "f0": {
+  "moteur_ralenti": 112.8,
+  "moteur_bas": 112.4,
+  "moteur_moyen": 84.0,
+  "moteur_haut": 243.2
+ }
+}

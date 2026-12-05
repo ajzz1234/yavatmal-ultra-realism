@@ -1,0 +1,621 @@
+// 1-to-1 Original Game Engine Bridge for Yavatmal Ultra-Realism Showcase (Three.js WebGPU + TSL)
+// Runs the ACTUAL original game simulation from src/ (World, Ville solids/tops, Roam, Crash, Weapons, Forces,
+// Gunship, Sports, MotosFixes, Sound) and renders EVERY entity, vehicle, NPC, combat move, spark, fire,
+// explosion/blast, rocket, tank, and helicopter in our AAA Three.js WebGPU + TSL scene!
+import * as THREE from 'three/webgpu';
+import { World, genre } from '../src/world.js';
+import { Ville, FUSEES, ARMOURY } from '../src/ville.js';
+import { Acteurs } from '../src/acteurs.js';
+import { Rx100, ASSISE, RECUL } from '../src/rx100.js';
+import { Sports } from '../src/sports.js';
+import { Weapons } from '../src/weapons.js';
+import { Forces } from '../src/forces.js';
+import { Roam } from '../src/roam.js';
+import { MotosFixes } from '../src/motosfixes.js';
+import { Sound } from '../src/audio.js';
+import { Crash } from '../src/crash.js';
+import { makeFleet, makeFleetGLB } from './vehicles.js';
+import { createOriginalActorRenderer } from './actor3d.js';
+import { createVfxSystem } from './vfx.js';
+
+export function createGameBridge(scene, camera, controls, domCanvas, options = {}) {
+  const { onToggle = () => {} } = options;
+
+  // Rewrite relative fetches AND Image.src from src/ modules (sons/*, persos/*) to repo root (../sons/*, ../persos/*)
+  if (!window.__fetchPatched) {
+    window.__fetchPatched = true;
+    const origFetch = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      if (typeof input === 'string' && /^(sons|persos)\//.test(input)) input = '../' + input;
+      return origFetch(input, init);
+    };
+    const imgDesc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+    if (imgDesc && imgDesc.set) {
+      Object.defineProperty(HTMLImageElement.prototype, 'src', {
+        get: imgDesc.get,
+        set(val) {
+          if (typeof val === 'string' && /^(sons|persos)\//.test(val)) val = '../' + val;
+          imgDesc.set.call(this, val);
+        },
+      });
+    }
+  }
+
+  let initialized = false;
+  let active = false;
+
+  // Original game engine instances
+  let world, ville, sound, crash, acteurs, rx100, sports, weapons, forces, fixes, roam;
+  const keys = new Set();
+
+  // Three.js visual representations synced 1-to-1 from the original simulation
+  const actorRenderer = createOriginalActorRenderer(scene);
+  let rxMesh = null;           // Player's authentic Yamaha RX100 / PBR motorcycle
+  let carMesh = null;          // Player's Padmini / SUV / Stolen car
+  let tankGroup = null, tankTurret = null;
+  let heliGroup = null, heliRotor = null;
+  let enemyHeliGroup = null, enemyHeliRotor = null;
+  let footballMesh = null, cricketBallMesh = null;
+  const batPickups = [], jetpackPickups = [];
+  let heldBat = null, heldGun = null, heldRpg = null, armouryBeacon = null;
+  const trafficFleets = {};    // live world.traffic synced to glossy GLBs
+  let crashWreckFleet = null;  // dynamic crashing/flipping/burning crash.bodies synced in full 3D!
+
+  // AAA Volumetric TSL FBM Fire, Explosions, Shockwave, Smoke & Sparks
+  const vfx = createVfxSystem(scene, camera);
+  const spawnExplosion = (x, y, z, power = 1.2) => vfx.spawnExplosion(x, y, z, power);
+  const GEO_BEAM = new THREE.CylinderGeometry(0.18, 0.35, 1, 10);
+  GEO_BEAM.rotateX(Math.PI / 2);
+  const MAT_KAME = new THREE.MeshBasicNodeMaterial({ color: 0x4de8ff, transparent: true, opacity: 0.9 });
+  const kameMesh = new THREE.Mesh(GEO_BEAM, MAT_KAME);
+  kameMesh.visible = false;
+  scene.add(kameMesh);
+
+  // Build Tank & Gunship 3D models
+  function buildSpecialVehicles() {
+    // Army Tank
+    tankGroup = new THREE.Group();
+    const olive = new THREE.MeshStandardNodeMaterial({ color: 0x465239, roughness: 0.72, metalness: 0.25 });
+    const dark = new THREE.MeshStandardNodeMaterial({ color: 0x1b1c1a, roughness: 0.88 });
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.15, 6.4), olive);
+    hull.position.y = 0.95; hull.castShadow = true; hull.receiveShadow = true; tankGroup.add(hull);
+    for (const sx of [-1.45, 1.45]) {
+      const tr = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.95, 6.6), dark);
+      tr.position.set(sx, 0.5, 0); tr.castShadow = true; tankGroup.add(tr);
+    }
+    tankTurret = new THREE.Group();
+    tankTurret.position.set(0, 1.85, -0.2);
+    const tur = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.85, 2.9), olive);
+    tur.castShadow = true; tankTurret.add(tur);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 4.6, 10).rotateX(Math.PI / 2), dark);
+    barrel.position.set(0, 0.08, 3.2); barrel.castShadow = true; tankTurret.add(barrel);
+    tankGroup.add(tankTurret);
+    tankGroup.visible = false;
+    scene.add(tankGroup);
+
+    // Natraj Armed Helicopter + Enemy Army Chopper
+    const makeHeli = (colorHex) => {
+      const hg = new THREE.Group();
+      const hMat = new THREE.MeshStandardNodeMaterial({ color: colorHex, roughness: 0.38, metalness: 0.45 });
+      const hGlass = new THREE.MeshPhysicalNodeMaterial({ color: 0x0e1820, roughness: 0.04, envMapIntensity: 2.0 });
+      const fuse = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.7, 5.2), hMat);
+      fuse.position.y = 1.6; fuse.castShadow = true; hg.add(fuse);
+      const cock = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.1, 1.8), hGlass);
+      cock.position.set(0, 1.8, 2.4); hg.add(cock);
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.48, 5.8), hMat);
+      tail.position.set(0, 1.9, -5.0); hg.add(tail);
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.6, 0.9), hMat);
+      fin.position.set(0, 2.4, -7.7); hg.add(fin);
+      for (const sx of [-1.05, 1.05]) {
+        const skid = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 4.2, 6).rotateX(Math.PI / 2), dark);
+        skid.position.set(sx, 0.12, 0.2); hg.add(skid);
+      }
+      const rot = new THREE.Group();
+      rot.position.set(0, 2.75, 0.2);
+      rot.add(new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.05, 0.32), dark), new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.05, 10.5), dark));
+      hg.add(rot);
+      hg.visible = false;
+      scene.add(hg);
+      return { hg, rot };
+    };
+    const h1 = makeHeli(0x2b382c); heliGroup = h1.hg; heliRotor = h1.rot;
+    const h2 = makeHeli(0x282d34); enemyHeliGroup = h2.hg; enemyHeliRotor = h2.rot;
+
+    // ------------------------------------------------------------------ Sports (Football, Cricket Ball, Bat Pickups), Jetpack Pickups, Held Weapons, Armoury Beacon
+    const makeFootTex = () => {
+      const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+      g.fillStyle = '#f2f2ee'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#18181a';
+      for (let y = 0; y < 128; y += 32) for (let x = 0; x < 128; x += 32) {
+        g.beginPath(); g.arc(x + ((y / 32) % 2 ? 16 : 0), y, 9, 0, 6.283); g.fill();
+      }
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+    };
+    footballMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.16, 16, 12),
+      new THREE.MeshStandardNodeMaterial({ map: makeFootTex(), roughness: 0.48 })
+    );
+    footballMesh.castShadow = true; footballMesh.visible = false; scene.add(footballMesh);
+
+    cricketBallMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.055, 12, 10),
+      new THREE.MeshStandardNodeMaterial({ color: 0x9b1014, roughness: 0.32, metalness: 0.08 })
+    );
+    cricketBallMesh.castShadow = true; cricketBallMesh.visible = false; scene.add(cricketBallMesh);
+
+    const woodMat = new THREE.MeshStandardNodeMaterial({ color: 0xd4a86e, roughness: 0.62 });
+    const gripMat = new THREE.MeshStandardNodeMaterial({ color: 0x1a1c20, roughness: 0.85 });
+    const makeBatGroup = () => {
+      const bg = new THREE.Group();
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.58, 0.04), woodMat); blade.position.y = 0.29; blade.castShadow = true; bg.add(blade);
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.28, 8), gripMat); handle.position.y = 0.72; bg.add(handle);
+      return bg;
+    };
+    const bagMat = new THREE.MeshStandardNodeMaterial({ color: 0x1c3a6e, roughness: 0.82 });
+    for (const pk of sports?.pickups || []) {
+      const g = new THREE.Group();
+      const bag = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.82), bagMat); bag.position.y = 0.14; bag.castShadow = true; g.add(bag);
+      const bat = makeBatGroup(); bat.position.set(0, 0.36, 0); bat.rotation.z = 0.35; g.add(bat);
+      g.position.set(pk.x, 0.02, pk.z); g.visible = false; scene.add(g);
+      batPickups.push({ g, bat, pk });
+    }
+
+    // Jetpack Pickups (FUSEES from src/ville.js)
+    const jetMat = new THREE.MeshStandardNodeMaterial({ color: 0xd8dce0, roughness: 0.25, metalness: 0.85 });
+    const glowCyan = new THREE.MeshBasicNodeMaterial({ color: 0x38e8ff, transparent: true, opacity: 0.7, side: THREE.DoubleSide });
+    for (const f of FUSEES) {
+      const jg = new THREE.Group();
+      for (const sx of [-0.14, 0.14]) {
+        const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.62, 12), jetMat);
+        tank.position.set(sx, 0.55, 0); tank.castShadow = true; jg.add(tank);
+        const noz = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.16, 10), dark);
+        noz.position.set(sx, 0.20, 0); jg.add(noz);
+      }
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.72, 24).rotateX(-Math.PI / 2), glowCyan);
+      ring.position.y = 0.05; jg.add(ring);
+      jg.position.set(f.x, 0.02, f.z); jg.visible = false; scene.add(jg);
+      jetpackPickups.push({ g: jg, f });
+    }
+
+    // Shakti Armoury Door Beacon
+    armouryBeacon = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.15, 28).rotateX(-Math.PI / 2), glowCyan);
+    armouryBeacon.position.set(ARMOURY.doorX, 0.08, ARMOURY.doorZ);
+    armouryBeacon.visible = false;
+    scene.add(armouryBeacon);
+
+    // Held Weapons on Hero
+    heldBat = makeBatGroup(); heldBat.visible = false; scene.add(heldBat);
+    heldGun = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.13, 0.28), new THREE.MeshStandardNodeMaterial({ color: 0x181a1e, roughness: 0.25, metalness: 0.9 }));
+    heldGun.visible = false; scene.add(heldGun);
+    heldRpg = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 1.15, 10).rotateX(Math.PI / 2), new THREE.MeshStandardNodeMaterial({ color: 0x3b4830, roughness: 0.45, metalness: 0.45 }));
+    heldRpg.visible = false; scene.add(heldRpg);
+  }
+
+  // Build traffic GLB pools synced to world.traffic + dynamic crash wrecks
+  async function ensureVisualAssets() {
+    // High-detail PBR CC0 classic motorcycle for the player's bike (glossy clearcoat + chrome)
+    try {
+      rxMesh = await makeFleetGLB(scene, { file: 'assets/models/moto_classic.glb', length: 2.08, yaw: 0, vehicle: true }, 1, [0x9a1014]);
+    } catch {
+      rxMesh = makeFleet(scene, 'rx100', 1);
+    }
+    try {
+      carMesh = await makeFleetGLB(scene, { file: 'assets/models/suv_white.glb', length: 4.1, yaw: 0, vehicle: true }, 1);
+    } catch {
+      carMesh = makeFleet(scene, 'sedan', 1);
+    }
+    try {
+      crashWreckFleet = await makeFleetGLB(scene, { file: 'assets/models/sedan_silver.glb', length: 4.1, yaw: 0, vehicle: true }, 24);
+      for (const m of crashWreckFleet.meshes) m.visible = false;
+    } catch {}
+    const defs = [
+      ['auto', 'assets/models/auto.glb', 2.65, 30],
+      ['car', 'assets/models/hatch_white.glb', 3.7, 36],
+      ['sedan', 'assets/models/sedan_silver.glb', 4.1, 24],
+      ['moto', 'assets/models/moto_classic.glb', 2.0, 28],
+      ['bus', 'assets/models/truck_flatbed.glb', 7.2, 12],
+    ];
+    for (const [k, file, len, maxN] of defs) {
+      try {
+        trafficFleets[k] = await makeFleetGLB(scene, { file, length: len, yaw: 0, vehicle: true, rider: k === 'moto' }, maxN);
+        for (const m of trafficFleets[k].meshes) m.visible = false;
+      } catch (e) { console.warn('bridge traffic', k, e); }
+    }
+    buildSpecialVehicles();
+  }
+
+  // Acquire an articulated 3D actor rig from the pool for this frame
+  function resetActorPools() {
+    for (const list of actorPool.values()) {
+      for (const item of list) { item.used = false; item.rig.root.visible = false; }
+    }
+  }
+  function getActorRig(look) {
+    const key = look || 'civil0';
+    let list = actorPool.get(key);
+    if (!list) actorPool.set(key, list = []);
+    for (const item of list) {
+      if (!item.used) { item.used = true; item.rig.root.visible = true; return item.rig; }
+    }
+    const rig = createActorRig(key);
+    scene.add(rig.root);
+    list.push({ rig, used: true });
+    return rig;
+  }
+
+  // ------------------------------------------------------------------ Initialize the REAL original game modules
+  async function initGame() {
+    if (initialized) return;
+    initialized = true;
+
+    // Tiny hidden offscreen WebGL2 context ONLY so original src/ modules construct cleanly
+    const offCanvas = document.createElement('canvas');
+    offCanvas.width = 16; offCanvas.height = 16;
+    const gl = offCanvas.getContext('webgl2', { antialias: false });
+
+    const Q = new URLSearchParams(location.search);
+    world = new World();
+    world.p.s = 815; world.p.d = 1.95; world.cruise = 12.5; world.p.v = 0;
+
+    sound = new Sound();
+    sound.world = world;
+    sound.voixOn = true;
+    sound.radioOn = false;
+    world.son = sound;
+
+    ville = new Ville(gl, { shadowSize: 256 });
+    crash = new Crash({ gl, world, sound, Q });
+    crash.on = true; // ALWAYS enable full crash physics, vehicle HP, fire & explosions!
+
+    // Hook crash.spark so every metal grind, wall hit & crash spawns AAA volumetric sparks!
+    const origSpark = crash.spark.bind(crash);
+    crash.spark = (x, y, z, vx, vz, sp) => {
+      origSpark(x, y, z, vx, vz, sp);
+      if (active) {
+        vfx.spawnSpark(x, y, z, (vx || 0) + (Math.random() - 0.5) * 6, 3.0 + Math.random() * 5, (vz || 0) + (Math.random() - 0.5) * 6, 0.35 + Math.random() * 0.3);
+      }
+    };
+
+    acteurs = new Acteurs(gl);
+    // Hook acteurs.monter so every original 3D scanned character (heros, police, army, dada, civil0..7, jet, etc.)
+    // is registered directly into our Three.js WebGPU PBR skinned renderer!
+    const origMonter = acteurs.monter.bind(acteurs);
+    acteurs.monter = (nom, brutD, type) => {
+      origMonter(nom, brutD, type);
+      actorRenderer.registerLook(nom, brutD);
+    };
+    rx100 = new Rx100(gl);
+    sports = new Sports(gl);
+    weapons = new Weapons(gl);
+    forces = new Forces(gl);
+    fixes = new MotosFixes();
+    crash.fixes = fixes;
+    fixes.ctx = {
+      crash,
+      son: (nom, gain) => { if (sound.pret) sound.play(nom, { gain }); },
+      etincelles: (x, y, z, vx, vz, s) => { for (let i = 0; i < 3; i++) crash.spark(x, y, z, vx, vz, s); },
+    };
+
+    // Pass our Three.js WebGPU canvas as `canvas` so roam.souris() (mouse-orbit + click-to-punch/shoot) works natively!
+    roam = new Roam({ world, ville, acteurs, rx100, sound, canvas: domCanvas, keys, crash, fixes, sports, weapons, forces });
+
+    // Hook wreckVehicle & explosions for massive AAA fireballs!
+    const origWreck = roam.wreckVehicle.bind(roam);
+    roam.wreckVehicle = (v, isMoto) => {
+      origWreck(v, isMoto);
+      spawnExplosion(v.x, (v.hy || 0) + 0.5, v.z, isMoto ? 1.15 : 1.75);
+    };
+    if (weapons && weapons.explode) {
+      const origWExp = weapons.explode.bind(weapons);
+      weapons.explode = (...args) => {
+        origWExp(...args);
+        if (typeof args[0] === 'number' && typeof args[2] === 'number') spawnExplosion(args[0], args[1] || 1, args[2], 1.8);
+      };
+    }
+
+    // GTA carjacking metadata (exact match to src/main.js)
+    roam.aspectDe = (c) => {
+      const g = genre(c);
+      if (g === 'moto') return { genre: 'moto', nom: 'motorcycle' };
+      if (g === 'auto') return { genre: 'auto', nom: 'auto-rickshaw', len: 0.65 };
+      if (g === 'bus') return { genre: 'bus', nom: 'MSRTC bus', len: 1.8 };
+      return { genre: 'car', nom: 'car', len: 0.9 };
+    };
+
+    // Keyboard listeners matching src/main.js
+    addEventListener('keydown', (e) => {
+      if (!active) return;
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
+      if (e.key === 'Escape') { stop(); return; }
+      keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key);
+      if (!sound.started) { sound.start(); sound.started = true; }
+    });
+    addEventListener('keyup', (e) => {
+      keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key);
+    });
+    addEventListener('blur', () => keys.clear());
+    domCanvas.addEventListener('pointerdown', () => {
+      if (active && !sound.started) { sound.start(); sound.started = true; }
+    });
+
+    await ensureVisualAssets();
+    window.__gameRoam = roam;
+    window.__world = world;
+    window.__crash = crash;
+  }
+
+  async function start() {
+    if (active) return;
+    await initGame();
+    active = true;
+    controls.enabled = false;
+    document.body.classList.add('libre');
+    // Start directly inside Postal Ground facing Samata Pravesh gate with RX100 & car (exact original game!)
+    await roam.entrer(null, true);
+    onToggle(true);
+  }
+
+  function stop() {
+    if (!active) return;
+    active = false;
+    controls.enabled = true;
+    document.body.classList.remove('libre');
+    if (roam) {
+      roam.actif = false;
+      roam.hud.classList.remove('on');
+      if (roam.invite) roam.invite.classList.remove('on');
+      roam.son(0.016);
+    }
+    actorRenderer.resetFrame();
+    if (rxMesh) for (const m of rxMesh.meshes) m.visible = false;
+    if (carMesh) for (const m of carMesh.meshes) m.visible = false;
+    if (tankGroup) tankGroup.visible = false;
+    if (heliGroup) heliGroup.visible = false;
+    if (enemyHeliGroup) enemyHeliGroup.visible = false;
+    if (footballMesh) footballMesh.visible = false;
+    if (cricketBallMesh) cricketBallMesh.visible = false;
+    if (armouryBeacon) armouryBeacon.visible = false;
+    if (heldBat) heldBat.visible = false;
+    if (heldGun) heldGun.visible = false;
+    if (heldRpg) heldRpg.visible = false;
+    for (const b of batPickups) b.g.visible = false;
+    for (const jp of jetpackPickups) jp.g.visible = false;
+    for (const f of Object.values(trafficFleets)) if (f) for (const m of f.meshes) m.visible = false;
+    kameMesh.visible = false;
+    onToggle(false);
+  }
+
+  // ------------------------------------------------------------------ Per-frame 1-to-1 sync to Three.js WebGPU
+  const tmpAt = {};
+  let smokeTimer = 0;
+
+  function step(dt) {
+    if (!active || !roam || !dt) return;
+    const cdt = Math.min(dt, 0.05); // cap dt for rock-solid collision stability
+
+    // 1. Step REAL original game simulation
+    world.step(cdt, { steer: 0, gas: 0, brake: 0, nos: false });
+    if (crash) crash.step(cdt);
+    roam.step(cdt);
+    roam.son(cdt);
+    roam.ecran();
+
+    // 2. Sync Three.js WebGPU camera directly from roam.camera(cdt)
+    const camState = roam.camera(cdt);
+    if (camState && camState.pos && camState.f) {
+      camera.position.set(camState.pos[0], camState.pos[1], camState.pos[2]);
+      const lx = camState.pos[0] + camState.f[0] * 25;
+      const ly = camState.pos[1] + camState.f[1] * 25;
+      const lz = camState.pos[2] + camState.f[2] * 25;
+      camera.lookAt(lx, ly, lz);
+      controls.target.set(lx, ly, lz);
+    }
+
+    // 3. Sync ALL 1-to-1 Original Photogrammetry 3D Characters (Hero + Rider + Police + Army + Dada + 8 Indian Crowds!)
+    actorRenderer.resetFrame();
+    const { gens } = roam.scene();
+    for (const g of gens) actorRenderer.drawActor(g);
+
+    // 4. Sync Player's Yamaha RX100 & Car (with AAA volumetric FBM fire & dark smoke when damaged!)
+    smokeTimer += cdt;
+    if (rxMesh && roam.moto) {
+      for (const m of rxMesh.meshes) m.visible = true;
+      rxMesh.set(0, roam.moto.x, (roam.moto.hy || 0) + 0.02, roam.moto.z, roam.moto.th, -roam.moto.penche);
+      rxMesh.commit();
+      if ((roam.moto.hp ?? 100) < 45 && smokeTimer > 0.08) {
+        if (roam.moto.wrecked) vfx.spawnFire(roam.moto.x, (roam.moto.hy || 0) + 0.5, roam.moto.z, (Math.random() - 0.5) * 0.6, 1.8, (Math.random() - 0.5) * 0.6, 1.4, 0.55);
+        vfx.spawnSmoke(roam.moto.x, (roam.moto.hy || 0) + 0.85, roam.moto.z, (Math.random() - 0.5) * 0.8, 2.1, (Math.random() - 0.5) * 0.8, 1.6, 1.4);
+      }
+    }
+    if (carMesh && roam.auto) {
+      for (const m of carMesh.meshes) m.visible = true;
+      carMesh.set(0, roam.auto.x, (roam.auto.hy || 0) + 0.03, roam.auto.z, roam.auto.th, 0);
+      carMesh.commit();
+      const cb = roam.auto.crashBody;
+      if ((roam.auto.wrecked || (cb && (cb.feu > 0 || cb.hp < 40))) && smokeTimer > 0.08) {
+        if (roam.auto.wrecked || (cb && cb.feu > 0)) {
+          vfx.spawnFire(roam.auto.x, (roam.auto.hy || 0) + 0.85, roam.auto.z, (Math.random() - 0.5) * 0.8, 2.4, (Math.random() - 0.5) * 0.8, 2.2, 0.6);
+        }
+        vfx.spawnSmoke(roam.auto.x, (roam.auto.hy || 0) + 1.3, roam.auto.z, (Math.random() - 0.5) * 1.1, 2.6, (Math.random() - 0.5) * 1.1, 2.5, 1.9);
+      }
+    }
+
+    // 4b. Sync ALL dynamic crashing/flipping/burning vehicles from crash.bodies in full 3D!
+    if (crashWreckFleet && crash && crash.bodies) {
+      const dummy = new THREE.Object3D();
+      let wi = 0;
+      for (const b of crash.bodies) {
+        if (wi >= crashWreckFleet.count) break;
+        world.road.at(b.s, tmpAt);
+        const wx = tmpAt.x + Math.cos(tmpAt.th) * b.d;
+        const wz = tmpAt.z - Math.sin(tmpAt.th) * b.d;
+        const wy = Math.max(0.03, b.y || 0);
+        const wyaw = tmpAt.th + (b.yaw || 0);
+        dummy.position.set(wx, wy, wz);
+        dummy.rotation.set(b.pitch || 0, wyaw, b.roll || 0, 'YXZ');
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        for (const m of crashWreckFleet.meshes) m.setMatrixAt(wi, dummy.matrix);
+        wi++;
+        if (b.feu > 0 && smokeTimer > 0.08) {
+          vfx.spawnFire(wx, wy + 0.9, wz, (Math.random() - 0.5) * 0.9, 2.5, (Math.random() - 0.5) * 0.9, 2.2 * Math.min(1.5, b.feu + 0.5), 0.55);
+          vfx.spawnSmoke(wx, wy + 1.4, wz, (Math.random() - 0.5) * 1.2, 2.8, (Math.random() - 0.5) * 1.2, 2.8, 2.0);
+        }
+        if (b._justBoom && !b._vfxBoom) {
+          b._vfxBoom = true;
+          vfx.spawnExplosion(wx, wy + 0.5, wz, 1.85);
+        }
+      }
+      for (const m of crashWreckFleet.meshes) {
+        m.visible = wi > 0;
+        m.count = wi;
+        m.instanceMatrix.needsUpdate = true;
+      }
+    }
+    if (smokeTimer > 0.08) smokeTimer = 0;
+
+    // 5. Sync Live Traffic from world.traffic (collidable, crashable, carjackable with F!)
+    const counts = { auto: 0, car: 0, sedan: 0, moto: 0, bus: 0 };
+    const cx = camera.position.x, cz = camera.position.z;
+    for (const c of world.traffic || []) {
+      world.road.at(c.s, tmpAt);
+      const x = tmpAt.x + Math.cos(tmpAt.th) * c.d;
+      const z = tmpAt.z - Math.sin(tmpAt.th) * c.d;
+      if ((x - cx) ** 2 + (z - cz) ** 2 > 180 * 180) continue;
+      const g = genre(c);
+      const key = g === 'auto' ? 'auto' : g === 'moto' ? 'moto' : g === 'bus' ? 'bus' : (c.shape % 2 ? 'sedan' : 'car');
+      const fl = trafficFleets[key];
+      if (!fl || counts[key] >= fl.count) continue;
+      const th = tmpAt.th + (c.dir < 0 ? Math.PI : 0);
+      fl.set(counts[key]++, x, 0.035, z, th, 0);
+    }
+    for (const [k, fl] of Object.entries(trafficFleets)) {
+      if (!fl) continue;
+      const used = counts[k];
+      for (const m of fl.meshes) {
+        m.visible = used > 0;
+        m.count = used;
+        m.instanceMatrix.needsUpdate = true;
+      }
+    }
+
+    // 6. Sync Army Tank (forces.tank) & Natraj Armed Helicopter (roam.gun)
+    if (tankGroup && forces && forces.tank) {
+      const tk = forces.tank;
+      tankGroup.visible = true;
+      tankGroup.position.set(tk.x, tk.y || 0, tk.z);
+      tankGroup.rotation.y = tk.th || 0;
+      if (tankTurret) tankTurret.rotation.y = (tk.turretYaw || tk.th || 0) - (tk.th || 0);
+    } else if (tankGroup) tankGroup.visible = false;
+
+    if (heliGroup && roam.gun) {
+      const g = roam.gun;
+      heliGroup.visible = !g.detruit;
+      heliGroup.position.set(g.x, g.y, g.z);
+      heliGroup.rotation.set(g.tang || 0, g.th || 0, g.roul || 0, 'YXZ');
+      if (heliRotor) heliRotor.rotation.y += cdt * (roam.mode === 'heli' ? 28 : 4);
+    }
+    if (enemyHeliGroup && forces && forces.heli) {
+      const eh = forces.heli;
+      enemyHeliGroup.visible = !eh.dead;
+      enemyHeliGroup.position.set(eh.x, eh.y, eh.z);
+      enemyHeliGroup.rotation.set(eh.pitch || 0, eh.th || 0, eh.roll || 0, 'YXZ');
+      if (enemyHeliRotor) enemyHeliRotor.rotation.y += cdt * 26;
+    } else if (enemyHeliGroup) enemyHeliGroup.visible = false;
+
+    // 6b. Sync Football, Cricket Ball, Bat Pickups, Jetpack Pickups, Armoury Beacon & Held Weapons!
+    if (footballMesh && sports?.fb) {
+      footballMesh.visible = true;
+      footballMesh.position.set(sports.fb.x, Math.max(0.16, sports.fb.y), sports.fb.z);
+      footballMesh.rotation.set(sports.fb.rx || 0, sports.fb.ry || 0, sports.fb.rz || 0);
+    }
+    if (cricketBallMesh && sports?.cb) {
+      cricketBallMesh.visible = true;
+      cricketBallMesh.position.set(sports.cb.x, Math.max(0.06, sports.cb.y), sports.cb.z);
+      cricketBallMesh.rotation.set(sports.cb.rx || 0, sports.cb.ry || 0, sports.cb.rz || 0);
+    }
+    for (const b of batPickups) {
+      b.g.visible = b.pk.cool <= 0;
+      b.bat.rotation.y = roam.temps * 1.6;
+      b.bat.position.y = 0.36 + Math.sin(roam.temps * 3.0) * 0.05;
+    }
+    for (const jp of jetpackPickups) {
+      jp.g.visible = true;
+      jp.g.rotation.y = roam.temps * 1.1;
+    }
+    if (armouryBeacon) {
+      armouryBeacon.visible = true;
+      const sc = 1 + Math.sin(roam.temps * 4) * 0.12;
+      armouryBeacon.scale.set(sc, sc, 1);
+    }
+    // Jetpack roaring flames when flying
+    if (roam.mode === 'pied' && roam.jet && roam.jet.t > 0 && roam.j.y > 0.35 && smokeTimer === 0) {
+      const j = roam.j, bx = j.x - Math.sin(j.th) * 0.28, bz = j.z - Math.cos(j.th) * 0.28;
+      vfx.spawnFire(bx, j.y + 0.85, bz, (Math.random() - 0.5) * 0.4, -3.5, (Math.random() - 0.5) * 0.4, 0.75, 0.22);
+      vfx.spawnSmoke(bx, j.y + 0.55, bz, (Math.random() - 0.5) * 0.6, -1.8, (Math.random() - 0.5) * 0.6, 0.9, 0.6);
+    }
+    // Held weapon mesh positioned in Hero's right hand
+    const j = roam.j, onFoot = roam.mode === 'pied';
+    const wId = weapons ? weapons.active : 'fist';
+    const fx = Math.sin(j.th), fz = Math.cos(j.th), rx = -Math.cos(j.th), rz = Math.sin(j.th);
+    const hx = j.x + rx * 0.26 + fx * 0.34, hy = (j.y || 0) + (j.alt || 0) + 1.15, hz = j.z + rz * 0.26 + fz * 0.34;
+    if (heldBat) { heldBat.visible = onFoot && !!roam.bat; heldBat.position.set(hx, hy, hz); heldBat.rotation.set(0.7, j.th, 0, 'YXZ'); }
+    if (heldGun) { heldGun.visible = onFoot && (wId === 'gun' || wId === 'knife'); heldGun.position.set(hx, hy + 0.08, hz); heldGun.rotation.set(0, j.th, 0); }
+    if (heldRpg) { heldRpg.visible = onFoot && wId === 'rpg'; heldRpg.position.set(hx, hy + 0.18, hz); heldRpg.rotation.set(0, j.th, 0); }
+
+    // 7. Sync ALL Gun Muzzle Flashes, HDR Tracers, RPG Rockets, Tank Shells & Kamehameha!
+    vfx.beginProjectiles();
+    if (weapons) {
+      for (const b of weapons.bullets || []) {
+        vfx.drawTracer(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, 0xffe070, 1.25);
+        if (!b._vfx) {
+          b._vfx = true;
+          vfx.triggerMuzzleFlash(b.x0, b.y0, b.z0, 1.2);
+          for (let i = 0; i < 5; i++) vfx.spawnSpark(b.x1, b.y1, b.z1, (Math.random() - 0.5) * 6, 2 + Math.random() * 4, (Math.random() - 0.5) * 6, 0.28);
+        }
+      }
+      for (const q of weapons.rockets || []) {
+        vfx.drawRocket(q.x, q.y, q.z, q.dx, q.dy, q.dz);
+        if (!q._vfx) { q._vfx = true; vfx.triggerMuzzleFlash(q.x, q.y, q.z, 2.2); }
+      }
+    }
+    if (forces) {
+      for (const b of forces.tracers || []) {
+        const hex = b.col && b.col[1] > 0.9 && b.col[0] < 0.5 ? 0x55ff77 : 0xffaa33;
+        vfx.drawTracer(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, hex, (b.w || 0.04) * 28);
+        if (!b._vfx) {
+          b._vfx = true;
+          vfx.triggerMuzzleFlash(b.x0, b.y0, b.z0, 0.9);
+        }
+      }
+      for (const q of forces.shells || []) {
+        vfx.drawRocket(q.x, q.y, q.z, q.dx, q.dy, q.dz);
+        if (!q._vfx) { q._vfx = true; vfx.triggerMuzzleFlash(q.x, q.y, q.z, 2.8); }
+      }
+    }
+    if (weapons && weapons.kame) {
+      const km = weapons.kame;
+      kameMesh.visible = true;
+      const len = 32;
+      const fx = Math.sin(km.th || roam.j.th), fz = Math.cos(km.th || roam.j.th);
+      kameMesh.position.set(roam.j.x + fx * len * 0.5, roam.j.y + 1.25, roam.j.z + fz * len * 0.5);
+      kameMesh.rotation.y = km.th || roam.j.th;
+      kameMesh.scale.set(1.2, 1.2, len);
+    } else {
+      kameMesh.visible = false;
+    }
+
+    vfx.step(cdt);
+  }
+
+  return {
+    start, stop, step,
+    toggle: () => (active ? stop() : start()),
+    isActive: () => active,
+    getSpeedBlur: () => {
+      if (!active || !roam) return 0;
+      const v = roam.mode === 'moto' ? Math.abs(roam.moto?.v || 0) : roam.mode === 'auto' ? Math.abs(roam.auto?.v || 0) : 0;
+      const nosBoost = roam.nosActive ? 0.55 : 0;
+      return Math.min(1.0, Math.max(0, (v - 7.5) / 26) + nosBoost);
+    },
+  };
+}

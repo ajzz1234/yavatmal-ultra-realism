@@ -1,0 +1,69 @@
+{
+ "_help": "Each entry: a GLB in this folder. length / width = real front-to-back length in metres (width squeezes only sideways); yaw = extra turn in degrees if the model faces backwards (180) or sideways (90); credit = shown in the page footer (needed for CC-BY models). All models here are CC0 1.0 from mint.gg, see SOURCES.json.",
+ "auto": {
+  "file": "auto.glb",
+  "length": 2.65,
+  "yaw": 0
+ },
+ "erickshaw": {
+  "file": "erickshaw.glb",
+  "length": 2.8,
+  "yaw": 0,
+  "width": 1.1
+ },
+ "hatch_white": {
+  "file": "hatch_white.glb",
+  "length": 3.6,
+  "yaw": 0,
+  "width": 1.62
+ },
+ "hatch_silver": {
+  "file": "hatch_silver.glb",
+  "length": 3.7,
+  "yaw": 0,
+  "width": 1.66
+ },
+ "sedan_taxi": {
+  "file": "sedan_taxi.glb",
+  "length": 4.0,
+  "yaw": 0
+ },
+ "sedan_silver": {
+  "file": "sedan_silver.glb",
+  "length": 4.4,
+  "yaw": 0
+ },
+ "suv_white": {
+  "file": "suv_white.glb",
+  "length": 4.4,
+  "yaw": 0,
+  "width": 1.86
+ },
+ "truck_flatbed": {
+  "file": "truck_flatbed.glb",
+  "length": 5.8,
+  "yaw": 0,
+  "width": 2.2
+ },
+ "truck_tanker": {
+  "file": "truck_tanker.glb",
+  "length": 7.0,
+  "yaw": 0,
+  "width": 2.45
+ },
+ "moped": {
+  "file": "moped.glb",
+  "length": 1.8,
+  "yaw": 0
+ },
+ "scooter_retro": {
+  "file": "scooter_retro.glb",
+  "length": 1.8,
+  "yaw": 0
+ },
+ "moto_classic": {
+  "file": "moto_classic.glb",
+  "length": 2.15,
+  "yaw": 0
+ }
+}
