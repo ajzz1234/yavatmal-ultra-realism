@@ -70,6 +70,25 @@
   #radio-toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
   #radio-toast span { font-size: 11px; font-weight: 700; color: var(--acc); text-transform: uppercase; letter-spacing: 0.06em; }
   #radio-toast b { font-size: 12.5px; color: #fff8ee; }
+  /* Dropdown menus for 8 Cameras, 5 Weathers & 5 Radio Stations */
+  .drop-wrap { position: relative; display: inline-block; }
+  .drop-menu { display: none; position: absolute; right: 0; top: calc(100% + 6px); min-width: 175px; background: rgba(14,12,10,0.92); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.16); border-radius: 12px; padding: 5px; z-index: 50; box-shadow: 0 12px 32px rgba(0,0,0,0.6); }
+  .drop-menu.on { display: grid; gap: 3px; }
+  .drop-menu button { width: 100%; text-align: left; border-radius: 8px; padding: 6px 10px; font-size: 12px; background: transparent; border: 0; }
+  .drop-menu button:hover { background: rgba(255,255,255,0.12); }
+  .drop-menu button.on { background: var(--acc); color: #1b1002; }
+  /* Lightning flash, Smash Score & GTA Minimap */
+  #eclair { position: fixed; inset: 0; background: #e8f2ff; opacity: 0; pointer-events: none; z-index: 40; }
+  #smash-score { display: none; position: fixed; left: 50%; top: 58px; transform: translateX(-50%); z-index: 26; background: rgba(18,12,8,0.78); backdrop-filter: blur(8px); border: 1px solid rgba(255,184,56,0.45); border-radius: 999px; padding: 5px 14px; align-items: center; gap: 8px; pointer-events: none; }
+  #smash-score.on { display: flex; }
+  #smash-score b { font-size: 18px; color: #ffb838; font-variant-numeric: tabular-nums; }
+  #smash-score span { font-size: 11px; font-weight: 800; color: #ff6b4a; letter-spacing: 0.06em; }
+  #map { display: none; position: fixed; left: 14px; bottom: 16px; width: 148px; border-radius: 12px; overflow: hidden; background: rgba(16,13,10,0.75); border: 1px solid rgba(255,255,255,0.15); z-index: 21; pointer-events: none; }
+  body.libre #map { display: block; }
+  body.touch-ui #map { bottom: 158px; width: 112px; }
+  #minimap { display: block; width: 100%; height: 104px; }
+  body.touch-ui #minimap { height: 82px; }
+  #street-name { padding: 4px 8px; font-size: 10.5px; font-weight: 700; color: var(--acc); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   @media (max-width: 600px) {
     #roam { width: 156px; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); }
     #roam .argent { font-size: 18px; }
@@ -124,15 +143,19 @@
 </head>
 <body>
 <div id="load">Loading Yavatmal…</div>
+<div id="eclair"></div>
 <div id="radio-toast"><span>FM</span><b></b></div>
+<div id="smash-score"><b>0</b><span>SMASH</span></div>
+<div id="map"><canvas id="minimap" width="148" height="104"></canvas><div id="street-name">Samata Maidan · Postal Ground</div></div>
 <div id="hud">
   <div class="hud-head">
     <h1>Yavatmal</h1>
     <span id="stats"></span>
     <button id="play-btn">▶ Play Game</button>
-    <button id="cam-btn" title="Switch Camera Angle (V)">Cam</button>
-    <button id="sky-btn" title="Cycle Weather / Time of Day">Sky</button>
-    <button id="radio-btn" title="Switch FM Radio Station (R)">Radio</button>
+    <button id="smash-btn" title="Car Smash Mode with Crash & Points">Smash</button>
+    <div class="drop-wrap"><button id="cam-btn" title="8 Camera Angles (V)">Chase</button><div id="cam-menu" class="drop-menu"></div></div>
+    <div class="drop-wrap"><button id="sky-btn" title="5 Weather Presets (T)">Sunset</button><div id="sky-menu" class="drop-menu"></div></div>
+    <div class="drop-wrap"><button id="radio-btn" title="Yavatmal FM Radio (R)">Radio</button><div id="radio-menu" class="drop-menu"></div></div>
     <button id="touch-btn" onclick="document.body.classList.toggle('touch-ui'); this.classList.toggle('on', document.body.classList.contains('touch-ui'));">Touch</button>
     <button id="toggle" onclick="document.getElementById('hud').classList.toggle('min'); this.textContent = document.getElementById('hud').classList.contains('min') ? 'Controls' : 'Hide';">Hide</button>
   </div>

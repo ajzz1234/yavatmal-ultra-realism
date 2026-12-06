@@ -808,14 +808,17 @@ sun.shadow.bias = -0.00035; sun.shadow.normalBias = 0.035;
 scene.add(sun, sun.target);
 const sunDir = new THREE.Vector3(0.5, 0.38, -0.5).normalize();
 const SKIES = {
-  'Golden Hour': { file: 'evening_road_01_puresky_2k.hdr', sun: [1.0, 0.78, 0.52], power: 6.2, env: 0.55, fog: 0.0014, minEl: 0.19, wet: 0.0, night: 0.15, exp: 1.05 },
-  'After Rain':  { file: 'evening_road_01_puresky_2k.hdr', sun: [1.0, 0.82, 0.58], power: 5.4, env: 0.68, fog: 0.0016, minEl: 0.20, wet: 1.0, night: 0.38, exp: 1.08 },
-  'Afternoon':   { file: 'kloofendal_48d_partly_cloudy_puresky_2k.hdr', sun: [1.0, 0.96, 0.88], power: 5.8, env: 0.62, fog: 0.0009, minEl: 0.38, wet: 0.0, night: 0.0, exp: 1.0 },
-  'Dusk Lights': { file: 'belfast_sunset_puresky_2k.hdr', sun: [0.85, 0.58, 0.42], power: 1.2, env: 0.28, fog: 0.0018, fogHex: 0x1d2334, minEl: 0.16, wet: 0.55, night: 1.0, exp: 0.92 },
+  'Morning':      { file: 'kloofendal_48d_partly_cloudy_puresky_2k.hdr', sun: [1.0, 0.92, 0.78], power: 5.4, env: 0.65, fog: 0.0012, minEl: 0.24, wet: 0.0, night: 0.0, exp: 1.02, storm: false },
+  'Sunset':       { file: 'evening_road_01_puresky_2k.hdr',              sun: [1.0, 0.78, 0.52], power: 6.2, env: 0.55, fog: 0.0014, minEl: 0.19, wet: 0.0, night: 0.15, exp: 1.05, storm: false },
+  'Night':        { file: 'belfast_sunset_puresky_2k.hdr',               sun: [0.55, 0.62, 0.95], power: 0.9, env: 0.24, fog: 0.0019, fogHex: 0x131826, minEl: 0.22, wet: 0.25, night: 1.0, exp: 0.88, storm: false },
+  'Monsoon rain': { file: 'evening_road_01_puresky_2k.hdr',              sun: [0.95, 0.85, 0.72], power: 3.6, env: 0.62, fog: 0.0020, fogHex: 0x5c6670, minEl: 0.28, wet: 1.0, night: 0.35, exp: 0.98, storm: false },
+  'Thunderstorm': { file: 'belfast_sunset_puresky_2k.hdr',               sun: [0.70, 0.76, 0.92], power: 1.8, env: 0.34, fog: 0.0026, fogHex: 0x262d38, minEl: 0.28, wet: 1.0, night: 0.78, exp: 0.90, storm: true },
 };
+let isStorm = false, nextBolt = 4.0;
 const hdrCache = {};
 async function setSky(name) {
-  const S = SKIES[name] || SKIES['Golden Hour'];
+  const S = SKIES[name] || SKIES['Sunset'];
+  isStorm = !!S.storm;
   const hdr = hdrCache[name] || (hdrCache[name] = await new HDRLoader().setDataType(THREE.FloatType).loadAsync('assets/hdri/' + S.file));
   hdr.mapping = THREE.EquirectangularReflectionMapping;
   const { data, width, height } = hdr.image; let best = 0, bi = 0;
@@ -839,7 +842,8 @@ async function setSky(name) {
   M.lampGlow.emissiveIntensity = S.night * 6.5;
   setVehicleLights(0.25 + S.night * 1.4);
   window.__sun = { name, el: Math.asin(sunDir.y) * 57.3, wet: S.wet, night: S.night };
-  for (const bt of document.querySelectorAll('#fx button[data-sky]')) bt.classList.toggle('on', bt.dataset.sky === name);
+  for (const bt of document.querySelectorAll('#fx button[data-sky], #sky-menu button[data-sky]')) bt.classList.toggle('on', bt.dataset.sky === name);
+  const sb = document.getElementById('sky-btn'); if (sb) sb.textContent = name.split(' ')[0];
 }
 
 // ------------------------------------------------------------------ GPU-driven 3D Falling Monsoon Rain Streaks (After Rain mode)
@@ -994,14 +998,39 @@ const playDemo = createGameBridge(scene, camera, controls, renderer.domElement, 
 });
 const playBtn = document.getElementById('play-btn');
 if (playBtn) playBtn.onclick = () => playDemo.toggle();
-const camBtn = document.getElementById('cam-btn');
-if (camBtn) camBtn.onclick = () => playDemo.cycleCam();
-const radioBtn = document.getElementById('radio-btn');
-if (radioBtn) radioBtn.onclick = () => playDemo.nextRadio();
+const smashBtn = document.getElementById('smash-btn');
+if (smashBtn) smashBtn.onclick = () => playDemo.enterSmashMode();
+
+// Dropdown menu wiring for all 8 Cameras, 5 Weathers, and 5 Radio Stations
+const closeMenus = () => document.querySelectorAll('.drop-menu').forEach((m) => m.classList.remove('on'));
+const wireDrop = (btnId, menuId) => {
+  const b = document.getElementById(btnId), m = document.getElementById(menuId);
+  if (!b || !m) return;
+  b.onclick = (e) => { e.stopPropagation(); const was = m.classList.contains('on'); closeMenus(); if (!was) m.classList.add('on'); };
+};
+wireDrop('cam-btn', 'cam-menu');
+wireDrop('sky-btn', 'sky-menu');
+wireDrop('radio-btn', 'radio-menu');
+addEventListener('pointerdown', (e) => { if (!e.target.closest('.drop-menu, #cam-btn, #sky-btn, #radio-btn')) closeMenus(); });
+
+// Populate Weather dropdown (5 original presets + T key)
 const skyNames = Object.keys(SKIES);
-let skyIdx = 0;
-const skyBtn = document.getElementById('sky-btn');
-if (skyBtn) skyBtn.onclick = () => { skyIdx = (skyIdx + 1) % skyNames.length; setSky(skyNames[skyIdx]); skyBtn.textContent = skyNames[skyIdx].split(' ')[0]; };
+let skyIdx = 1; // Sunset default
+const skyMenu = document.getElementById('sky-menu');
+if (skyMenu) {
+  skyNames.forEach((name, i) => {
+    const b = document.createElement('button');
+    b.textContent = name; b.dataset.sky = name;
+    b.onclick = () => { skyIdx = i; setSky(name); closeMenus(); };
+    skyMenu.appendChild(b);
+  });
+}
+addEventListener('keydown', (e) => {
+  if ((e.key === 't' || e.key === 'T') && !e.repeat) {
+    skyIdx = (skyIdx + 1) % skyNames.length;
+    setSky(skyNames[skyIdx]);
+  }
+});
 
 function frame() {
   if (++cullTick % 15 === 0) cullNear();
@@ -1017,7 +1046,16 @@ function frame() {
   const t = controls.target, snap = 280 / 4096;
   sun.target.position.set(Math.round(t.x / snap) * snap, 0, Math.round(t.z / snap) * snap);
   sun.position.copy(sun.target.position).addScaledVector(sunDir, 400);
-  // Keep 3D falling rain centered on camera when After Rain is active
+  // Thunderstorm periodic lightning flash
+  if (isStorm) {
+    nextBolt -= dt;
+    if (nextBolt <= 0) {
+      nextBolt = 4.5 + Math.random() * 8.0;
+      const fl = document.getElementById('eclair');
+      if (fl) { fl.style.transition = 'none'; fl.style.opacity = '0.52'; requestAnimationFrame(() => { fl.style.transition = 'opacity 0.65s ease-out'; fl.style.opacity = '0'; }); }
+    }
+  }
+  // Keep 3D falling rain centered on camera when Monsoon rain or Thunderstorm is active
   if (rainMesh) {
     rainMesh.visible = uWetness.value > 0.7;
     if (rainMesh.visible) rainMesh.position.set(camera.position.x, camera.position.y, camera.position.z);
@@ -1039,7 +1077,7 @@ async function main() {
   await renderer.init();
   buildGround(); buildRoads(); buildWalls(); buildLandmarks(); buildTown(); buildTrees(); buildStreetFurniture(); buildRain();
   if (Q.get('life') !== '0') await buildLife().catch((e) => console.error('life', e));
-  await setSky(Q.get('sky') || 'Golden Hour'); 
+  await setSky(Q.get('sky') || 'Sunset'); 
   shot(Q.get('shot') || 'B C Mor Marg', true);
   document.getElementById('load').classList.add('done');
   renderer.setAnimationLoop(frame);

@@ -4,7 +4,9 @@
 // explosion/blast, rocket, tank, and helicopter in our AAA Three.js WebGPU + TSL scene!
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { World, genre } from '../src/world.js';
+import { World, genre, streetAt } from '../src/world.js';
+import { MAP } from '../src/mapdata.js';
+import { Score } from '../src/score.js';
 import { Ville, FUSEES, ARMOURY } from '../src/ville.js';
 import { Acteurs } from '../src/acteurs.js';
 import { Rx100, ASSISE, RECUL } from '../src/rx100.js';
@@ -46,8 +48,13 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   let active = false;
 
   // Original game engine instances
-  let world, ville, sound, crash, acteurs, rx100, sports, weapons, forces, fixes, roam;
+  let world, ville, sound, crash, score, acteurs, rx100, sports, weapons, forces, fixes, roam;
   const keys = new Set();
+  const CAM_MODES = ['Chase', 'Far chase', 'Low chase', 'Bonnet', 'Bumper', 'Cinematic', 'Drone', 'Explore'];
+  const STATIONS = ['Disco Deewane · Bollywood Pop', 'Maidan Masala · Filmi Dance', 'Shaam-e-Yavatmal · Indi-Pop', 'Dhol Baja · Bhangra Pop', 'Aaj Ki Raat · Club Bollywood'];
+  let camModeIdx = 0;
+  let musicOff = false;
+  let smashScore = 0, smashCombo = 0, smashComboT = 0;
 
   // Three.js visual representations synced 1-to-1 from the original simulation
   const actorRenderer = createOriginalActorRenderer(scene);
@@ -320,13 +327,51 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     ville = new Ville(gl, { shadowSize: 256 });
     crash = new Crash({ gl, world, sound, Q });
     crash.on = true; // ALWAYS enable full crash physics, vehicle HP, fire & explosions!
+    score = new Score({ crash, hud: false });
 
-    // Hook crash.spark so every metal grind, wall hit & crash spawns AAA volumetric sparks!
+    // Populate Camera (8 modes) and Radio (5 stations + Music On/Off) dropdown menus
+    const camMenu = document.getElementById('cam-menu');
+    if (camMenu && !camMenu.children.length) {
+      CAM_MODES.forEach((nom, i) => {
+        const b = document.createElement('button');
+        b.textContent = nom; b.dataset.cam = i;
+        b.classList.toggle('on', i === 0);
+        b.onclick = () => { setCamMode(i); camMenu.classList.remove('on'); };
+        camMenu.appendChild(b);
+      });
+    }
+    const rMenu = document.getElementById('radio-menu');
+    if (rMenu && !rMenu.children.length) {
+      const bOff = document.createElement('button');
+      bOff.textContent = 'Music On / Off';
+      bOff.onclick = () => {
+        musicOff = !musicOff;
+        if (sound) sound.radioOn = !musicOff;
+        bOff.classList.toggle('on', musicOff);
+        rMenu.classList.remove('on');
+      };
+      rMenu.appendChild(bOff);
+      STATIONS.forEach((nom, i) => {
+        const b = document.createElement('button');
+        b.textContent = nom;
+        b.onclick = () => {
+          musicOff = false;
+          if (!sound.started) { sound.start(); sound.started = true; }
+          sound.radioOn = true;
+          if (sound.radioJoue) sound.radioJoue(i); else sound.radioSuivant();
+          rMenu.classList.remove('on');
+        };
+        rMenu.appendChild(b);
+      });
+    }
+
+    // Hook crash.spark so every metal grind, wall hit & crash spawns AAA volumetric sparks + Smash Score!
     const origSpark = crash.spark.bind(crash);
     crash.spark = (x, y, z, vx, vz, sp) => {
       origSpark(x, y, z, vx, vz, sp);
       if (active) {
         vfx.spawnSpark(x, y, z, (vx || 0) + (Math.random() - 0.5) * 6, 3.0 + Math.random() * 5, (vz || 0) + (Math.random() - 0.5) * 6, 0.35 + Math.random() * 0.3);
+        if (sp > 2.5) addSmashPoints(Math.round(sp * 18), 'CRASH');
       }
     };
 
@@ -376,13 +421,15 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       return { genre: 'car', nom: 'car', len: 0.9 };
     };
 
-    // Keyboard listeners matching src/main.js (+ R for Radio, V for Camera Angle)
+    // Keyboard listeners matching src/main.js (+ R for Radio, V for 8 Cameras, G Walk, B RX100, C Car Smash)
     addEventListener('keydown', (e) => {
       if (!active) return;
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
       if (e.key === 'Escape') { stop(); return; }
       if ((e.key === 'r' || e.key === 'R') && !e.repeat) { nextRadio(); return; }
       if ((e.key === 'v' || e.key === 'V') && !e.repeat) { cycleCam(); return; }
+      if ((e.key === 'b' || e.key === 'B') && !e.repeat) { roam.entrer('moto'); return; }
+      if ((e.key === 'g' || e.key === 'G') && !e.repeat) { if (roam.mode !== 'pied') roam.descendre(); return; }
       keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key);
       if (!sound.started) { sound.start(); sound.started = true; }
     });
@@ -441,19 +488,95 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     onToggle(false);
   }
 
-  // 3 Cinematic Camera Angles (0: GTA Chase, 1: Wide Cinematic, 2: First-Person / Handlebar) + FM Radio control
-  let camAngle = 0;
-  function cycleCam() {
-    camAngle = (camAngle + 1) % 3;
-    if (roam) roam.zoom = camAngle === 1 ? 1.65 : 1.0;
+  // 8 Original Camera Modes ('Chase', 'Far chase', 'Low chase', 'Bonnet', 'Bumper', 'Cinematic', 'Drone', 'Explore')
+  function setCamMode(idx) {
+    camModeIdx = ((idx % CAM_MODES.length) + CAM_MODES.length) % CAM_MODES.length;
+    const nom = CAM_MODES[camModeIdx];
+    const isExplore = nom === 'Explore';
+    controls.enabled = isExplore;
+    if (roam) roam.zoom = nom === 'Far chase' ? 1.6 : 1.0;
     const btn = document.getElementById('cam-btn');
-    if (btn) btn.textContent = camAngle === 0 ? 'Cam' : camAngle === 1 ? 'Wide' : '1st P';
+    if (btn) btn.textContent = nom;
+    for (const b of document.querySelectorAll('#cam-menu button')) b.classList.toggle('on', Number(b.dataset.cam) === camModeIdx);
   }
+  function cycleCam() { setCamMode(camModeIdx + 1); }
+
   function nextRadio() {
     if (!sound) return;
     if (!sound.started) { sound.start(); sound.started = true; }
+    musicOff = false;
     sound.radioOn = true;
     sound.radioSuivant();
+  }
+
+  // Car Smash Mode: jumps straight into your car on B C Mor Marg with full Crash physics & live Smash Score!
+  async function enterSmashMode() {
+    if (!active) await start();
+    if (!roam) return;
+    const a = {};
+    world.road.at(815, a);
+    Object.assign(roam.auto, {
+      x: a.x + Math.cos(a.th) * 2.2, z: a.z - Math.sin(a.th) * 2.2, th: a.th,
+      v: 14, braquage: 0, hy: 0, hvy: 0, wrecked: false,
+      crashBody: crash ? crash.mkHeroBody() : null
+    });
+    roam.mode = 'auto';
+    roam.nos = 100;
+    crash.on = true;
+    roam.dire(['SMASH MODE ON! Ram traffic & build combo points!']);
+  }
+
+  function addSmashPoints(pts, label = 'SMASH') {
+    if (!pts) return;
+    smashCombo = Math.min(12, smashCombo + 1);
+    smashComboT = 3.5;
+    smashScore += pts * smashCombo;
+    const el = document.getElementById('smash-score');
+    if (el) {
+      el.innerHTML = `<b>${smashScore.toLocaleString('en-IN')}</b><span>${label} ×${smashCombo}</span>`;
+      el.classList.add('on');
+    }
+  }
+
+  // Live Rotating GTA Minimap (shows real Yavatmal roads, Postal Ground, player, vehicles & police!)
+  let mapCanvas = null, mapCtx = null;
+  function drawMinimap() {
+    if (!active || !roam) return;
+    if (!mapCanvas) { mapCanvas = document.getElementById('minimap'); if (mapCanvas) mapCtx = mapCanvas.getContext('2d'); }
+    if (!mapCtx) return;
+    const W = mapCanvas.width, H = mapCanvas.height, cx = W / 2, cy = H / 2, scale = 0.72;
+    const rep = roam.repere();
+    mapCtx.clearRect(0, 0, W, H);
+    mapCtx.fillStyle = '#181410'; mapCtx.fillRect(0, 0, W, H);
+    mapCtx.save();
+    mapCtx.translate(cx, cy);
+    mapCtx.rotate(rep.th);
+    // Draw driving loop road
+    mapCtx.strokeStyle = 'rgba(255,220,140,0.45)'; mapCtx.lineWidth = 4;
+    mapCtx.beginPath();
+    for (let i = 0; i < MAP.n; i += 4) {
+      const dx = (MAP.route[i * 3] - rep.x) * -scale, dz = (MAP.route[i * 3 + 1] - rep.z) * -scale;
+      if (i === 0) mapCtx.moveTo(dx, dz); else mapCtx.lineTo(dx, dz);
+    }
+    mapCtx.closePath(); mapCtx.stroke();
+    // Postal Ground circle/box at origin
+    mapCtx.fillStyle = 'rgba(130,175,95,0.38)';
+    mapCtx.fillRect((-65 - rep.x) * -scale, (-65 - rep.z) * -scale, -130 * scale, -130 * scale);
+    // Parked RX100 / Car / Police dots
+    const dot = (o, col, r = 3.5) => { if (!o) return; mapCtx.fillStyle = col; mapCtx.beginPath(); mapCtx.arc((o.x - rep.x) * -scale, (o.z - rep.z) * -scale, r, 0, 6.283); mapCtx.fill(); };
+    dot(rep.moto, '#ff5555', 4);
+    dot(rep.auto, '#ffffff', 4);
+    dot(rep.tank, '#70c060', 5);
+    for (const p of rep.police || []) dot(p, '#38bdf8', 3.5);
+    mapCtx.restore();
+    // Player arrow at center
+    mapCtx.fillStyle = '#ffb838';
+    mapCtx.beginPath(); mapCtx.moveTo(cx, cy - 6); mapCtx.lineTo(cx + 4.5, cy + 5); mapCtx.lineTo(cx, cy + 2.5); mapCtx.lineTo(cx - 4.5, cy + 5); mapCtx.closePath(); mapCtx.fill();
+    const stEl = document.getElementById('street-name');
+    if (stEl) {
+      const dPg = Math.hypot(rep.x, rep.z);
+      stEl.textContent = dPg < 78 ? 'Samata Maidan · Postal Ground' : (streetAt ? (streetAt(world.p.s)?.nom || 'B C Mor Marg, Yavatmal') : 'B C Mor Marg');
+    }
   }
 
   // ------------------------------------------------------------------ Per-frame 1-to-1 sync to Three.js WebGPU
@@ -463,6 +586,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   function step(dt) {
     if (!active || !roam || !dt) return;
     const cdt = Math.min(dt, 0.05); // cap dt for rock-solid collision stability
+    if (smashComboT > 0) { smashComboT -= cdt; if (smashComboT <= 0) smashCombo = 0; }
 
     // 1. Step REAL original game simulation
     world.step(cdt, { steer: 0, gas: 0, brake: 0, nos: false });
@@ -470,30 +594,45 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     roam.step(cdt);
     roam.son(cdt);
     roam.ecran();
+    drawMinimap();
 
-    // 2. Sync Three.js WebGPU camera directly from roam.camera(cdt) + 1st-person mode + dynamic crash/explosion shake
+    // 2. Sync Three.js WebGPU camera across ALL 8 Original Camera Modes!
     const camState = roam.camera(cdt);
-    if (camState && camState.pos && camState.f) {
+    const nomCam = CAM_MODES[camModeIdx];
+    if (nomCam === 'Explore') {
+      controls.update();
+    } else if (camState && camState.pos && camState.f) {
       camShake = Math.max(0, camShake - cdt * 1.4);
       const totalShake = camShake + (roam.bosse > 0 ? roam.bosse * 0.14 : 0);
       const sx = totalShake > 0.005 ? (Math.random() - 0.5) * totalShake : 0;
       const sy = totalShake > 0.005 ? (Math.random() - 0.5) * totalShake : 0;
-      if (camAngle === 2 && roam.mode !== 'heli') {
-        const v = roam.mode === 'moto' ? roam.moto : roam.mode === 'auto' ? roam.auto : roam.j;
-        const yaw = roam.mode === 'pied' ? roam.cam.yaw : v.th;
-        const fx = Math.sin(yaw), fz = Math.cos(yaw);
-        const ey = (v.y || v.hy || 0) + (roam.mode === 'pied' ? 1.62 : 1.42);
-        camera.position.set(v.x + fx * 0.24 + sx, ey + sy, v.z + fz * 0.24);
-        const lx = v.x + fx * 22, ly = ey - Math.sin(roam.cam.pitch || 0) * 8, lz = v.z + fz * 22;
-        camera.lookAt(lx, ly, lz);
-        controls.target.set(lx, ly, lz);
+      const v = roam.mode === 'moto' ? roam.moto : roam.mode === 'auto' ? roam.auto : roam.j;
+      const yaw = roam.mode === 'pied' ? roam.cam.yaw : v.th;
+      const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = -Math.cos(yaw), rz = Math.sin(yaw);
+      const vy = v.y || v.hy || 0;
+
+      if (nomCam === 'Bonnet' || nomCam === 'Bumper') {
+        const ey = vy + (nomCam === 'Bumper' ? 0.58 : (roam.mode === 'pied' ? 1.62 : 1.40));
+        const fwd = nomCam === 'Bumper' ? 1.35 : 0.35;
+        camera.position.set(v.x + fx * fwd + sx, ey + sy, v.z + fz * fwd);
+        const lx = v.x + fx * 25, ly = ey - Math.sin(roam.cam.pitch || 0) * 6, lz = v.z + fz * 25;
+        camera.lookAt(lx, ly, lz); controls.target.set(lx, ly, lz);
+      } else if (nomCam === 'Low chase') {
+        camera.position.set(v.x - fx * 3.8 + sx, vy + 0.92 + sy, v.z - fz * 3.8);
+        camera.lookAt(v.x + fx * 10, vy + 1.1, v.z + fz * 10); controls.target.set(v.x, vy + 1.1, v.z);
+      } else if (nomCam === 'Cinematic') {
+        const ang = roam.temps * 0.35;
+        camera.position.set(v.x + (rx * Math.cos(ang) - fx * 0.6) * 5.8 + sx, vy + 2.2 + sy, v.z + (rz * Math.cos(ang) - fz * 0.6) * 5.8);
+        camera.lookAt(v.x, vy + 1.2, v.z); controls.target.set(v.x, vy + 1.2, v.z);
+      } else if (nomCam === 'Drone') {
+        camera.position.set(v.x - fx * 14 + sx, vy + 26 + sy, v.z - fz * 14);
+        camera.lookAt(v.x + fx * 4, vy + 1, v.z + fz * 4); controls.target.set(v.x, vy + 1, v.z);
       } else {
         camera.position.set(camState.pos[0] + sx, camState.pos[1] + sy, camState.pos[2]);
         const lx = camState.pos[0] + camState.f[0] * 25;
         const ly = camState.pos[1] + camState.f[1] * 25;
         const lz = camState.pos[2] + camState.f[2] * 25;
-        camera.lookAt(lx, ly, lz);
-        controls.target.set(lx, ly, lz);
+        camera.lookAt(lx, ly, lz); controls.target.set(lx, ly, lz);
       }
     }
 
@@ -700,7 +839,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   }
 
   return {
-    start, stop, step, cycleCam, nextRadio,
+    start, stop, step, cycleCam, setCamMode, nextRadio, enterSmashMode,
     toggle: () => (active ? stop() : start()),
     isActive: () => active,
     getSpeedBlur: () => {
