@@ -31,8 +31,8 @@ const uSunScreen = uniform(new THREE.Vector2(0.5, 0.5));
 const uSunVis = uniform(0.0);
 const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 
-const RADIUS = 430;
-const TREE_R = Number(new URLSearchParams(location.search).get('trees3d') ?? 150);      // real 3D trees inside this radius, leaf cards beyond                                   // what is built around the Postal Ground (metres)
+const RADIUS = 1200; // Full Yavatmal city radius (includes Police Station, District Hospital, Masjid, Shakti Armoury, State Bank Chowk)
+const TREE_R = Number(new URLSearchParams(location.search).get('trees3d') ?? 450);      // real 3D trees radius
 const Q = new URLSearchParams(location.search);
 const near = (x, z, r = RADIUS) => x * x + z * z < r * r;
 let seed = 12345;
@@ -391,11 +391,12 @@ function infill() {
     const cs = Math.cos(a), sn = Math.sin(a);
     for (let u = -w / 2 - 0.5; u <= w / 2 + 0.5; u += 0.5) for (let v = -d / 2 - 0.5; v <= d / 2 + 0.5; v += 0.5) mark(x + cs * u + sn * v, z - sn * u + cs * v);
   }
-  for (const [x, z, a, hw, hd] of LANDMARK_SOLIDS) {      // the game's landmarks keep their ground
+  for (const [x, z, a, hw, hd] of LANDMARK_SOLIDS) {      // the game's landmarks & their open gates (Hospital, Police Station, Postal Ground) keep clear ground
     if (!near(x, z, RADIUS + 30)) continue;
-    if (a === null) { for (let u = -hw - 0.5; u <= hw + 0.5; u += 0.5) for (let v = -hw - 0.5; v <= hw + 0.5; v += 0.5) if (u * u + v * v <= (hw + 0.5) ** 2) mark(x + u, z + v); continue; }
+    const pad = 2.2;
+    if (a === null) { for (let u = -hw - pad; u <= hw + pad; u += 0.5) for (let v = -hw - pad; v <= hw + pad; v += 0.5) if (u * u + v * v <= (hw + pad) ** 2) mark(x + u, z + v); continue; }
     const cs = Math.cos(a), sn = Math.sin(a);
-    for (let u = -hw - 0.5; u <= hw + 0.5; u += 0.5) for (let v = -hd - 0.5; v <= hd + 0.5; v += 0.5) mark(x + cs * u + sn * v, z - sn * u + cs * v);
+    for (let u = -hw - pad; u <= hw + pad; u += 0.5) for (let v = -hd - pad; v <= hd + pad; v += 0.5) mark(x + cs * u + sn * v, z - sn * u + cs * v);
   }
   for (const [half, , f] of MAP.roads) { const pts = pairs(f); if (!pts.some(([x, z]) => near(x, z, RADIUS + 60))) continue; for (let i = 0; i + 1 < pts.length; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az); for (let t = 0; t <= L; t += 1) for (let o = -half - 1.5; o <= half + 1.5; o += 1) { const nx = -(bz - az) / L, nz = (bx - ax) / L; mark(ax + (bx - ax) * t / L + nx * o, az + (bz - az) * t / L + nz * o); } } }
   const pts = routePts(); for (let i = 0; i + 1 < pts.length; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < 0.01 || !near(ax, az, RADIUS + 60)) continue; for (let t = 0; t <= L; t += 0.5) for (let o = -10.5; o <= 10.5; o += 0.5) { const nx = -(bz - az) / L, nz = (bx - ax) / L; mark(ax + (bx - ax) * t / L + nx * o, az + (bz - az) * t / L + nz * o); } }
@@ -545,7 +546,7 @@ function shade(hex, k) { const n = parseInt(hex.slice(1), 16), f = (v) => Math.m
 // with Poly Haven CC0 bark PBR, botanical alpha-cutout foliage clusters, spherical normals, wind sway & sun SSS
 let TREE_MESHES = [];
 function buildTrees() {
-  TREE_MESHES = buildRealisticTrees(scene, MAP.trees, M.bark, uSunDir, uSunColor, near, RADIUS + 30);
+  TREE_MESHES = buildRealisticTrees(scene, MAP.trees, M.bark, uSunDir, uSunColor, near, Math.min(RADIUS, 560));
   buildMedianShrubs(scene, runs(), uSunDir, uSunColor);
 }
 

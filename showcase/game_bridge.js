@@ -68,6 +68,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   const batPickups = [], jetpackPickups = [];
   let heldBat = null, heldGun = null, heldRpg = null, armouryBeacon = null;
   const trafficFleets = {};    // live world.traffic synced to glossy GLBs
+  let parkedCarFleet = null;   // real collidable parked cars from roam.garees (solid + stealable with F!)
   let crashWreckFleet = null;  // dynamic crashing/flipping/burning crash.bodies synced in full 3D!
 
   // AAA Volumetric TSL FBM Fire, Explosions, Shockwave, Smoke & Sparks + Dynamic Impact Camera Shake
@@ -271,6 +272,10 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       crashWreckFleet = await makeFleetGLB(scene, { file: 'assets/models/sedan_silver.glb', length: 4.1, yaw: 0, vehicle: true }, 24);
       for (const m of crashWreckFleet.meshes) m.visible = false;
     } catch {}
+    try {
+      parkedCarFleet = await makeFleetGLB(scene, { file: 'assets/models/hatch_silver.glb', length: 3.85, yaw: 0, vehicle: true }, 32);
+      for (const m of parkedCarFleet.meshes) m.visible = false;
+    } catch {}
     const defs = [
       ['auto', 'assets/models/auto.glb', 2.65, 30],
       ['car', 'assets/models/hatch_white.glb', 3.7, 36],
@@ -416,12 +421,29 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     // Pass our Three.js WebGPU canvas as `canvas` so roam.souris() (mouse-orbit + click-to-punch/shoot) works natively!
     roam = new Roam({ world, ville, acteurs, rx100, sound, canvas: domCanvas, keys, crash, fixes, sports, weapons, forces });
 
-    // Hook wreckVehicle & explosions for massive AAA fireballs!
+    // Hook wreckVehicle, gunship.blast, crash.explosion & weapons.explode for MASSIVE AAA fireballs!
     const origWreck = roam.wreckVehicle.bind(roam);
     roam.wreckVehicle = (v, isMoto) => {
       origWreck(v, isMoto);
       spawnExplosion(v.x, (v.hy || 0) + 0.5, v.z, isMoto ? 1.15 : 1.75);
     };
+    if (roam.gun && roam.gun.blast) {
+      const origBlast = roam.gun.blast.bind(roam.gun);
+      roam.gun.blast = (x, y, z, R, k, ...rest) => {
+        origBlast(x, y, z, R, k, ...rest);
+        spawnExplosion(x, Math.max(0.4, y || 0.8), z, Math.max(1.2, (R || 9) / 5.5));
+      };
+    }
+    if (crash && crash.explosion) {
+      const origCExp = crash.explosion.bind(crash);
+      crash.explosion = (b, ...rest) => {
+        origCExp(b, ...rest);
+        if (b) {
+          const a = {}; world.road.at(b.s, a);
+          spawnExplosion(a.x + Math.cos(a.th) * b.d, Math.max(0.5, b.y || 0.6), a.z - Math.sin(a.th) * b.d, 1.85);
+        }
+      };
+    }
     if (weapons && weapons.explode) {
       const origWExp = weapons.explode.bind(weapons);
       weapons.explode = (...args) => {
@@ -511,6 +533,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     if (heldRpg) heldRpg.visible = false;
     for (const b of batPickups) b.g.visible = false;
     for (const jp of jetpackPickups) jp.g.visible = false;
+    if (parkedCarFleet) for (const m of parkedCarFleet.meshes) m.visible = false;
     for (const f of Object.values(trafficFleets)) if (f) for (const m of f.meshes) m.visible = false;
     kameMesh.visible = false;
     onToggle(false);
@@ -856,7 +879,25 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       }
     }
 
-    // 6. Sync Army Tank (forces.tank) & Natraj Armed Helicopter (roam.gun)
+    // 5b. Sync Real Collidable Parked Cars from roam.garees (100% solid & stealable with F!)
+    if (parkedCarFleet && roam && roam.garees) {
+      let pi = 0;
+      for (const k of roam.garees) {
+        if (pi >= parkedCarFleet.count) break;
+        world.road.at(k.s, tmpAt);
+        const px = tmpAt.x + Math.cos(tmpAt.th) * k.d;
+        const pz = tmpAt.z - Math.sin(tmpAt.th) * k.d;
+        if ((px - cx) ** 2 + (pz - cz) ** 2 > 140 * 140) continue;
+        parkedCarFleet.set(pi++, px, 0.035, pz, tmpAt.th + Math.PI, 0);
+      }
+      for (const m of parkedCarFleet.meshes) {
+        m.visible = pi > 0;
+        m.count = pi;
+        m.instanceMatrix.needsUpdate = true;
+      }
+    }
+
+    // 6. Sync Army Tank (forces.tank) & Natraj Armed Helicopter (roam.gun.hel!)
     if (tankGroup && forces && forces.tank) {
       const tk = forces.tank;
       tankGroup.visible = true;
@@ -865,13 +906,13 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       if (tankTurret) tankTurret.rotation.y = (tk.turretYaw || tk.th || 0) - (tk.th || 0);
     } else if (tankGroup) tankGroup.visible = false;
 
-    if (heliGroup && roam.gun) {
-      const g = roam.gun;
+    if (heliGroup && roam.gun && roam.gun.hel) {
+      const g = roam.gun.hel;
       heliGroup.visible = !g.detruit;
       heliGroup.position.set(g.x, g.y, g.z);
       heliGroup.rotation.set(g.tang || 0, g.th || 0, g.roul || 0, 'YXZ');
-      if (heliRotor) heliRotor.rotation.y += cdt * (roam.mode === 'heli' ? 28 : 4);
-    }
+      if (heliRotor) heliRotor.rotation.y += cdt * (2 + (g.om || 0) * 28);
+    } else if (heliGroup) heliGroup.visible = false;
     if (enemyHeliGroup && forces && forces.heli) {
       const eh = forces.heli;
       enemyHeliGroup.visible = !eh.dead;
@@ -920,8 +961,22 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     if (heldGun) { heldGun.visible = onFoot && (wId === 'gun' || wId === 'knife'); heldGun.position.set(hx, hy + 0.08, hz); heldGun.rotation.set(0, j.th, 0); }
     if (heldRpg) { heldRpg.visible = onFoot && wId === 'rpg'; heldRpg.position.set(hx, hy + 0.18, hz); heldRpg.rotation.set(0, j.th, 0); }
 
-    // 7. Sync ALL Gun Muzzle Flashes, HDR Tracers, RPG Rockets, Tank Shells & Kamehameha!
+    // 7. Sync ALL Gun Muzzle Flashes, HDR Tracers, Gunship Missiles, RPG Rockets, Tank Shells & Kamehameha!
     vfx.beginProjectiles();
+    if (roam.gun) {
+      for (const t of roam.gun.traits || []) {
+        vfx.drawTracer(t.x0, t.y0, t.z0, t.x1, t.y1, t.z1, 0xffcc44, 1.8);
+        if (!t._vfx) {
+          t._vfx = true;
+          vfx.triggerMuzzleFlash(t.x0, t.y0, t.z0, 1.8);
+          for (let i = 0; i < 6; i++) vfx.spawnSpark(t.x1, t.y1, t.z1, (Math.random() - 0.5) * 8, 2 + Math.random() * 5, (Math.random() - 0.5) * 8, 0.3);
+        }
+      }
+      for (const q of roam.gun.roquettes || []) {
+        vfx.drawRocket(q.x, q.y, q.z, q.dx, q.dy, q.dz);
+        if (!q._vfx) { q._vfx = true; vfx.triggerMuzzleFlash(q.x, q.y, q.z, 2.5); }
+      }
+    }
     if (weapons) {
       for (const b of weapons.bullets || []) {
         vfx.drawTracer(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, 0xffe070, 1.25);
