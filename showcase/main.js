@@ -697,6 +697,7 @@ async function buildLife() {
   await buildProps().catch((e) => console.warn('props', e));
 }
 // ------------------------------------------------------------------ coconut palms (GLB) at palm positions (broadleaf trees are now realistic multi-branch in trees.js)
+let PALMS = null;
 async function buildNature() {
   if (!TREE_R) return;
   const palms = [];
@@ -707,6 +708,8 @@ async function buildNature() {
   const f = await makeFleetGLB(scene, { file: 'assets/nature/coconut_palm.glb', height: 12, keepAxis: true }, palms.length);
   palms.forEach(([x, z, sc], j) => f.set(j, x, 0, z, rnd() * 6.28, 0, Math.max(0.7, Math.min(1.25, sc || 1)) * (0.88 + rnd() * 0.24)));
   f.commit();
+  // 259 palms × 14.8k triangles were 60 % of every frame: draw only those near the camera, and let them cast shadows on High only
+  PALMS = f; LIFE.cull.push([f, 240]); for (const im of f.meshes) im.castShadow = QUALITY === 2;
 }
 // ------------------------------------------------------------------ street props (CC0, mint.gg and Poly Haven), set out in little scenes along the footpaths
 const PROPS = {
@@ -806,7 +809,7 @@ function stepLife(dt) {
 // ------------------------------------------------------------------ light: the HDRI sky lights everything; dramatic sun contrast + monsoon wetness + dusk lights
 const sun = new THREE.DirectionalLight(0xffffff, 5.5);
 sun.castShadow = true;
-sun.shadow.mapSize.set(4096, 4096);
+sun.shadow.mapSize.set(isTouch ? 1024 : 2048, isTouch ? 1024 : 2048);      // fixed for the session (see setQuality)
 Object.assign(sun.shadow.camera, { left: -120, right: 120, top: 120, bottom: -120, near: 1, far: 900 });
 sun.shadow.bias = -0.00035; sun.shadow.normalBias = 0.035;
 scene.add(sun, sun.target);
@@ -878,6 +881,21 @@ function buildRain() {
 }
 
 // ------------------------------------------------------------------ post-processing (TSL): SSGI + real-time SSR + SMAA + Radial Motion Blur + Volumetric Sun Mie Glare + GTA 6 Filmic Grading
+let QUALITY = 2;      // 2 high, 1 medium, 0 low (see setQuality)
+// Adaptive resolution (as in Threejs-Punk): the internal resolution follows the frame time, between 55 % and 100 % of the quality's pixel ratio
+let BASE_DPR = 1;
+const DYN = { scale: 1, acc: 0, n: 0 };
+function adaptResolution(dt) {
+  if (Q.has('dpr') || !dt) return;
+  DYN.acc += dt; DYN.n++;
+  if (DYN.n < 45) return;
+  const avg = DYN.acc / DYN.n; DYN.acc = 0; DYN.n = 0;
+  let k = DYN.scale;
+  if (avg > 0.038) k *= 0.88; else if (avg < 0.026) k *= 1.07;
+  k = Math.max(0.55, Math.min(1, k));
+  if (Math.abs(k - DYN.scale) > 0.02) { DYN.scale = k; renderer.setPixelRatio(BASE_DPR * k); renderer.setSize(innerWidth, innerHeight); }
+  window.__dyn = { scale: +k.toFixed(2), fps: Math.round(1 / avg) };
+}
 const pipeline = new THREE.RenderPipeline(renderer);
 const scenePass = pass(scene, camera);
 scenePass.setMRT(mrt({ output, diffuseColor, normal: packNormalToRGB(normalView), metalrough: vec2(metalness, roughness), velocity }));
@@ -891,10 +909,14 @@ const composite = vec4(add(sColor.rgb.mul(gi.getAONode().r), sDiffuse.rgb.mul(gi
 const ssrPass = ssr(sColor, sDepth, sNormal, sMetalRough.r, sMetalRough.g);
 if (ssrPass.maxDistance) ssrPass.maxDistance.value = 42;
 if (ssrPass.thickness) ssrPass.thickness.value = 0.25;
+// A plain colour + depth pass for when GI and SSR are both off: the MRT pass above writes five targets per pixel, which an integrated GPU pays for in bandwidth
+const litePass = pass(scene, camera);
+const lColor = litePass.getTextureNode('output');
 const FX = { gi: true, ssr: false, bloom: true };
 function rebuildPipeline() {
   // Combine optional SSGI + real-time SSR (for wet monsoon puddles & clearcoat car reflections!)
-  const giBase = FX.gi ? composite : sColor;
+  const heavy = FX.gi || FX.ssr, src = heavy ? sColor : lColor;
+  const giBase = FX.gi ? composite : src;
   const reflBase = FX.ssr ? vec4(mix(giBase.rgb, ssrPass.rgb, ssrPass.a.mul(0.72)), giBase.a) : giBase;
   const aa = smaa(reflBase);
   // Real-time high-speed radial motion blur (Threejspunk / GTA V speed blur when riding fast or boosting NOS)
@@ -902,12 +924,15 @@ function rebuildPipeline() {
   const dist = length(dir);
   const blurStep = dir.mul(uSpeedBlur.mul(dist).mul(0.028));
   const m0 = aa.rgb;
-  const m1 = sColor.sample(screenUV.sub(blurStep.mul(0.5))).rgb;
-  const m2 = sColor.sample(screenUV.sub(blurStep.mul(1.0))).rgb;
-  const m3 = sColor.sample(screenUV.sub(blurStep.mul(1.6))).rgb;
-  const m4 = sColor.sample(screenUV.sub(blurStep.mul(2.3))).rgb;
-  const blurred = m0.mul(0.32).add(m1.mul(0.24)).add(m2.mul(0.19)).add(m3.mul(0.14)).add(m4.mul(0.11));
-  const motionAA = vec4(mix(m0, blurred, smoothstep(0.02, 0.12, uSpeedBlur)), aa.a);
+  let motionAA = aa;
+  if (QUALITY > 0) {      // speed blur: four extra reads of the frame per pixel, so not on Low
+    const m1 = src.sample(screenUV.sub(blurStep.mul(0.5))).rgb;
+    const m2 = src.sample(screenUV.sub(blurStep.mul(1.0))).rgb;
+    const m3 = src.sample(screenUV.sub(blurStep.mul(1.6))).rgb;
+    const m4 = src.sample(screenUV.sub(blurStep.mul(2.3))).rgb;
+    const blurred = m0.mul(0.32).add(m1.mul(0.24)).add(m2.mul(0.19)).add(m3.mul(0.14)).add(m4.mul(0.11));
+    motionAA = vec4(mix(m0, blurred, smoothstep(0.02, 0.12, uSpeedBlur)), aa.a);
+  }
 
   const lit = FX.bloom ? motionAA.add(bloom(motionAA, 0.26, 0.48, 0.80)) : motionAA;
   // Volumetric Sun Atmospheric Mie Scattering Glare (subtle golden veil when looking toward the sun)
@@ -957,7 +982,7 @@ for (const [label, key] of [['Global illumination', 'gi'], ['SSR Reflections', '
 
 // ------------------------------------------------------------------ quality: 2 high (GI, full shadows), 1 medium (no GI, 2k shadows), 0 low (also lower resolution)
 // After loading, the frame time is measured and the quality steps down until the view runs at about 25 fps or better.
-let QUALITY = 2;
+
 function setQuality(q) {
   QUALITY = Math.max(0, Math.min(2, q));
   FX.gi = QUALITY === 2;
@@ -968,10 +993,14 @@ function setQuality(q) {
   const fr = QUALITY === 2 ? 120 : 82;
   Object.assign(sun.shadow.camera, { left: -fr, right: fr, top: fr, bottom: -fr });
   sun.shadow.camera.updateProjectionMatrix();
-  if (sun.shadow.mapSize.x !== ms) { sun.shadow.mapSize.set(ms, ms); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+  // The shadow map keeps the size it was created with: resizing or disposing it at run time left the WebGPU renderer submitting a destroyed
+  // texture every frame (no shadows, an error per frame). Quality only changes the shadow frustum and which meshes cast.
+  if (!sun.shadow.map) sun.shadow.mapSize.set(ms, ms);
+  if (PALMS) for (const im of PALMS.meshes) im.castShadow = QUALITY === 2;
   // On Medium/Low, disable heavy alpha-tested leaf shadows (trunks & buildings still cast full crisp shadows!)
   TREE_MESHES.forEach((m, idx) => { if (idx % 2 === 1) m.castShadow = QUALITY === 2; });
-  renderer.setPixelRatio(QUALITY === 0 ? Math.min(devicePixelRatio, 0.75) : QUALITY === 1 ? Math.min(devicePixelRatio, 1.0) : Math.min(devicePixelRatio, Number(Q.get('dpr')) || 1.25));
+  BASE_DPR = QUALITY === 0 ? Math.min(devicePixelRatio, 0.75) : QUALITY === 1 ? Math.min(devicePixelRatio, 1.0) : Math.min(devicePixelRatio, Number(Q.get('dpr')) || 1.25);
+  renderer.setPixelRatio(BASE_DPR * DYN.scale);
   renderer.setSize(innerWidth, innerHeight);
   for (const b of document.querySelectorAll('#fx button[data-q]')) b.classList.toggle('on', Number(b.dataset.q) === QUALITY);
   const gb = [...document.querySelectorAll('#fx button')].find((b) => b.textContent === 'Global illumination'); if (gb) gb.classList.toggle('on', FX.gi);
@@ -1100,6 +1129,7 @@ function frame() {
   if (++cullTick % 15 === 0) cullNear();
   if (++lampTick % 10 === 0) updateNightStreetLights();
   const dt = Math.min(clock.getDelta(), 0.1);
+  adaptResolution(dt);
   if (playDemo.isActive()) {
     playDemo.step(dt);
     uSpeedBlur.value += (playDemo.getSpeedBlur() - uSpeedBlur.value) * Math.min(1, dt * 8);
@@ -1202,7 +1232,7 @@ async function main() {
     if (isTouch) setQuality(1); // Mobile phones start smoothly on Medium with touch UI!
     else autoQuality();
   } else setQuality(Number(Q.get('q')));
-  window.__ready = true; window.__scene = scene; window.__look = (p, t) => { camera.position.set(...p); controls.target.set(...t); controls.update(); }; window.__life = LIFE;
+  window.__ready = true; window.__scene = scene; window.__renderer = renderer; window.__pipeline = pipeline; window.__look = (p, t) => { camera.position.set(...p); controls.target.set(...t); controls.update(); }; window.__life = LIFE;
   window.__backend = renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2';
   window.__shot = (name) => shot(name, true);
   window.__play = playDemo;
