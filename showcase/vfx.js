@@ -22,12 +22,13 @@ function makeSharedFireMat() {
   const fbm = mx_noise_float(p).add(mx_noise_float(p.mul(2.2)).mul(0.45)).mul(0.5).add(0.5);
 
   const heat = clamp(float(1.0).sub(r.add(fbm.sub(0.5).mul(0.72))).mul(1.6), 0.0, 1.35);
-  const cRed = vec3(1.1, 0.12, 0.01);
-  const cOrg = vec3(2.4, 0.65, 0.06);
-  const cYel = vec3(4.2, 2.8, 0.75);
-  const cHot = vec3(5.8, 5.0, 3.4);
+  // (additive and stacked many deep: kept well below the old 4–6× so a burning car reads as orange flame, not a white blob)
+  const cRed = vec3(0.55, 0.06, 0.006);
+  const cOrg = vec3(1.15, 0.32, 0.03);
+  const cYel = vec3(1.8, 1.05, 0.26);
+  const cHot = vec3(2.3, 1.75, 1.05);
   const col = mix(mix(mix(cRed, cOrg, smoothstep(0.15, 0.52, heat)), cYel, smoothstep(0.48, 0.88, heat)), cHot, smoothstep(0.84, 1.22, heat));
-  const alpha = smoothstep(0.14, 0.54, heat).mul(smoothstep(1.0, 0.35, r)).mul(0.92);
+  const alpha = smoothstep(0.14, 0.54, heat).mul(smoothstep(1.0, 0.35, r)).mul(0.62);
   mat.colorNode = vec4(col, clamp(alpha, 0.0, 1.0));
   return mat;
 }

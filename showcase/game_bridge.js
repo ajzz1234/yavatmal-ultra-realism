@@ -19,10 +19,11 @@ import { Sound } from '../src/audio.js';
 import { Crash } from '../src/crash.js';
 import { makeFleet, makeFleetGLB } from './vehicles.js';
 import { createOriginalActorRenderer } from './actor3d.js';
-import { createVfxSystem } from './vfx.js?v=2';
+import { createVfxSystem } from './vfx.js?v=3';
 import { loadPeople, makePerson, setWalk } from './people.js';
 import { poserOs } from '../src/pietons3d.js';
 import { createBreakables } from './breakables.js';
+import { createWrecks } from './wrecks.js';
 
 export function createGameBridge(scene, camera, controls, domCanvas, options = {}) {
   const { onToggle = () => {}, getSharedVille = null, getProps = null, getWorldBreakables = null } = options;
@@ -72,7 +73,30 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   let heldBat = null, heldGun = null, heldRpg = null, armouryBeacon = null;
   const trafficFleets = {};    // live world.traffic synced to glossy GLBs
   let parkedCarFleet = null;   // real collidable parked cars from roam.garees (solid + stealable with F!)
-  let crashWreckFleet = null;  // dynamic crashing/flipping/burning crash.bodies synced in full 3D!
+  let crashWreckFleet = null;
+  const wrecks = createWrecks(scene);      // crashed vehicles drawn with their own model and their damage (dents, crumple, soot)
+  let playerWreck = null;
+  // the crash physics' flying car parts (crash.D: bumper pieces, hubcaps, lamp glass, panels), as the original drew them
+  const MAXDEB = 400;
+  const debrisIM = new THREE.InstancedMesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshStandardNodeMaterial({ roughness: 0.45, metalness: 0.35 }), MAXDEB);
+  debrisIM.castShadow = true; debrisIM.receiveShadow = true; debrisIM.frustumCulled = false; debrisIM.count = 0;
+  for (let i = 0; i < MAXDEB; i++) debrisIM.setColorAt(i, new THREE.Color(1, 1, 1));
+  scene.add(debrisIM);
+  const _dq = new THREE.Quaternion(), _dy = new THREE.Quaternion(), _dm = new THREE.Matrix4(), _dp = new THREE.Vector3(), _ds = new THREE.Vector3(), _dc = new THREE.Color(), _dAt = {}, _up = new THREE.Vector3(0, 1, 0);
+  function drawCrashDebris() {
+    const D = crash && crash.D;
+    let n = 0;
+    if (D && active) for (let i = 0; i < D.n && n < MAXDEB; i++) {
+      world.road.at(D.s[i], _dAt);
+      _dp.set(_dAt.x + Math.cos(_dAt.th) * D.d[i], D.y[i], _dAt.z - Math.sin(_dAt.th) * D.d[i]);
+      // the road frame (x across = d, z along = s) turned by the road's heading, then the piece's own rotation
+      _dy.setFromAxisAngle(_up, _dAt.th); _dq.set(D.q[i * 4], D.q[i * 4 + 1], D.q[i * 4 + 2], D.q[i * 4 + 3]).normalize(); _dy.multiply(_dq);
+      _ds.set(Math.max(0.01, D.h[i * 3]), Math.max(0.01, D.h[i * 3 + 1]), Math.max(0.01, D.h[i * 3 + 2]));
+      _dm.compose(_dp, _dy, _ds); debrisIM.setMatrixAt(n, _dm);
+      debrisIM.setColorAt(n, _dc.setRGB(D.col[i * 4], D.col[i * 4 + 1], D.col[i * 4 + 2])); n++;
+    }
+    debrisIM.count = n; debrisIM.instanceMatrix.needsUpdate = true; if (debrisIM.instanceColor) debrisIM.instanceColor.needsUpdate = true;
+  }  // dynamic crashing/flipping/burning crash.bodies synced in full 3D!
 
   // AAA Volumetric TSL FBM Fire, Explosions, Shockwave, Smoke & Sparks + Dynamic Impact Camera Shake
   const vfx = createVfxSystem(scene, camera);
@@ -96,6 +120,13 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     return Math.hypot(vx, vz) > 90 ? [0, 0] : [vx, vz];
   }
   let camShake = 0;
+  // the original car-mode camera state (src/main.js updateCamera): heading and lateral position that lag behind the car, acceleration kick
+  const camAt = {}; let roamNosFov = 1;
+  function setFov(deg) { if (Math.abs(camera.fov - deg) > 0.05) { camera.fov = deg; camera.updateProjectionMatrix(); } }
+  const carCam = { heading: null, x: 0, z: 0, kick: 0 }, crashCamRef = { shake: 0 };
+  let crashFrameWarned = false;
+  // touch driving (car mode)
+  const touchPts = new Map(); let touchNos = false;
   function crushNearbyVehicles(ex, ez, rad, triggerBlast = false) {
     if (!world) return;
     const r2 = rad * rad;
@@ -641,9 +672,20 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key);
     });
     addEventListener('blur', () => keys.clear());
-    domCanvas.addEventListener('pointerdown', () => {
+    domCanvas.addEventListener('pointerdown', (e) => {
       if (active && !sound.started) { sound.start(); sound.started = true; }
+      if (active && carMode && e.pointerType === 'touch') { touchPts.set(e.pointerId, { x: e.clientX, x0: e.clientX }); e.preventDefault(); }
     });
+    addEventListener('pointermove', (e) => { const q = touchPts.get(e.pointerId); if (q) q.x = e.clientX; });
+    const endTouch = (e) => touchPts.delete(e.pointerId);
+    addEventListener('pointerup', endTouch); addEventListener('pointercancel', endTouch);
+    // NOS button for touch (car mode)
+    if (!document.getElementById('touch-nos')) {
+      const b = document.createElement('button'); b.id = 'touch-nos'; b.textContent = 'NOS';
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); touchNos = true; });
+      for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => { touchNos = false; });
+      document.body.appendChild(b);
+    }
 
     await ensureVisualAssets();
     window.__gameRoam = roam;
@@ -659,6 +701,8 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     document.body.classList.add('libre');
     // Start directly inside Postal Ground facing Samata Pravesh gate with RX100 & car (exact original game!)
     await roam.entrer(null, true);
+    // phones and tablets: the on-screen controls, as in the original (joystick on foot, gestures and NOS in the car)
+    if (matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0) { document.body.classList.add('touch-ui'); const tb = document.getElementById('touch-btn'); if (tb) tb.classList.add('on'); }
     brk.clear();
     if (getProps) brk.setProps(getProps());
     if (getWorldBreakables) brk.setWorld(getWorldBreakables());
@@ -671,6 +715,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     active = false;
     hideRoadLife();
     brk.reset();      // back to the showcase: every prop stands where it was
+    wrecks.clear(); debrisIM.count = 0; touchPts.clear(); touchNos = false; carCam.heading = null;
     carMode = false;
     controls.enabled = true;
     document.body.classList.remove('libre', 'carmode');
@@ -894,10 +939,20 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
 
     // 1. Step REAL original game simulation (120Hz Car Smash Mode OR Free Roam!)
     if (carMode) {
-      const steer = (keys.has('d') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('a') || keys.has('ArrowLeft') ? 1 : 0);
-      const gas = (keys.has('w') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('s') || keys.has('ArrowDown') ? 1 : 0);
-      const input = { steer, gas, brake: keys.has(' ') ? 1 : 0, nos: keys.has('Shift') || keys.has('n') };
-      let left = cdt;
+      let steer = (keys.has('d') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('a') || keys.has('ArrowLeft') ? 1 : 0);
+      let gas = (keys.has('w') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('s') || keys.has('ArrowDown') ? 1 : 0);
+      let brake = keys.has(' ') ? 1 : 0;
+      // touch, as in the original: hold one finger to drive, slide it sideways to steer, two fingers to brake
+      if (touchPts.size) {
+        const first = touchPts.values().next().value;
+        steer += Math.max(-1, Math.min(1, (first.x - first.x0) / Math.max(60, innerWidth * 0.13)));
+        steer = Math.max(-1, Math.min(1, steer));
+        if (touchPts.size >= 2) { brake = 1; gas = 0; } else if (!brake) gas = Math.max(gas, 1);
+      }
+      const input = { steer, gas, brake, nos: keys.has('Shift') || keys.has('n') || touchNos };
+      // crash slow motion: the game clock slows around a crash (crash.scaleDt), as in the original
+      const simDt = crash && crash.scaleDt ? crash.scaleDt(cdt) : cdt;
+      let left = simDt;
       while (left > 1e-5) {
         const h = Math.min(left, 1 / 120);
         // Off the road, onto the footpath (and into the street furniture): the original lifted the lane limit through world.casse.libre
@@ -915,6 +970,8 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
         left -= h;
       }
       if (crash && crash.on && !crash.fadePhase && !crash.playerDyn) hitPedestrians(cdt);
+      if (crash && crash.frame) { try { crash.frame(cdt, simDt, crashCamRef); } catch (e) { if (!crashFrameWarned) { crashFrameWarned = true; console.warn('crash.frame', e); } } }
+      if (crashCamRef.shake > 0) { camShake = Math.max(camShake, Math.min(0.5, crashCamRef.shake * 0.6)); crashCamRef.shake = 0; }
       if (score && score.step) score.step(cdt);
       const scTotalEl = document.getElementById('sc-total');
       if (scTotalEl) scTotalEl.textContent = Math.max(smashScore, Math.round((score && score.total) || 0)).toLocaleString('en-IN');
@@ -946,17 +1003,16 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
           vfx.spawnSmoke(hoodX, py + 1.5, hoodZ, (Math.random() - 0.5) * 1.2, 3.0, (Math.random() - 0.5) * 1.2, 3.1, 2.1);
         }
       }
+      // once it is damaged, the player's car is drawn by the wreck renderer (dents, crumple zones, soot) instead of its clean instance
+      const pbody = crash && crash.pb, pDamaged = !!(pbody && pbody.dm && (pbody.dm.any || (pbody.suie || 0) > 0.01));
+      playerWreck = pDamaged && playerCarMeshes.suv ? { body: pbody, fleet: playerCarMeshes.suv, key: 'player-suv', x: px, y: py, z: pz, yaw: pyaw, pitch: ppitch, roll: proll } : null;
       for (const [k, fl] of Object.entries(playerCarMeshes)) {
-        const show = k === 'suv';
+        const show = k === 'suv' && !pDamaged;
         for (const m of fl.meshes) m.visible = show;
         if (show) {
           const d = new THREE.Object3D();
           d.position.set(px, py, pz);
           d.rotation.set(ppitch, pyaw, proll, 'YXZ');
-          // Visible front/rear crumple deformation from crash.pb.dm!
-          const crumpleZ = pb && pb.dm ? Math.max(0.76, 1.0 - (pb.dm.front || 0) * 0.14 - (pb.dm.rear || 0) * 0.12) : 1.0;
-          const crumpleY = pb && pb.dm ? Math.max(0.84, 1.0 - (pb.dm.roof || 0) * 0.16) : 1.0;
-          d.scale.set(1.0, crumpleY, crumpleZ);
           d.updateMatrix();
           for (const m of fl.meshes) { m.setMatrixAt(0, d.matrix); m.instanceMatrix.needsUpdate = true; }
         }
@@ -986,10 +1042,33 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
           camera.position.set(px - fx * 16 + sx, py + 28 + sy, pz - fz * 16);
           camera.lookAt(px + fx * 6, py + 1, pz + fz * 6); controls.target.set(px, py + 1, pz);
         } else {
-          const dist = nomCam === 'Far chase' ? 8.2 : 5.6;
-          camera.position.set(px - fx * dist + sx, py + 2.15 + sy, pz - fz * dist);
-          camera.lookAt(px + fx * 14, py + 1.25, pz + fz * 14); controls.target.set(px + fx * 6, py + 1.2, pz + fz * 6);
+          // Chase / Far chase, as the original: the camera's heading follows the road plus 30 % of the car's own yaw, lagging behind;
+          // it pulls back with speed and acceleration, shakes a little at speed, rolls with the steering; crash cameras take over in a crash
+          const p = world.p, dyn = !!(crash && crash.playerDyn);
+          world.road.at(ps, camAt);
+          const target = dyn ? pyaw : camAt.th + (p.yaw || 0) * 0.30;
+          if (carCam.heading === null) { carCam.heading = target; carCam.x = px; carCam.z = pz; }
+          let dh = target - carCam.heading; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+          carCam.heading += dh * (1 - Math.exp(-cdt * 3.5));
+          carCam.x += (px - carCam.x) * (1 - Math.exp(-cdt * 6.5)); carCam.z += (pz - carCam.z) * (1 - Math.exp(-cdt * 6.5));
+          const k = Math.abs(p.v || 0) / 72;
+          carCam.kick += (Math.max(0, p.acc || 0) / 17 - carCam.kick) * (1 - Math.exp(-cdt * 3));
+          const far = nomCam === 'Far chase', back = (far ? 10.5 : 6.35) + k * 1.1 + carCam.kick * 0.55, height = far ? 3.6 : 2.32, pitch = far ? 0.17 : 0.136;
+          const hx = Math.sin(carCam.heading), hz = Math.cos(carCam.heading);
+          let cpos = [carCam.x - hx * back, py + height, carCam.z - hz * back], cf = [hx * Math.cos(pitch), -Math.sin(pitch), hz * Math.cos(pitch)];
+          const cc = crash && crash.camera ? crash.camera() : null;
+          if (cc && cc.pos && cc.f && [...cc.pos, ...cc.f].every(Number.isFinite)) { const o = world.origin || { x: 0, z: 0 }; cpos = [cc.pos[0] + o.x, cc.pos[1], cc.pos[2] + o.z]; cf = cc.f; }
+          const shk = 0.010 * k * k + camShake, t = performance.now() / 1000;
+          camera.position.set(cpos[0] + Math.sin(t * 37.1) * shk + sx * 0.3, cpos[1] + Math.sin(t * 51.7 + 1.3) * shk * 0.8, cpos[2]);
+          camera.lookAt(cpos[0] + cf[0] * 20, cpos[1] + cf[1] * 20, cpos[2] + cf[2] * 20);
+          if (!cc) camera.rotateZ(-(p.steer || 0) * 0.010 * Math.min(1, k * 2));
+          controls.target.set(cpos[0] + cf[0] * 8, cpos[1] + cf[1] * 8, cpos[2] + cf[2] * 8);
         }
+        // the original's field of view: 32.5° half-angle at 16:9, wider on narrow (portrait) screens, opening with speed and in crash shots
+        { const aspect = innerWidth / innerHeight, k = Math.abs(world.p.v || 0) / 72;
+          let tanY = aspect < 16 / 9 ? Math.min(Math.tan(37 * Math.PI / 180), Math.tan(32.5 * Math.PI / 180) / aspect) : Math.tan(32.5 * Math.PI / 180) * 9 / 16;
+          tanY *= (1 + 0.20 * k * k + 0.035 * carCam.kick) * ((crash && crash.fovK) || 1);
+          setFov(2 * Math.atan(tanY) * 180 / Math.PI); }
       }
     } else {
       // Substep at 60Hz when riding/driving so fast vehicles NEVER tunnel through walls or obstacles!
@@ -1013,6 +1092,10 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       // 2. Sync Three.js WebGPU camera across ALL 8 Original Camera Modes!
       const camState = roam.camera(cdt);
       const nomCam = CAM_MODES[camModeIdx];
+      { const aspect = innerWidth / innerHeight;
+        let tanY = aspect < 16 / 9 ? Math.min(Math.tan(37 * Math.PI / 180), Math.tan(32.5 * Math.PI / 180) / aspect) : Math.tan(32.5 * Math.PI / 180) * 9 / 16;
+        roamNosFov += ((roam.nosActive ? 1.075 : 1) - roamNosFov) * (1 - Math.exp(-cdt * 6));
+        if (nomCam !== 'Explore') setFov(2 * Math.atan(tanY * roamNosFov) * 180 / Math.PI); }
       if (nomCam === 'Explore') {
         controls.update();
       } else if (camState && camState.pos && camState.f) {
@@ -1099,7 +1182,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     smokeTimer += cdt;
 
     // 4b. Sync ALL dynamic crashing/flipping/burning vehicles from crash.bodies in full 3D (with crumple + scorch + fire!)
-    const bodyRefs = new Set();
+    const bodyRefs = new Set(), wreckList = [];
     if (crashWreckFleet && crash && crash.bodies) {
       const dummy = new THREE.Object3D();
       const colTmp = new THREE.Color();
@@ -1112,18 +1195,11 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
         const wz = tmpAt.z - Math.sin(tmpAt.th) * b.d;
         const wy = Math.max(0.03, b.y || 0);
         const wyaw = tmpAt.th + (b.yaw || 0);
-        const cz = b.dm ? Math.max(0.74, 1.0 - (b.dm.front || 0) * 0.16 - (b.dm.rear || 0) * 0.14) : 1.0;
-        const cy = b.dm ? Math.max(0.82, 1.0 - (b.dm.roof || 0) * 0.18) : 1.0;
-        dummy.position.set(wx, wy, wz);
-        dummy.rotation.set(b.pitch || 0, wyaw, b.roll || 0, 'YXZ');
-        dummy.scale.set(1.0, cy, cz);
-        dummy.updateMatrix();
-        const shade = Math.max(0.18, 1.0 - (b.suie || 0) * 0.78 - (b.explose ? 0.55 : 0));
-        colTmp.setRGB(shade, shade * 0.96, shade * 0.92);
-        for (const m of crashWreckFleet.meshes) {
-          m.setMatrixAt(wi, dummy.matrix);
-          m.setColorAt(wi, colTmp);
-        }
+        // each wreck keeps the model of what it was (auto, hatchback, sedan, bike, truck; a parked car) and shows its damage
+        let wkey = 'parked', wfleet = parkedCarFleet;
+        if (b.ref) { const g = genre(b.ref); wkey = g === 'auto' ? 'auto' : g === 'moto' ? 'moto' : g === 'bus' ? 'bus' : (b.ref.shape % 2 ? 'sedan' : 'car'); wfleet = trafficFleets[wkey]; }
+        if (!wfleet) { wkey = 'sedan-wreck'; wfleet = crashWreckFleet; }
+        if (wfleet) wreckList.push({ body: b, fleet: wfleet, key: wkey, x: wx, y: wy, z: wz, yaw: wyaw, pitch: b.pitch || 0, roll: b.roll || 0 });
         wi++;
         if ((b.feu > 0.04 || b.explose || (b.dm && (b.dm.front > 0.16 || b.dm.roof > 0.08))) && smokeTimer > 0.07) {
           vfx.spawnFire(wx, wy + 0.95, wz, (Math.random() - 0.5) * 0.9, 2.7, (Math.random() - 0.5) * 0.9, 2.5 * Math.min(1.7, (b.feu || 0.9) + 0.5), 0.6);
@@ -1134,13 +1210,11 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
           spawnExplosion(wx, wy + 0.5, wz, 1.9);
         }
       }
-      for (const m of crashWreckFleet.meshes) {
-        m.visible = wi > 0;
-        m.count = wi;
-        m.instanceMatrix.needsUpdate = true;
-        if (m.instanceColor) m.instanceColor.needsUpdate = true;
-      }
+      for (const m of crashWreckFleet.meshes) m.visible = false;
     }
+    if (playerWreck && carMode) wreckList.push(playerWreck);
+    wrecks.frame(wreckList, crash);
+    drawCrashDebris();
     if (smokeTimer > 0.07) smokeTimer = 0;
 
     // 5. Sync Live Traffic from world.traffic (skip any car already in crash.bodies; smooth 280m horizon + permanent crushed/charred/burning wrecks!)

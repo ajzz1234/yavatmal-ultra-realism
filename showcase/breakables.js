@@ -33,8 +33,8 @@ const SPEC = {
   cart:      { nom: 'Food cart',      m: 150, vMin: 3.5, pts: 500, perte: 0.080, mat: 'bois' },
   stall:     { nom: 'Market stall',   m: 200, vMin: 3.5, pts: 600, perte: 0.100, mat: 'bois' },
   kiosk:     { nom: 'Chai kiosk',     m: 300, vMin: 4.0, pts: 800, perte: 0.140, mat: 'metal' },
-  tree:      { nom: 'Tree',           m: 2500, vMin: 9.0, pts: 600, perte: 0.40, mat: 'bois', topple: 1, feuilles: 1, heavy: 1 },
-  palm:      { nom: 'Palm tree',      m: 900, vMin: 7.0, pts: 400, perte: 0.14, mat: 'bois', topple: 1, feuilles: 1, heavy: 1 },
+  tree:      { nom: 'Tree',           m: 2500, vMin: 21.0, pts: 600, perte: 0.40, mat: 'bois', topple: 1, feuilles: 1, heavy: 1 },
+  palm:      { nom: 'Palm tree',      m: 900, vMin: 16.0, pts: 400, perte: 0.14, mat: 'bois', topple: 1, feuilles: 1, heavy: 1 },
   pole:      { nom: 'Electric pole',  m: 400, vMin: 5.0, pts: 350, perte: 0.12, mat: 'beton', topple: 1, elec: 1, heavy: 1 },
   sign:      { nom: 'Shop sign',      m: 20,  vMin: 0,   pts: 200, perte: 0,    mat: 'verre', accroche: 1 },
 };
@@ -311,7 +311,8 @@ export function createBreakables(scene, { onBreak = () => {}, play = () => {}, d
     for (const p of near(x, z, r, _n)) {
       const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz); if (d > r) continue;
       const k = 1 - d / r, ux = dx / (d || 1), uz = dz / (d || 1);
-      if (p.spec.topple) { if (k > 0.25 || p.kind === 'pole') knock(p, ux * (6 + 12 * k), 0, uz * (6 + 12 * k), 0, 0, 0, by); continue; }
+      // trees only fall to a heavy blast, close to its centre; poles go more easily
+      if (p.spec.topple) { if (p.kind === 'pole' ? k > 0.25 : (k > 0.6 && r >= 6)) knock(p, ux * (6 + 12 * k), 0, uz * (6 + 12 * k), 0, 0, 0, by); continue; }
       const light = 1 / (1 + p.spec.m / 80), sp = (4 + 16 * k) * (0.4 + light);
       knock(p, ux * sp, (3 + 9 * k) * (0.4 + light), uz * sp, -uz * sp, (rnd() - 0.5) * 6, ux * sp, by);
     }

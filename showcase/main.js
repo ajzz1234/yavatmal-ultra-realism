@@ -21,7 +21,7 @@ import { buildPostalGround } from './postalground.js';
 import { buildRealisticTrees, buildMedianShrubs } from './trees.js';
 import { Ville } from '../src/ville.js';
 import { buildVille3D } from './ville3d.js?v=7';
-import { createGameBridge } from './game_bridge.js?v=7';
+import { createGameBridge } from './game_bridge.js?v=8';
 
 // Dynamic TSL atmosphere/weather uniforms
 const uWetness = uniform(0.0);
