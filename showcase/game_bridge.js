@@ -20,6 +20,8 @@ import { Crash } from '../src/crash.js';
 import { makeFleet, makeFleetGLB } from './vehicles.js';
 import { createOriginalActorRenderer } from './actor3d.js';
 import { createVfxSystem } from './vfx.js?v=2';
+import { loadPeople, makePerson, setWalk } from './people.js';
+import { poserOs } from '../src/pietons3d.js';
 
 export function createGameBridge(scene, camera, controls, domCanvas, options = {}) {
   const { onToggle = () => {}, getSharedVille = null } = options;
@@ -515,10 +517,19 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     // Hook acteurs.monter so every original 3D scanned character (heros, police, army, dada, civil0..7, jet, etc.)
     // is registered directly into our Three.js WebGPU PBR skinned renderer!
     const origMonter = acteurs.monter.bind(acteurs);
+    const civSq = [];
     acteurs.monter = (nom, brutD, type) => {
       origMonter(nom, brutD, type);
       actorRenderer.registerLook(nom, brutD);
+      // the eight townsfolk skeletons: world.js gives them to the pedestrians it knocks over (ragdolls), as the original renderer did
+      const m = /^civil(\d)$/.exec(nom);
+      if (m && brutD && brutD.sq) { civSq[+m[1]] = brutD.sq; if (civSq.filter(Boolean).length === 8) world.squelettes = civSq.slice(); }
     };
+    // the pedestrians walking and crossing along the road (world.pietons): light morph-target people, eight per character
+    loadPeople().then((types) => {
+      if (!types.length) return;
+      for (let k = 0; k < 8; k++) for (let j = 0; j < 8; j++) { const m = makePerson(types, k + 8 * (j % 2), 1); m.visible = false; scene.add(m); (pedPools[k] || (pedPools[k] = [])).push(m); }
+    }).catch((e) => console.warn('pedestrians', e));
     rx100 = new Rx100(gl);
     sports = new Sports(gl);
     weapons = new Weapons(gl);
@@ -623,6 +634,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   function stop() {
     if (!active) return;
     active = false;
+    hideRoadLife();
     carMode = false;
     controls.enabled = true;
     document.body.classList.remove('libre', 'carmode');
@@ -762,10 +774,51 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   // ------------------------------------------------------------------ Per-frame 1-to-1 sync to Three.js WebGPU
   const tmpAt = {};
   let smokeTimer = 0;
+  // ---- the original game's road pedestrians and its ragdolls (pedestrians knocked over), drawn as the old pietons3d.js did
+  const pedPools = [], tmpP = {}, ZERO_P = new Float32Array(6);
+  function drawRoadLife() {
+    if (!world) return;
+    const time = (world._tGen || 0) + (world.tTrafic || 0), c = camera.position, R2 = 75 * 75, used = [0, 0, 0, 0, 0, 0, 0, 0];
+    if (pedPools.length) {
+      for (const e of world.pietons) {
+        if (e.plat) continue;
+        const k = ((e.perso % 8) + 8) % 8, pool = pedPools[k]; if (!pool || used[k] >= pool.length) continue;
+        const s = e.s + e.vel * (time - e.t0), dl = e.lat ? e.d0 + e.lat * (time - e.t0) : e.d, va = Math.abs(e.vel || e.lat || 0);
+        world.road.at(s, tmpP);
+        const x = tmpP.x + Math.cos(tmpP.th) * dl, z = tmpP.z - Math.sin(tmpP.th) * dl;
+        if ((x - c.x) ** 2 + (z - c.z) ** 2 > R2) continue;
+        const m = pool[used[k]++];
+        m.visible = true; m.position.set(x, e.y || 0, z); m.scale.setScalar(e.h || 1.65);
+        m.rotation.y = tmpP.th + (e.lat ? (e.lat > 0 ? Math.PI / 2 : -Math.PI / 2) : e.vel < 0 ? Math.PI : 0);
+        setWalk(m, va === 0 ? -1 : (e.seed * 7 + time * va / (0.8 * (e.h || 1.65))) % 1);
+      }
+      for (let k = 0; k < pedPools.length; k++) { const pool = pedPools[k]; if (pool) for (let j = used[k]; j < pool.length; j++) pool[j].visible = false; }
+    }
+    for (const r of world.ragdolls) {
+      if (!r.P) continue;
+      world.road.at(r.s, tmpP);
+      const x = tmpP.x + Math.cos(tmpP.th) * r.d, z = tmpP.z - Math.sin(tmpP.th) * r.d;
+      if ((x - c.x) ** 2 + (z - c.z) ** 2 > R2) continue;
+      if (r.osVer !== r.ver) { poserOs(world, r, r.os || (r.os = new Float32Array(16 * 12))); r.osVer = r.ver; }
+      actorRenderer.drawActor({ look: 'civil' + (((r.perso % 8) + 8) % 8), os: r.os, P: ZERO_P, x, y: r.y || 0, z, th: tmpP.th, h: r.h || 1.65 });
+    }
+  }
+  function hideRoadLife() { for (const pool of pedPools) if (pool) for (const m of pool) m.visible = false; }
 
+  let buildT = 0, buildWarned = false;
+  // The original main loop asks the world to rebuild its surroundings as the player moves (world.needsBuild): that is what spawns the
+  // pedestrians along the road and the seated customers. The bridge never did, so the new game had no road pedestrians at all.
+  function rebuildWorld(dt) {
+    buildT += dt;
+    try {
+      const quoi = world.needsBuild(buildT);
+      if (quoi === 'tout') world.build(buildT); else if (quoi) world.buildPeople(buildT);
+    } catch (e) { if (!buildWarned) { buildWarned = true; console.warn('world rebuild', e); } }
+  }
   function step(dt) {
     if (!active || !roam || !dt) return;
     const cdt = Math.min(dt, 0.05); // cap dt for rock-solid collision stability
+    rebuildWorld(cdt);
     if (smashComboT > 0) { smashComboT -= cdt; if (smashComboT <= 0) smashCombo = 0; }
 
     // 1. Step REAL original game simulation (120Hz Car Smash Mode OR Free Roam!)
@@ -800,6 +853,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       const proll = pb ? (pb.roll || 0) : (world.p.roll || 0);
 
       actorRenderer.resetFrame();
+      drawRoadLife();
       if (rxMesh) for (const m of rxMesh.meshes) m.visible = false;
       if (carMode) {
         // Player car volumetric FBM engine fire, billowing dark smoke & explosion in Car Mode!
@@ -912,6 +966,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       actorRenderer.resetFrame();
       const { gens } = roam.scene();
       for (const g of gens) actorRenderer.drawActor(g);
+      drawRoadLife();
 
       // 4. Sync Player's Yamaha RX100 & Car (with AAA volumetric FBM fire & dark smoke when damaged!)
       if (rxMesh && roam.moto) {
