@@ -128,8 +128,8 @@ export function buildVille3D(scene, ville, mats) {
     const slabLine = isWall.mul(aboveGround).mul(smoothstep(0.06, 0.01, abs(fy.sub(0.04))));
     const baseAO = mix(float(0.72), float(1.0), smoothstep(0.0, 2.2, wp.y));
     const vCol = attribute('color', 'vec3');
-    const plasterTex = mats.wallMap ? texture(mats.wallMap, uv()).rgb.mul(1.18) : vec3(1.0, 1.0, 1.0);
-    const wallCol = vCol.mul(plasterTex).mul(baseAO).mul(mix(float(1.0), float(0.76), slabLine));
+    const plasterTex = mats.wallMap ? mix(vec3(1.0, 1.0, 1.0), texture(mats.wallMap, uv()).rgb.mul(1.38), float(0.52)) : vec3(1.0, 1.0, 1.0);
+    const wallCol = vCol.mul(plasterTex).mul(baseAO).mul(mix(float(1.0), float(0.80), slabLine));
     const glassCol = vec3(0.07, 0.11, 0.16);
     wallMat.colorNode = mix(wallCol, glassCol, isWin);
     wallMat.roughnessNode = mix(float(0.86), float(0.08), isWin);
@@ -143,24 +143,28 @@ export function buildVille3D(scene, ville, mats) {
 
   const stoneMat = new THREE.MeshStandardNodeMaterial({
     vertexColors: true,
-    map: mats.concMap || null,
     normalMap: mats.concNor || null,
-    normalScale: new THREE.Vector2(1.15, 1.15),
+    normalScale: new THREE.Vector2(0.85, 0.85),
     roughnessMap: mats.concRough || null,
-    roughness: 0.86,
-    metalness: 0.05,
+    roughness: 0.84,
+    metalness: 0.04,
     side: THREE.DoubleSide,
   });
+  if (mats.concMap) {
+    const sc = attribute('color', 'vec3');
+    const stex = mix(vec3(1.0, 1.0, 1.0), texture(mats.concMap, uv()).rgb.mul(1.42), float(0.45));
+    stoneMat.colorNode = sc.mul(stex);
+  }
 
   const paversMat = new THREE.MeshStandardNodeMaterial({
     vertexColors: true,
-    color: 0xe6d8c3,
+    color: 0xf4eadb,
     map: mats.paverMap || null,
     normalMap: mats.paverNor || null,
-    normalScale: new THREE.Vector2(1.25, 1.25),
+    normalScale: new THREE.Vector2(0.95, 0.95),
     roughnessMap: mats.paverRough || null,
     roughness: 0.82,
-    metalness: 0.05,
+    metalness: 0.04,
     side: THREE.DoubleSide,
   });
 
@@ -168,35 +172,36 @@ export function buildVille3D(scene, ville, mats) {
     ? mats.roadWet
     : new THREE.MeshStandardNodeMaterial({
         vertexColors: true,
-        color: 0x8d8b86,
+        color: 0x767572,
         map: mats.asphaltMap || null,
         normalMap: mats.asphaltNor || null,
-        normalScale: new THREE.Vector2(1.25, 1.25),
+        normalScale: new THREE.Vector2(1.0, 1.0),
         roughnessMap: mats.asphaltRough || null,
         roughness: 0.72,
         metalness: 0.06,
       });
 
-  // Rich warm Poly Haven Indian maidan earth for Postal Ground (Samata Maidan)!
-  const fieldMat = new THREE.MeshStandardNodeMaterial({
-    color: 0xe6c9a2,
-    map: mats.fieldMap || mats.soilMap || null,
-    normalMap: mats.fieldNor || mats.soilNor || null,
-    normalScale: new THREE.Vector2(1.25, 1.25),
-    roughnessMap: mats.fieldRough || mats.soilRough || null,
+  // Rich warm sunlit Indian brown maidan earth for Postal Ground (Samata Maidan)!
+  const fieldMat = mats.fieldMat || new THREE.MeshStandardNodeMaterial({
+    color: 0xd49a6a,
+    map: mats.soilMap || mats.fieldMap || null,
+    normalMap: mats.soilNor || mats.fieldNor || null,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    roughnessMap: mats.soilRough || mats.fieldRough || null,
     roughness: 0.92,
     metalness: 0.0,
     side: THREE.DoubleSide,
   });
+  fieldMat.side = THREE.DoubleSide;
 
   const groundMat = new THREE.MeshStandardNodeMaterial({
     vertexColors: true,
-    color: 0xdec4a2,
+    color: 0xecd2ae,
     map: mats.soilMap || null,
     normalMap: mats.soilNor || null,
-    normalScale: new THREE.Vector2(1.15, 1.15),
+    normalScale: new THREE.Vector2(0.80, 0.80),
     roughnessMap: mats.soilRough || null,
-    roughness: 0.94,
+    roughness: 0.92,
     metalness: 0.0,
     side: THREE.DoubleSide,
   });

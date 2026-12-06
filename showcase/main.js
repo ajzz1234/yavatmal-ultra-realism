@@ -20,7 +20,7 @@ import { landmarkGeometry, signAtlas } from './landmarks.js';
 import { buildPostalGround } from './postalground.js';
 import { buildRealisticTrees, buildMedianShrubs } from './trees.js';
 import { Ville } from '../src/ville.js';
-import { buildVille3D } from './ville3d.js?v=4';
+import { buildVille3D } from './ville3d.js?v=6';
 import { createGameBridge } from './game_bridge.js?v=6';
 
 // Dynamic TSL atmosphere/weather uniforms
@@ -148,8 +148,8 @@ function litWindowMat() {
   return m;
 }
 const M = {
-  soil: antiTile(pbr('brown_mud_dry', { color: 0xcab69c })),
-  field: antiTile(pbr('dry_mud_field_001', { color: 0xdcc6ac })),
+  soil: antiTile(pbr('brown_mud_dry', { color: 0xc89a72 })),
+  field: antiTile(pbr('brown_mud_dry', { color: 0xd69d6c })),
   asphalt: roadWear(antiTile(pbr('asphalt_04', { color: 0x908e8a }), 0.19), false),
   route: roadWear(antiTile(pbr('asphalt_04', { color: 0x8e8c88 }), 0.19), true),
   lane: antiTile(pbr('concrete_pavement', { color: 0xc8bfb0 })),
@@ -812,11 +812,11 @@ sun.shadow.bias = -0.00035; sun.shadow.normalBias = 0.035;
 scene.add(sun, sun.target);
 const sunDir = new THREE.Vector3(0.5, 0.38, -0.5).normalize();
 const SKIES = {
-  'Morning':      { file: 'kloofendal_48d_partly_cloudy_puresky_2k.hdr', sun: [1.0, 0.92, 0.78], power: 5.4, env: 0.65, fog: 0.0012, minEl: 0.24, wet: 0.0, night: 0.0, exp: 1.02, storm: false },
-  'Sunset':       { file: 'evening_road_01_puresky_2k.hdr',              sun: [1.0, 0.78, 0.52], power: 6.2, env: 0.55, fog: 0.0014, minEl: 0.19, wet: 0.0, night: 0.15, exp: 1.05, storm: false },
+  'Morning':      { file: 'kloofendal_48d_partly_cloudy_puresky_2k.hdr', sun: [1.0, 0.95, 0.86], power: 4.8, env: 0.42, fog: 0.00042, fogHex: 0xa8c6e4, minEl: 0.34, wet: 0.0, night: 0.0, exp: 0.96, storm: false },
+  'Sunset':       { file: 'evening_road_01_puresky_2k.hdr',              sun: [1.0, 0.74, 0.44], power: 4.9, env: 0.36, fog: 0.00068, fogHex: 0xd8a87e, minEl: 0.22, wet: 0.0, night: 0.12, exp: 0.95, storm: false },
   'Night':        { file: 'belfast_sunset_puresky_2k.hdr',               sun: [0.35, 0.48, 0.88], power: 0.22, env: 0.08, bgHex: 0x050812, fog: 0.0022, fogHex: 0x070b18, minEl: 0.35, wet: 0.18, night: 1.0, exp: 0.92, storm: false },
-  'Monsoon rain': { file: 'evening_road_01_puresky_2k.hdr',              sun: [0.95, 0.85, 0.72], power: 3.6, env: 0.62, fog: 0.0020, fogHex: 0x5c6670, minEl: 0.28, wet: 1.0, night: 0.35, exp: 0.98, storm: false },
-  'Thunderstorm': { file: 'belfast_sunset_puresky_2k.hdr',               sun: [0.70, 0.76, 0.92], power: 1.8, env: 0.34, fog: 0.0026, fogHex: 0x262d38, minEl: 0.28, wet: 1.0, night: 0.78, exp: 0.90, storm: true },
+  'Monsoon rain': { file: 'evening_road_01_puresky_2k.hdr',              sun: [0.88, 0.90, 0.95], power: 2.8, env: 0.46, fog: 0.0014, fogHex: 0x566472, minEl: 0.30, wet: 1.0, night: 0.30, exp: 0.94, storm: false },
+  'Thunderstorm': { file: 'belfast_sunset_puresky_2k.hdr',               sun: [0.65, 0.74, 0.92], power: 1.4, env: 0.24, fog: 0.0020, fogHex: 0x202836, minEl: 0.30, wet: 1.0, night: 0.78, exp: 0.90, storm: true },
 };
 let isStorm = false, nextBolt = 4.0;
 const hdrCache = {};
@@ -909,22 +909,22 @@ function rebuildPipeline() {
   const blurred = m0.mul(0.32).add(m1.mul(0.24)).add(m2.mul(0.19)).add(m3.mul(0.14)).add(m4.mul(0.11));
   const motionAA = vec4(mix(m0, blurred, smoothstep(0.02, 0.12, uSpeedBlur)), aa.a);
 
-  const lit = FX.bloom ? motionAA.add(bloom(motionAA, 0.26, 0.48, 0.80)) : motionAA;
-  // Volumetric Sun Atmospheric Mie Scattering Glare (subtle golden veil when looking toward the sun)
+  const lit = FX.bloom ? motionAA.add(bloom(motionAA, 0.16, 0.38, 0.98)) : motionAA;
+  // Subtle natural sun glare (no milky screen wash-out!)
   const sunD = length(screenUV.sub(uSunScreen));
-  const mieGlow = pow(clamp(float(1.0).sub(sunD.mul(1.35)), 0.0, 1.0), 3.2).mul(uSunVis).mul(0.26);
+  const mieGlow = pow(clamp(float(1.0).sub(sunD.mul(1.65)), 0.0, 1.0), 4.0).mul(uSunVis).mul(0.09);
   const withSun = lit.rgb.add(uSunColor.mul(mieGlow));
 
-  // GTA 6 Filmic Color Grading: rich contrast S-curve + cool shadow / warm golden highlight split-toning + natural vibrancy
+  // GTA 5 / GTA 6 Photorealistic Filmic Color Grading: crisp deep blacks, vibrant natural colors, cool sky shadows & warm sunlight highlights!
   const c0 = max(withSun, vec3(0.0));
   const luma = c0.x.mul(0.2126).add(c0.y.mul(0.7152)).add(c0.z.mul(0.0722));
-  const sat = mix(vec3(luma), c0, float(1.16));
-  const shadowTint = vec3(0.94, 0.97, 1.05);
-  const highTint = vec3(1.05, 1.01, 0.94);
-  const graded = sat.mul(mix(shadowTint, highTint, smoothstep(0.18, 0.72, luma)));
-  const contrasted = pow(clamp(graded, vec3(0.0), vec3(4.0)), vec3(1.06));
+  const sat = mix(vec3(luma), c0, float(1.24));
+  const shadowTint = vec3(0.92, 0.97, 1.07);
+  const highTint = vec3(1.05, 1.02, 0.95);
+  const graded = sat.mul(mix(shadowTint, highTint, smoothstep(0.15, 0.70, luma)));
+  const contrasted = pow(clamp(graded, vec3(0.0), vec3(4.0)), vec3(1.12));
   // Subtle cinematic lens vignette
-  const vig = smoothstep(0.94, 0.30, dist).mul(0.24).add(0.76);
+  const vig = smoothstep(0.96, 0.34, dist).mul(0.14).add(0.86);
   pipeline.outputNode = vec4(contrasted.mul(vig), lit.a);
   pipeline.needsUpdate = true;
 }
@@ -1037,7 +1037,7 @@ addEventListener('pointerdown', (e) => { if (!e.target.closest('.drop-menu, #cam
 
 // Populate Weather dropdown (5 original presets + T key)
 const skyNames = Object.keys(SKIES);
-let skyIdx = 1; // Sunset default
+let skyIdx = 0; // Crisp sun-drenched GTA Morning daylight default
 const skyMenu = document.getElementById('sky-menu');
 if (skyMenu) {
   skyNames.forEach((name, i) => {
@@ -1188,13 +1188,14 @@ async function main() {
     concMap: M.slab.map, concNor: M.slab.normalMap, concRough: M.slab.roughnessMap,
     paverMap: M.paver.map, paverNor: M.paver.normalMap, paverRough: M.paver.roughnessMap,
     asphaltMap: M.asphalt.map, asphaltNor: M.asphalt.normalMap, asphaltRough: M.asphalt.roughnessMap,
+    fieldMat: M.field,
     fieldMap: M.field.map, fieldNor: M.field.normalMap, fieldRough: M.field.roughnessMap,
     soilMap: M.soil.map, soilNor: M.soil.normalMap, soilRough: M.soil.roughnessMap,
     uNight,
   });
   buildRoads(); buildTrees(); buildRain();
   if (Q.get('life') !== '0') await buildLife().catch((e) => console.error('life', e));
-  await setSky(Q.get('sky') || 'Sunset'); 
+  await setSky(Q.get('sky') || 'Morning'); 
   shot(Q.get('shot') || 'B C Mor Marg', true);
   document.getElementById('load').classList.add('done');
   renderer.setAnimationLoop(frame);
