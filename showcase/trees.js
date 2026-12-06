@@ -352,6 +352,7 @@ export function buildRealisticTrees(scene, treeList, barkMat, sunDirUniform, sun
 
   const dummy = new THREE.Object3D();
   const created = [];
+  const items = [];      // one per tree, for the game to knock over: its two instance slots (wood, leaves) and its size
 
   for (const [key, list] of Object.entries(buckets)) {
     if (!list.length) continue;
@@ -372,6 +373,8 @@ export function buildRealisticTrees(scene, treeList, barkMat, sunDirUniform, sun
       dummy.updateMatrix();
       woodIM.setMatrixAt(i, dummy.matrix);
       leafIM.setMatrixAt(i, dummy.matrix);
+      items.push({ x, z, y: 0, kind: 'tree', species: key, h: (spec.crownY + spec.canopyH * 0.5) * dummy.scale.y, crown: spec.spread * sc, trunkR: spec.trunkR * sc,
+        parts: [{ im: woodIM, i, m: dummy.matrix.clone() }, { im: leafIM, i, m: dummy.matrix.clone() }] });
     });
 
     woodIM.instanceMatrix.needsUpdate = true;
@@ -379,6 +382,7 @@ export function buildRealisticTrees(scene, treeList, barkMat, sunDirUniform, sun
     scene.add(woodIM, leafIM);
     created.push(woodIM, leafIM);
   }
+  created.items = items;
   return created;
 }
 

@@ -25,7 +25,7 @@ import { poserOs } from '../src/pietons3d.js';
 import { createBreakables } from './breakables.js';
 
 export function createGameBridge(scene, camera, controls, domCanvas, options = {}) {
-  const { onToggle = () => {}, getSharedVille = null, getProps = null } = options;
+  const { onToggle = () => {}, getSharedVille = null, getProps = null, getWorldBreakables = null } = options;
 
   // Rewrite relative fetches AND Image.src from src/ modules (sons/*, persos/*) to repo root (../sons/*, ../persos/*)
   if (!window.__fetchPatched) {
@@ -79,6 +79,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   // Breakable street furniture (the part of the original casse.js the new game was missing): see breakables.js
   const brk = createBreakables(scene, {
     play: (nom, gain, rate) => { try { if (sound && sound.play) sound.play(nom, { gain, rate }); } catch (e) { /* sound not ready */ } },
+    spark: (x, y, z, vx, vy, vz) => vfx.spawnSpark(x, y, z, vx, vy, vz, 0.5 + Math.random() * 0.5),
     dust: (x, y, z, size) => { for (let k = 0; k < 3; k++) vfx.spawnSmoke(x + (Math.random() - 0.5) * 0.6, y, z + (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 1.2, 0.7 + Math.random() * 0.6, (Math.random() - 0.5) * 1.2, size, 1.1); },
     onBreak: (S) => {
       if (carMode) { if (score && score.casse) score.casse(S.pts, S.nom); }
@@ -658,7 +659,9 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     document.body.classList.add('libre');
     // Start directly inside Postal Ground facing Samata Pravesh gate with RX100 & car (exact original game!)
     await roam.entrer(null, true);
+    brk.clear();
     if (getProps) brk.setProps(getProps());
+    if (getWorldBreakables) brk.setWorld(getWorldBreakables());
     brkLast.car = brkLast.moto = brkLast.auto = null;
     onToggle(true);
   }
@@ -870,6 +873,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       if (hitSnd > 0.06 && sound && sound.play) { hitSnd = 0; try { sound.play('choc_leger_1', { gain: 0.55, rate: 0.72 + hitRnd() * 0.1 }); } catch (err) { /* sound not ready */ } }
     }
   }
+  let facadeCD = 0; const facadeAt = {};
   const LIBRE = { libre: true, lacet: (yaw) => yaw, secousse: 0, y: 0 }, FOOT_OUT = 10.15;      // footpath outer edge minus half the car
   let buildT = 0, buildWarned = false;
   // The original main loop asks the world to rebuild its surroundings as the player moves (world.needsBuild): that is what spawns the
@@ -900,7 +904,12 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
         // (casse.js). Only that flag is lent to world.step; the shop fronts stop the car at FOOT_OUT.
         world.casse = LIBRE; world.step(h, input); world.casse = null;
         { const p = world.p, ad = Math.abs(p.d);
-          if (ad > FOOT_OUT) { p.d = Math.sign(p.d) * FOOT_OUT; const hit = p.v * Math.abs(Math.sin(p.yaw)); p.v *= Math.exp(-h * (2 + hit * 0.6)); p.yaw *= Math.exp(-h * 6); } }
+          if (ad > FOOT_OUT) {
+            p.d = Math.sign(p.d) * FOOT_OUT; const hit = p.v * Math.abs(Math.sin(p.yaw)); p.v *= Math.exp(-h * (2 + hit * 0.6)); p.yaw *= Math.exp(-h * 6);
+            // slammed into the shop front: the signs above it come down
+            if (hit > 2.5 && facadeCD <= 0) { facadeCD = 0.35; world.road.at(p.s, facadeAt); const sd = Math.sign(p.d), nx = Math.cos(facadeAt.th) * sd, nz = -Math.sin(facadeAt.th) * sd; brk.facade(facadeAt.x + nx * 11.2, facadeAt.z + nz * 11.2, hit, nx, nz); }
+          }
+          facadeCD -= h; }
         if (crash) crash.step(h, input);
         if (sports) sports.step(h, null);
         left -= h;

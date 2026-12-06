@@ -53,6 +53,33 @@ export function buildVille3D(scene, ville, mats) {
     buckets[k] = { p: [], n: [], c: [], uv: [], idx: [] };
   }
 
+  // ---- breakables: which triangles belong to each electric pole (metal), the wires of each span between two poles (thin dark tubes)
+  // and each sign (one textured quad). Vertices are not shared between triangles here, so a triangle is known by its first vertex.
+  const poles = mats.poles || [];            // [{ x, z, side, k }] from main.js: the original's poles along the loop (ville.js buildStreets)
+  const PG = new Map(), pgKey = (x, z) => Math.floor(x / 4) + ',' + Math.floor(z / 4);
+  poles.forEach((P, n) => { const k = pgKey(P.x, P.z); if (!PG.has(k)) PG.set(k, []); PG.get(k).push(n); });
+  const poleOf = (x, z, y) => {
+    const cx = Math.floor(x / 4), cz = Math.floor(z / 4);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const n of PG.get((cx + a) + ',' + (cz + b)) || []) {
+      const d = Math.hypot(poles[n].x - x, poles[n].z - z);
+      if (d < 0.26 || (d < 0.9 && y > 4.0)) return n;      // the shaft, or the cross-arms / transformer box near its top
+    }
+    return -1;
+  };
+  const spans = [];                          // wire spans: consecutive poles on the same side, under 44 m apart (as ville.js strings them)
+  for (let n = 0; n + 1 < poles.length; n++) { const a = poles[n], b = poles[n + 1]; if (a.side === b.side && Math.hypot(b.x - a.x, b.z - a.z) < 44) spans.push({ a: n, b: n + 1 }); }
+  const SG = new Map();
+  spans.forEach((S, n) => { const a = poles[S.a], b = poles[S.b]; for (let t = 0; t <= 1.0001; t += 0.125) { const k = pgKey(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t); if (!SG.has(k)) SG.set(k, new Set()); SG.get(k).add(n); } });
+  const spanOf = (x, z) => {
+    for (const n of SG.get(pgKey(x, z)) || []) {
+      const a = poles[spans[n].a], b = poles[spans[n].b], ex = b.x - a.x, ez = b.z - a.z, L2 = ex * ex + ez * ez;
+      const t = Math.max(0, Math.min(1, ((x - a.x) * ex + (z - a.z) * ez) / L2)), d = Math.hypot(a.x + ex * t - x, a.z + ez * t - z);
+      if (d < 0.95) return n;
+    }
+    return -1;
+  };
+  const poleTris = poles.map(() => []), spanTris = spans.map(() => []), signTris = [];
+
   for (const ch of ville.rawChunks.values()) {
     const v = ch.v, ind = ch.i;
     for (let t = 0; t + 2 < ind.length; t += 3) {
@@ -94,6 +121,12 @@ export function buildVille3D(scene, ville, mats) {
       const N = b.n, sx = N[q] + N[q + 3] + N[q + 6], sy = N[q + 1] + N[q + 4] + N[q + 7], sz = N[q + 2] + N[q + 5] + N[q + 8];
       if (gx * sx + gy * sy + gz * sz < 0) b.idx.push(base, base + 2, base + 1);
       else b.idx.push(base, base + 1, base + 2);
+      if (key === 'sign') signTris.push(base);
+      else if (poles.length && (key === 'metal' || key === 'stone')) {
+        const cx = (P[q] + P[q + 3] + P[q + 6]) / 3, cy = (P[q + 1] + P[q + 4] + P[q + 7]) / 3, cz = (P[q + 2] + P[q + 5] + P[q + 8]) / 3;
+        if (key === 'metal') { const n = poleOf(cx, cz, cy); if (n >= 0) poleTris[n].push(base); }
+        else if (cy > 5.6 && cy < 8.2 && Math.hypot(gx, gy, gz) < 0.4) { const n = spanOf(cx, cz); if (n >= 0) spanTris[n].push(base); }      // thin wire tube
+      }
     }
   }
 
@@ -300,6 +333,33 @@ export function buildVille3D(scene, ville, mats) {
     }
   }
 
+  const meshOf = {}; for (const m of group.children) meshOf[m.name.replace('ville_', '')] = m;
+  const breakables = [];
+  if (meshOf.metal) poles.forEach((P, n) => {
+    if (!poleTris[n].length) return;
+    const wires = [];
+    spans.forEach((S, k) => { if ((S.a === n || S.b === n) && spanTris[k].length && meshOf.stone) wires.push({ mesh: meshOf.stone, tris: spanTris[k], span: k }); });
+    breakables.push({ kind: 'pole', x: P.x, z: P.z, y: 0, parts: [{ mesh: meshOf.metal, tris: poleTris[n] }], wires });
+  });
+  if (meshOf.sign) {
+    // one sign = the triangles sharing corners (a quad): union by rounded corner position
+    const pos = meshOf.sign.geometry.attributes.position.array, parent = new Map(), owner = new Map();
+    const find = (a) => { while (parent.get(a) !== a) { parent.set(a, parent.get(parent.get(a))); a = parent.get(a); } return a; };
+    for (const t of signTris) parent.set(t, t);
+    for (const t of signTris) for (let c = 0; c < 3; c++) {
+      const i = (t + c) * 3, k = Math.round(pos[i] * 200) + ',' + Math.round(pos[i + 1] * 200) + ',' + Math.round(pos[i + 2] * 200);
+      if (owner.has(k)) { const ra = find(owner.get(k)), rb = find(t); if (ra !== rb) parent.set(ra, rb); } else owner.set(k, t);
+    }
+    const groups = new Map();
+    for (const t of signTris) { const r = find(t); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(t); }
+    for (const tris of groups.values()) {
+      let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
+      for (const t of tris) for (let c = 0; c < 3; c++) { const i = (t + c) * 3; x0 = Math.min(x0, pos[i]); x1 = Math.max(x1, pos[i]); y0 = Math.min(y0, pos[i + 1]); y1 = Math.max(y1, pos[i + 1]); z0 = Math.min(z0, pos[i + 2]); z1 = Math.max(z1, pos[i + 2]); }
+      if (y1 - y0 > 9 || Math.hypot(x1 - x0, z1 - z0) > 24) continue;      // nothing that big hangs from a shop front
+      breakables.push({ kind: 'sign', x: (x0 + x1) / 2, z: (z0 + z1) / 2, y: y0, y1, w: Math.hypot(x1 - x0, z1 - z0), parts: [{ mesh: meshOf.sign, tris }] });
+    }
+  }
+
   // Real-time physical building collapse & charring when Kamehameha / RPG / Tank / Gunship calls ville.destroyZone(wx, wz, r)!
   function applyDestroyZone(wx, wz, r) {
     const r2 = r * r;
@@ -336,5 +396,5 @@ export function buildVille3D(scene, ville, mats) {
   }
 
   scene.add(group);
-  return { group, signTex, applyDestroyZone };
+  return { group, signTex, applyDestroyZone, breakables };
 }

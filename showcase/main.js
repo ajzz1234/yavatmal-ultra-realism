@@ -552,6 +552,19 @@ function buildTrees() {
   buildMedianShrubs(scene, runs(), uSunDir, uSunColor);
 }
 
+// the electric poles the original city strings along both footpaths of the loop (ville.js buildStreets): same spacing, same gaps at side streets
+function villePoles() {
+  const R = MAP.route, n = MAP.n, ds = MAP.L / n, out = [];
+  for (const side of [-1, 1]) {
+    for (let s = side > 0 ? 9 : 27; s < MAP.L - 10; s += 34) {
+      const i = Math.floor(s / ds) % n, th = R[i * 3 + 2], bit = side < 0 ? 1 : 2;
+      if (+(MAP.open || '')[i] & bit) continue;
+      const d = side * 10.55;
+      out.push({ x: R[i * 3] + Math.cos(th) * d, z: R[i * 3 + 1] - Math.sin(th) * d, side });
+    }
+  }
+  return out;
+}
 // ------------------------------------------------------------------ street furniture: double-arm lights on the median, concrete utility poles
 // on the footpaths with sagging overhead wires between them (and now and then across the road)
 function buildStreetFurniture() {
@@ -1040,6 +1053,7 @@ let _sharedVille = null, _sharedGl = null, _sharedVille3D = null;
 const playDemo = createGameBridge(scene, camera, controls, renderer.domElement, {
   getSharedVille: () => (_sharedVille ? { ville: _sharedVille, gl: _sharedGl, ville3d: _sharedVille3D } : null),
   getProps: () => PROP_LIST,
+  getWorldBreakables: () => ({ trees: TREE_MESHES.items || [], palms: PALMS, ville: (_sharedVille3D && _sharedVille3D.breakables) || [] }),
   onToggle(playing) {
     const btn = document.getElementById('play-btn');
     if (btn) btn.textContent = playing ? '⏹ Exit Game' : '▶ Play Game';
@@ -1219,6 +1233,7 @@ async function main() {
   if (!_sharedVille.rawChunks && capturedChunks.length) _sharedVille.rawChunks = new Map(capturedChunks.map((c, i) => [i, c]));
   if (!_sharedVille.signCanvas && capturedSignCanvas) _sharedVille.signCanvas = capturedSignCanvas;
   _sharedVille3D = buildVille3D(scene, _sharedVille, {
+    poles: villePoles(),
     wallMap: M.walls[0].map, wallNor: M.walls[0].normalMap, wallRough: M.walls[0].roughnessMap,
     concMap: M.slab.map, concNor: M.slab.normalMap, concRough: M.slab.roughnessMap,
     paverMap: M.paver.map, paverNor: M.paver.normalMap, paverRough: M.paver.roughnessMap,
