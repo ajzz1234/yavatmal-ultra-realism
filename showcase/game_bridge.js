@@ -22,9 +22,10 @@ import { createOriginalActorRenderer } from './actor3d.js';
 import { createVfxSystem } from './vfx.js?v=2';
 import { loadPeople, makePerson, setWalk } from './people.js';
 import { poserOs } from '../src/pietons3d.js';
+import { createBreakables } from './breakables.js';
 
 export function createGameBridge(scene, camera, controls, domCanvas, options = {}) {
-  const { onToggle = () => {}, getSharedVille = null } = options;
+  const { onToggle = () => {}, getSharedVille = null, getProps = null } = options;
 
   // Rewrite relative fetches AND Image.src from src/ modules (sons/*, persos/*) to repo root (../sons/*, ../persos/*)
   if (!window.__fetchPatched) {
@@ -75,6 +76,24 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
 
   // AAA Volumetric TSL FBM Fire, Explosions, Shockwave, Smoke & Sparks + Dynamic Impact Camera Shake
   const vfx = createVfxSystem(scene, camera);
+  // Breakable street furniture (the part of the original casse.js the new game was missing): see breakables.js
+  const brk = createBreakables(scene, {
+    play: (nom, gain, rate) => { try { if (sound && sound.play) sound.play(nom, { gain, rate }); } catch (e) { /* sound not ready */ } },
+    dust: (x, y, z, size) => { for (let k = 0; k < 3; k++) vfx.spawnSmoke(x + (Math.random() - 0.5) * 0.6, y, z + (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 1.2, 0.7 + Math.random() * 0.6, (Math.random() - 0.5) * 1.2, size, 1.1); },
+    onBreak: (S) => {
+      if (carMode) { if (score && score.casse) score.casse(S.pts, S.nom); }
+      else if (roam && S.pts) roam.gagner(Math.round(S.pts / 5));      // on foot or on the bike: a few rupees, like knocking over a passer-by
+    },
+  });
+  window.__brk = brk;
+  const brkLast = { car: null, moto: null, auto: null };
+  // velocity from the movement since the last frame (works the same for the crash car, the RX100 and the roam car); a teleport gives none
+  function brkVel(slot, x, z, dt) {
+    const L = brkLast[slot]; brkLast[slot] = { x, z };
+    if (!L || !dt) return [0, 0];
+    const vx = (x - L.x) / dt, vz = (z - L.z) / dt;
+    return Math.hypot(vx, vz) > 90 ? [0, 0] : [vx, vz];
+  }
   let camShake = 0;
   function crushNearbyVehicles(ex, ez, rad, triggerBlast = false) {
     if (!world) return;
@@ -430,6 +449,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
         const s = getSharedVille ? getSharedVille() : null;
         if (s && s.ville3d && s.ville3d.applyDestroyZone) s.ville3d.applyDestroyZone(wx, wz, r);
         spawnExplosion(wx, 2.2, wz, Math.min(2.8, Math.max(1.4, (r || 20) / 14)));
+        brk.blast(wx, wz, Math.min(16, Math.max(6, (r || 18) * 0.7)));
         for (let k = 0; k < 3; k++) {
           const ang = k * 2.1, d = (r || 18) * 0.35;
           vfx.spawnDebris(wx + Math.cos(ang) * d, 2.5, wz + Math.sin(ang) * d, Math.cos(ang) * 7, Math.sin(ang) * 7, 10, true);
@@ -547,6 +567,9 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
 
     // Pass our Three.js WebGPU canvas as `canvas` so roam.souris() (mouse-orbit + click-to-punch/shoot) works natively!
     roam = new Roam({ world, ville, acteurs, rx100, sound, canvas: domCanvas, keys, crash, fixes, sports, weapons, forces });
+    // punches, kicks and the bat also knock over the street furniture in front of the hero
+    { const origFrapper = roam.frapper.bind(roam);
+      roam.frapper = (type) => { const j = roam.j, before = j && j.action; origFrapper(type); if (roam.mode === 'pied' && j && j.action && j.action !== before) brk.strike(j.x, j.z, j.th, j.action.type); }; }
 
     // Hook wreckVehicle, gunship.blast, crash.explosion & weapons.explode for MASSIVE AAA fireballs!
     const origWreck = roam.wreckVehicle.bind(roam);
@@ -635,6 +658,8 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     document.body.classList.add('libre');
     // Start directly inside Postal Ground facing Samata Pravesh gate with RX100 & car (exact original game!)
     await roam.entrer(null, true);
+    if (getProps) brk.setProps(getProps());
+    brkLast.car = brkLast.moto = brkLast.auto = null;
     onToggle(true);
   }
 
@@ -642,6 +667,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     if (!active) return;
     active = false;
     hideRoadLife();
+    brk.reset();      // back to the showcase: every prop stands where it was
     carMode = false;
     controls.enabled = true;
     document.body.classList.remove('libre', 'carmode');
@@ -844,6 +870,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       if (hitSnd > 0.06 && sound && sound.play) { hitSnd = 0; try { sound.play('choc_leger_1', { gain: 0.55, rate: 0.72 + hitRnd() * 0.1 }); } catch (err) { /* sound not ready */ } }
     }
   }
+  const LIBRE = { libre: true, lacet: (yaw) => yaw, secousse: 0, y: 0 }, FOOT_OUT = 10.15;      // footpath outer edge minus half the car
   let buildT = 0, buildWarned = false;
   // The original main loop asks the world to rebuild its surroundings as the player moves (world.needsBuild): that is what spawns the
   // pedestrians along the road and the seated customers. The bridge never did, so the new game had no road pedestrians at all.
@@ -858,6 +885,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     if (!active || !roam || !dt) return;
     const cdt = Math.min(dt, 0.05); // cap dt for rock-solid collision stability
     rebuildWorld(cdt);
+    brk.step(cdt);
     if (smashComboT > 0) { smashComboT -= cdt; if (smashComboT <= 0) smashCombo = 0; }
 
     // 1. Step REAL original game simulation (120Hz Car Smash Mode OR Free Roam!)
@@ -868,7 +896,11 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       let left = cdt;
       while (left > 1e-5) {
         const h = Math.min(left, 1 / 120);
-        world.step(h, input);
+        // Off the road, onto the footpath (and into the street furniture): the original lifted the lane limit through world.casse.libre
+        // (casse.js). Only that flag is lent to world.step; the shop fronts stop the car at FOOT_OUT.
+        world.casse = LIBRE; world.step(h, input); world.casse = null;
+        { const p = world.p, ad = Math.abs(p.d);
+          if (ad > FOOT_OUT) { p.d = Math.sign(p.d) * FOOT_OUT; const hit = p.v * Math.abs(Math.sin(p.yaw)); p.v *= Math.exp(-h * (2 + hit * 0.6)); p.yaw *= Math.exp(-h * 6); } }
         if (crash) crash.step(h, input);
         if (sports) sports.step(h, null);
         left -= h;
@@ -887,8 +919,9 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       world.road.at(ps, tmpAt);
       const px = tmpAt.x + Math.cos(tmpAt.th) * pd;
       const pz = tmpAt.z - Math.sin(tmpAt.th) * pd;
-      const py = Math.max(0.03, pb ? (pb.y || 0) : 0);
+      const py = Math.max(0.03, pb ? (pb.y || 0) : 0) + (pb ? 0 : 0.17 * Math.min(1, Math.max(0, (Math.abs(pd) - 7.2) / 0.8)));      // up onto the footpath kerb
       const pyaw = tmpAt.th + (pb ? (pb.yaw || 0) : (world.p.yaw || 0));
+      { const [vx, vz] = brkVel('car', px, pz, cdt), loss = brk.vehicle(px, pz, pyaw, vx, vz, 2.3, 0.95, 'car'); if (loss && !(crash && crash.playerDyn)) world.p.v *= 1 - loss; }
       const ppitch = pb ? (pb.pitch || 0) : (world.p.pitch || 0);
       const proll = pb ? (pb.roll || 0) : (world.p.roll || 0);
 
@@ -957,6 +990,12 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
         world.step(h, { steer: 0, gas: 0, brake: 0, nos: false });
         if (crash) crash.step(h);
         roam.step(h);
+      }
+      // the RX100 and the roam car knock street furniture over too
+      for (const [slot, v, hl, hw] of [['moto', roam.mode === 'moto' && roam.moto, 1.0, 0.4], ['auto', roam.mode === 'auto' && roam.auto, 2.3, 0.95]]) {
+        if (!v) { brkLast[slot] = null; continue; }
+        const [vx, vz] = brkVel(slot, v.x, v.z, cdt), loss = brk.vehicle(v.x, v.z, v.th, vx, vz, hl, hw, slot);
+        if (loss && v.v) v.v *= 1 - loss;
       }
       roam.son(cdt);
       roam.ecran();

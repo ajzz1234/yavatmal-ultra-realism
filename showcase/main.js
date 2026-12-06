@@ -21,7 +21,7 @@ import { buildPostalGround } from './postalground.js';
 import { buildRealisticTrees, buildMedianShrubs } from './trees.js';
 import { Ville } from '../src/ville.js';
 import { buildVille3D } from './ville3d.js?v=7';
-import { createGameBridge } from './game_bridge.js?v=6';
+import { createGameBridge } from './game_bridge.js?v=7';
 
 // Dynamic TSL atmosphere/weather uniforms
 const uWetness = uniform(0.0);
@@ -722,6 +722,7 @@ const PROPS = {
   gas: ['props/gas_cylinder.glb', { height: 0.9, keepAxis: true }], cycle: ['props/bicycle.glb', { length: 1.75 }], pedicab: ['props/cycle_rickshaw.glb', { length: 2.5 }],
   pot: ['props/clay_pot.glb', { height: 0.38, keepAxis: true }], sack: ['props/cement_sack.glb', { length: 0.75 }],
 };
+const PROP_LIST = [];      // every street prop placed, with its fleet and slot: the game knocks them over (breakables.js)
 const BIG_PROPS = new Set(['cow', 'buffalo', 'cart', 'stall', 'kiosk', 'parasol', 'pedicab']);
 async function buildProps() {
   if (Q.get('props') === '0') return;
@@ -746,7 +747,7 @@ async function buildProps() {
     for (let q = 0; q < 3; q++) fixed('chair', x + 2.4 + Math.cos(q * 2.1) * 0.95, z - Math.sign(n) * 1.2 + Math.sin(q * 2.1) * 0.95, q * 2.1 + Math.PI);
     fixed('gas', x - 1.3, z, 0); fixed('crate', x - 1.4, z - Math.sign(n) * 0.9, 0.4);
   }
-  const plan = [['chai', 8], ['cart', 9], ['stall', 6], ['shop', 26], ['cattle', 9], ['dogs', 9], ['bins', 18], ['cycles', 7]];
+  const plan = [['chai', 8], ['cart', 9], ['stall', 6], ['shop', 26], ['cattle', 9], ['dogs', 9], ['bins', 18], ['cycles', 7], ['roadwork', 5]];      // roadwork: cones and barricades on the road, for the car
   const used = [];
   for (const [name, n] of plan) {
     let made = 0, guard = 0;
@@ -762,7 +763,7 @@ async function buildProps() {
     try { fleets[name] = await makeFleetGLB(scene, { file: 'assets/' + file, ...spec }, want[name]); fleets[name].used = 0; if (!BIG_PROPS.has(name)) for (const im of fleets[name].meshes) im.castShadow = false; }
     catch (e) { console.warn('prop', name, e); }
   }
-  for (const [name, x, y, z, yaw] of put) { const f = fleets[name]; if (f) f.set(f.used++, x, y, z, yaw); }
+  for (const [name, x, y, z, yaw] of put) { const f = fleets[name]; if (f) { const i = f.used++; f.set(i, x, y, z, yaw); PROP_LIST.push({ name, f, i, x, y, z, yaw }); } }
   for (const f of Object.values(fleets)) { f.commit(); LIFE.cull.push([f, 140]); }
   window.__props = Object.fromEntries(Object.entries(want)); window.__put = put;
 }
@@ -953,10 +954,7 @@ function rebuildPipeline() {
   const contrasted = pow(clamp(graded, vec3(0.0), vec3(4.0)), vec3(1.06));
   // Subtle cinematic lens vignette
   const vig = smoothstep(0.94, 0.30, dist).mul(0.24).add(0.76);
-  // Fine film grain, animated, a little stronger in the shadows (as on a real camera sensor): takes the CG cleanness off flat surfaces
-  const gSeed = screenUV.x.mul(12.9898).add(screenUV.y.mul(78.233)).add(fract(time.mul(0.37)).mul(91.7));
-  const grain = fract(sin(gSeed).mul(43758.5453)).sub(0.5).mul(mix(float(0.02), float(0.008), clamp(luma, 0.0, 1.0)));
-  pipeline.outputNode = vec4(max(contrasted.mul(vig).add(grain), vec3(0.0)), lit.a);
+  pipeline.outputNode = vec4(contrasted.mul(vig), lit.a);
   pipeline.needsUpdate = true;
 }
 rebuildPipeline();
@@ -1041,6 +1039,7 @@ function cullNear() {
 let _sharedVille = null, _sharedGl = null, _sharedVille3D = null;
 const playDemo = createGameBridge(scene, camera, controls, renderer.domElement, {
   getSharedVille: () => (_sharedVille ? { ville: _sharedVille, gl: _sharedGl, ville3d: _sharedVille3D } : null),
+  getProps: () => PROP_LIST,
   onToggle(playing) {
     const btn = document.getElementById('play-btn');
     if (btn) btn.textContent = playing ? '⏹ Exit Game' : '▶ Play Game';
