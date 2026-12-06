@@ -19,7 +19,7 @@ import { loadPeople, makePerson, setWalk } from './people.js';
 import { landmarkGeometry, signAtlas } from './landmarks.js';
 import { buildPostalGround } from './postalground.js';
 import { buildRealisticTrees, buildMedianShrubs } from './trees.js';
-import { createGameBridge } from './game_bridge.js';
+import { createGameBridge } from './game_bridge.js?v=3';
 
 // Dynamic TSL atmosphere/weather uniforms
 const uWetness = uniform(0.0);

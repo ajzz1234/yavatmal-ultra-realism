@@ -19,7 +19,7 @@ import { Sound } from '../src/audio.js';
 import { Crash } from '../src/crash.js';
 import { makeFleet, makeFleetGLB } from './vehicles.js';
 import { createOriginalActorRenderer } from './actor3d.js';
-import { createVfxSystem } from './vfx.js';
+import { createVfxSystem } from './vfx.js?v=2';
 
 export function createGameBridge(scene, camera, controls, domCanvas, options = {}) {
   const { onToggle = () => {} } = options;
@@ -270,7 +270,12 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     }
     try {
       crashWreckFleet = await makeFleetGLB(scene, { file: 'assets/models/sedan_silver.glb', length: 4.1, yaw: 0, vehicle: true }, 24);
-      for (const m of crashWreckFleet.meshes) m.visible = false;
+      const _white = new THREE.Color(1, 1, 1);
+      for (const m of crashWreckFleet.meshes) {
+        for (let ci = 0; ci < 24; ci++) m.setColorAt(ci, _white);
+        if (m.instanceColor) m.instanceColor.needsUpdate = true;
+        m.visible = false;
+      }
     } catch {}
     try {
       parkedCarFleet = await makeFleetGLB(scene, { file: 'assets/models/hatch_silver.glb', length: 3.85, yaw: 0, vehicle: true }, 32);
@@ -388,6 +393,30 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       });
     }
 
+    // Hook crash.debris so EVERY car crash throws real 3D torn-off panels, bumpers, wheels & glass!
+    if (crash && crash.debris) {
+      const origDebris = crash.debris.bind(crash);
+      crash.debris = (A, B, s, d, y, sev, vms, vmd) => {
+        origDebris(A, B, s, d, y, sev, vms, vmd);
+        if (active && sev > 1.8) {
+          const a = {}; world.road.at(s, a);
+          const wx = a.x + Math.cos(a.th) * d, wz = a.z - Math.sin(a.th) * d;
+          const wy = Math.max(0.45, y || 0.65);
+          const bvx = Math.sin(a.th) * (vms || 0) + Math.cos(a.th) * (vmd || 0);
+          const bvz = Math.cos(a.th) * (vms || 0) - Math.sin(a.th) * (vmd || 0);
+          vfx.spawnDebris(wx, wy, wz, bvx, bvz, Math.min(14, Math.round(sev * 1.8)), sev > 10);
+          if (sev > 5.0) {
+            vfx.spawnFire(wx, wy + 0.3, wz, bvx * 0.15, 3.2, bvz * 0.15, Math.min(3.4, sev * 0.25), 0.7);
+            vfx.spawnSmoke(wx, wy + 0.8, wz, bvx * 0.1, 3.4, bvz * 0.1, Math.min(3.8, sev * 0.3), 1.9);
+          }
+          if (sev > 11.0) {
+            spawnExplosion(wx, wy + 0.2, wz, Math.min(2.0, sev * 0.11));
+          } else if (sev > 6) {
+            camShake = Math.max(camShake, Math.min(0.45, sev * 0.04));
+          }
+        }
+      };
+    }
     // Hook crash.spark so every metal grind, wall hit & crash spawns AAA volumetric sparks + Smash Score!
     const origSpark = crash.spark.bind(crash);
     crash.spark = (x, y, z, vx, vz, sp) => {
@@ -668,6 +697,8 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
         left -= h;
       }
       if (score && score.step) score.step(cdt);
+      const scTotalEl = document.getElementById('sc-total');
+      if (scTotalEl) scTotalEl.textContent = Math.max(smashScore, Math.round((score && score.total) || 0)).toLocaleString('en-IN');
       const spEl = document.getElementById('sp-kmh');
       if (spEl) spEl.textContent = Math.round(Math.abs(world.p.v) * 3.6);
       drawMinimap();
@@ -685,6 +716,15 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
 
       actorRenderer.resetFrame();
       if (rxMesh) for (const m of rxMesh.meshes) m.visible = false;
+      if (carMode) {
+        // Player car volumetric FBM engine fire, billowing dark smoke & explosion in Car Mode!
+        const pbDamaged = pb && (pb.feu > 0.04 || pb.explose || (pb.dm && (pb.dm.front > 0.14 || pb.dm.roof > 0.08)));
+        if (pbDamaged && smokeTimer > 0.07) {
+          const hoodX = px + Math.sin(pyaw) * 1.25, hoodZ = pz + Math.cos(pyaw) * 1.25;
+          vfx.spawnFire(hoodX, py + 0.9, hoodZ, (Math.random() - 0.5) * 0.9, 2.7, (Math.random() - 0.5) * 0.9, 2.5 * Math.min(1.7, (pb.feu || 0.9) + 0.5), 0.6);
+          vfx.spawnSmoke(hoodX, py + 1.5, hoodZ, (Math.random() - 0.5) * 1.2, 3.0, (Math.random() - 0.5) * 1.2, 3.1, 2.1);
+        }
+      }
       for (const [k, fl] of Object.entries(playerCarMeshes)) {
         const show = k === 'suv';
         for (const m of fl.meshes) m.visible = show;
@@ -692,6 +732,10 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
           const d = new THREE.Object3D();
           d.position.set(px, py, pz);
           d.rotation.set(ppitch, pyaw, proll, 'YXZ');
+          // Visible front/rear crumple deformation from crash.pb.dm!
+          const crumpleZ = pb && pb.dm ? Math.max(0.76, 1.0 - (pb.dm.front || 0) * 0.14 - (pb.dm.rear || 0) * 0.12) : 1.0;
+          const crumpleY = pb && pb.dm ? Math.max(0.84, 1.0 - (pb.dm.roof || 0) * 0.16) : 1.0;
+          d.scale.set(1.0, crumpleY, crumpleZ);
           d.updateMatrix();
           for (const m of fl.meshes) { m.setMatrixAt(0, d.matrix); m.instanceMatrix.needsUpdate = true; }
         }
@@ -820,48 +864,60 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     }
     smokeTimer += cdt;
 
-    // 4b. Sync ALL dynamic crashing/flipping/burning vehicles from crash.bodies in full 3D!
+    // 4b. Sync ALL dynamic crashing/flipping/burning vehicles from crash.bodies in full 3D (with crumple + scorch + fire!)
+    const bodyRefs = new Set();
     if (crashWreckFleet && crash && crash.bodies) {
       const dummy = new THREE.Object3D();
+      const colTmp = new THREE.Color();
       let wi = 0;
       for (const b of crash.bodies) {
+        if (b.ref) bodyRefs.add(b.ref);
         if (wi >= crashWreckFleet.count) break;
         world.road.at(b.s, tmpAt);
         const wx = tmpAt.x + Math.cos(tmpAt.th) * b.d;
         const wz = tmpAt.z - Math.sin(tmpAt.th) * b.d;
         const wy = Math.max(0.03, b.y || 0);
         const wyaw = tmpAt.th + (b.yaw || 0);
+        const cz = b.dm ? Math.max(0.74, 1.0 - (b.dm.front || 0) * 0.16 - (b.dm.rear || 0) * 0.14) : 1.0;
+        const cy = b.dm ? Math.max(0.82, 1.0 - (b.dm.roof || 0) * 0.18) : 1.0;
         dummy.position.set(wx, wy, wz);
         dummy.rotation.set(b.pitch || 0, wyaw, b.roll || 0, 'YXZ');
-        dummy.scale.set(1, 1, 1);
+        dummy.scale.set(1.0, cy, cz);
         dummy.updateMatrix();
-        for (const m of crashWreckFleet.meshes) m.setMatrixAt(wi, dummy.matrix);
-        wi++;
-        if (b.feu > 0 && smokeTimer > 0.08) {
-          vfx.spawnFire(wx, wy + 0.9, wz, (Math.random() - 0.5) * 0.9, 2.5, (Math.random() - 0.5) * 0.9, 2.2 * Math.min(1.5, b.feu + 0.5), 0.55);
-          vfx.spawnSmoke(wx, wy + 1.4, wz, (Math.random() - 0.5) * 1.2, 2.8, (Math.random() - 0.5) * 1.2, 2.8, 2.0);
+        const shade = Math.max(0.18, 1.0 - (b.suie || 0) * 0.78 - (b.explose ? 0.55 : 0));
+        colTmp.setRGB(shade, shade * 0.96, shade * 0.92);
+        for (const m of crashWreckFleet.meshes) {
+          m.setMatrixAt(wi, dummy.matrix);
+          m.setColorAt(wi, colTmp);
         }
-        if (b._justBoom && !b._vfxBoom) {
+        wi++;
+        if ((b.feu > 0.04 || b.explose || (b.dm && (b.dm.front > 0.16 || b.dm.roof > 0.08))) && smokeTimer > 0.07) {
+          vfx.spawnFire(wx, wy + 0.95, wz, (Math.random() - 0.5) * 0.9, 2.7, (Math.random() - 0.5) * 0.9, 2.5 * Math.min(1.7, (b.feu || 0.9) + 0.5), 0.6);
+          vfx.spawnSmoke(wx, wy + 1.5, wz, (Math.random() - 0.5) * 1.2, 3.0, (Math.random() - 0.5) * 1.2, 3.1, 2.1);
+        }
+        if (b.explose && !b._vfxBoom) {
           b._vfxBoom = true;
-          vfx.spawnExplosion(wx, wy + 0.5, wz, 1.85);
+          spawnExplosion(wx, wy + 0.5, wz, 1.9);
         }
       }
       for (const m of crashWreckFleet.meshes) {
         m.visible = wi > 0;
         m.count = wi;
         m.instanceMatrix.needsUpdate = true;
+        if (m.instanceColor) m.instanceColor.needsUpdate = true;
       }
     }
-    if (smokeTimer > 0.08) smokeTimer = 0;
+    if (smokeTimer > 0.07) smokeTimer = 0;
 
-    // 5. Sync Live Traffic from world.traffic (collidable, crashable, carjackable with F!)
+    // 5. Sync Live Traffic from world.traffic (skip any car already in crash.bodies; smooth 280m horizon draw range!)
     const counts = { auto: 0, car: 0, sedan: 0, moto: 0, bus: 0 };
     const cx = camera.position.x, cz = camera.position.z;
     for (const c of world.traffic || []) {
+      if (bodyRefs.has(c)) continue; // already rendered as a dynamic crashing/burning wreck!
       world.road.at(c.s, tmpAt);
       const x = tmpAt.x + Math.cos(tmpAt.th) * c.d;
       const z = tmpAt.z - Math.sin(tmpAt.th) * c.d;
-      if ((x - cx) ** 2 + (z - cz) ** 2 > 180 * 180) continue;
+      if ((x - cx) ** 2 + (z - cz) ** 2 > 280 * 280) continue;
       const g = genre(c);
       const key = g === 'auto' ? 'auto' : g === 'moto' ? 'moto' : g === 'bus' ? 'bus' : (c.shape % 2 ? 'sedan' : 'car');
       const fl = trafficFleets[key];

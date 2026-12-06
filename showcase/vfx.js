@@ -84,9 +84,42 @@ export function createVfxSystem(scene, camera) {
   const tracerGreenMat = new THREE.MeshBasicNodeMaterial({ color: 0x55ff77, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
   const rocketMat = new THREE.MeshBasicNodeMaterial({ color: 0xffe484 });
 
+  // 3D Car Teardown Debris geometries & PBR materials (bent panels, bumpers, detached tires, glass shards)
+  const panelGeo = new THREE.BoxGeometry(0.68, 0.05, 0.42);
+  const bumperGeo = new THREE.BoxGeometry(1.15, 0.14, 0.16);
+  const wheelGeo = new THREE.CylinderGeometry(0.29, 0.29, 0.20, 12).rotateZ(Math.PI / 2);
+  const glassGeo = new THREE.BoxGeometry(0.18, 0.02, 0.18);
+  const metalDebrisMat = new THREE.MeshStandardNodeMaterial({ color: 0x2c3035, roughness: 0.42, metalness: 0.72 });
+  const scorchedMat = new THREE.MeshStandardNodeMaterial({ color: 0x171616, roughness: 0.85, metalness: 0.35 });
+  const rubberMat = new THREE.MeshStandardNodeMaterial({ color: 0x121213, roughness: 0.92 });
+  const glassDebrisMat = new THREE.MeshPhysicalNodeMaterial({ color: 0xaad4ee, roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.72 });
+
   const particles = [];
   const tracerPool = [];
   const rocketPool = [];
+
+  function spawnDebris(x, y, z, bvx = 0, bvz = 0, count = 8, isBlast = false) {
+    for (let i = 0; i < count; i++) {
+      if (particles.length > 180) break;
+      const r = Math.random();
+      const geo = r < 0.22 ? wheelGeo : r < 0.45 ? bumperGeo : r < 0.75 ? panelGeo : glassGeo;
+      const mat = r < 0.22 ? rubberMat : r < 0.75 ? (isBlast ? scorchedMat : metalDebrisMat) : glassDebrisMat;
+      const mesh = new THREE.Mesh(geo, mat);
+      const a = Math.random() * 6.283, sp = (isBlast ? 6 : 3) + Math.random() * (isBlast ? 12 : 7);
+      mesh.position.set(x + (Math.random() - 0.5) * 0.9, Math.max(0.25, y + Math.random() * 0.6), z + (Math.random() - 0.5) * 0.9);
+      mesh.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+      mesh.castShadow = r < 0.75;
+      group.add(mesh);
+      particles.push({
+        kind: 'debris', mesh,
+        vx: bvx * 0.45 + Math.cos(a) * sp,
+        vy: (isBlast ? 5.5 : 2.8) + Math.random() * (isBlast ? 8.5 : 4.5),
+        vz: bvz * 0.45 + Math.sin(a) * sp,
+        rx: (Math.random() - 0.5) * 14, ry: (Math.random() - 0.5) * 14, rz: (Math.random() - 0.5) * 14,
+        size: 1, life: 4.5 + Math.random() * 2.5, maxLife: 7.0
+      });
+    }
+  }
 
   function spawnFire(x, y, z, vx, vy, vz, size, life) {
     if (particles.length > 140) return;
@@ -195,6 +228,8 @@ export function createVfxSystem(scene, camera) {
       const a = Math.random() * 6.283, sp = (6 + Math.random() * 14) * power;
       spawnSpark(x, y + 0.7, z, Math.cos(a) * sp, 4 + Math.random() * 9 * power, Math.sin(a) * sp, 0.45 + Math.random() * 0.45);
     }
+    // Flying torn-off car parts (wheels, bumpers, scorched panels, shattered glass!)
+    spawnDebris(x, y + 0.6, z, 0, 0, Math.min(14, Math.round(9 * power)), true);
   }
 
   function step(dt) {
@@ -238,11 +273,25 @@ export function createVfxSystem(scene, camera) {
         p.mesh.position.z += p.vz * dt;
         if (p.mesh.position.y < 0.05) { p.mesh.position.y = 0.05; p.vy *= -0.45; p.vx *= 0.7; p.vz *= 0.7; }
         p.mesh.lookAt(p.mesh.position.x + p.vx, p.mesh.position.y + p.vy, p.mesh.position.z + p.vz);
+      } else if (p.kind === 'debris') {
+        p.vy -= 18 * dt;
+        p.mesh.position.x += p.vx * dt;
+        p.mesh.position.y += p.vy * dt;
+        p.mesh.position.z += p.vz * dt;
+        if (p.mesh.position.y < 0.14) {
+          p.mesh.position.y = 0.14;
+          p.vy = -p.vy * 0.36;
+          p.vx *= 0.68; p.vz *= 0.68;
+          p.rx *= 0.65; p.ry *= 0.65; p.rz *= 0.65;
+        }
+        p.mesh.rotation.x += p.rx * dt;
+        p.mesh.rotation.y += p.ry * dt;
+        p.mesh.rotation.z += p.rz * dt;
       } else if (p.kind === 'ring') {
         p.mesh.scale.setScalar(0.5 + k * p.size);
       }
     }
   }
 
-  return { spawnFire, spawnSmoke, spawnSpark, spawnExplosion, triggerMuzzleFlash, beginProjectiles, drawTracer, drawRocket, step };
+  return { spawnFire, spawnSmoke, spawnSpark, spawnDebris, spawnExplosion, triggerMuzzleFlash, beginProjectiles, drawTracer, drawRocket, step };
 }
