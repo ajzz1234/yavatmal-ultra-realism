@@ -11,7 +11,7 @@
   html, body { margin: 0; height: 100%; background: #120f0c; overflow: hidden; font: 500 13px/1.4 var(--font); color: var(--ink); touch-action: none; -webkit-user-select: none; user-select: none; }
   canvas { display: block; }
   #hud { position: fixed; left: 14px; top: 14px; max-width: min(480px, calc(100vw - 24px)); background: var(--bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.12); border-radius: 14px; padding: 9px 11px; transition: opacity 0.25s; z-index: 30; }
-  body.libre #hud { left: auto; right: 14px; }
+  body.libre #hud, body.carmode #hud { left: auto; right: 14px; }
   /* Original game #roam HUD styles */
   #roam { display: none; position: fixed; left: 14px; top: 14px; z-index: 22; width: 210px; pointer-events: none; }
   #roam.on { display: grid; gap: 7px; }

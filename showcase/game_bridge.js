@@ -60,7 +60,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   // Three.js visual representations synced 1-to-1 from the original simulation
   const actorRenderer = createOriginalActorRenderer(scene);
   let rxMesh = null;           // Player's authentic Yamaha RX100 / PBR motorcycle
-  let carMesh = null;          // Player's Padmini / SUV / Stolen car
+  const playerCarMeshes = {};  // Exact 1-to-1 player vehicle meshes by stolen type (suv, auto, car, sedan, bus)
   let tankGroup = null, tankTurret = null;
   let heliGroup = null, heliRotor = null;
   let enemyHeliGroup = null, enemyHeliRotor = null;
@@ -251,10 +251,21 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     } catch {
       rxMesh = makeFleet(scene, 'rx100', 1);
     }
-    try {
-      carMesh = await makeFleetGLB(scene, { file: 'assets/models/suv_white.glb', length: 4.1, yaw: 0, vehicle: true }, 1);
-    } catch {
-      carMesh = makeFleet(scene, 'sedan', 1);
+    // Exact 1-to-1 player vehicle meshes matching every stealable traffic vehicle type!
+    const playerDefs = [
+      ['suv',   'assets/models/suv_white.glb',     4.1, 'sedan'],
+      ['auto',  'assets/models/auto.glb',          2.65, 'auto'],
+      ['car',   'assets/models/hatch_white.glb',   3.7, 'hatch'],
+      ['sedan', 'assets/models/sedan_silver.glb',  4.1, 'sedan'],
+      ['bus',   'assets/models/truck_flatbed.glb', 7.2, 'sedan'],
+    ];
+    for (const [key, file, len, fb] of playerDefs) {
+      try {
+        playerCarMeshes[key] = await makeFleetGLB(scene, { file, length: len, yaw: 0, vehicle: true }, 1);
+      } catch {
+        playerCarMeshes[key] = makeFleet(scene, fb, 1);
+      }
+      for (const m of playerCarMeshes[key].meshes) m.visible = false;
     }
     try {
       crashWreckFleet = await makeFleetGLB(scene, { file: 'assets/models/sedan_silver.glb', length: 4.1, yaw: 0, vehicle: true }, 24);
@@ -419,13 +430,14 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       };
     }
 
-    // GTA carjacking metadata (exact match to src/main.js)
+    // GTA carjacking metadata: preserves the EXACT GLB model key of whatever vehicle you saw in traffic!
     roam.aspectDe = (c) => {
       const g = genre(c);
-      if (g === 'moto') return { genre: 'moto', nom: 'motorcycle' };
-      if (g === 'auto') return { genre: 'auto', nom: 'auto-rickshaw', len: 0.65 };
-      if (g === 'bus') return { genre: 'bus', nom: 'MSRTC bus', len: 1.8 };
-      return { genre: 'car', nom: 'car', len: 0.9 };
+      if (g === 'moto') return { genre: 'moto', glbKey: 'moto', nom: 'motorcycle' };
+      if (g === 'auto') return { genre: 'auto', glbKey: 'auto', nom: 'auto-rickshaw', len: 0.65 };
+      if (g === 'bus') return { genre: 'bus', glbKey: 'bus', nom: 'MSRTC truck', len: 1.8 };
+      const k = c.shape % 2 ? 'sedan' : 'car';
+      return { genre: 'car', glbKey: k, nom: k === 'sedan' ? 'sedan' : 'hatchback', len: 0.9 };
     };
 
     // Keyboard listeners matching src/main.js (+ R for Radio, V for 8 Cameras, G Walk, B RX100, C Car Smash)
@@ -487,7 +499,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     }
     actorRenderer.resetFrame();
     if (rxMesh) for (const m of rxMesh.meshes) m.visible = false;
-    if (carMesh) for (const m of carMesh.meshes) m.visible = false;
+    for (const fl of Object.values(playerCarMeshes)) if (fl) for (const m of fl.meshes) m.visible = false;
     if (tankGroup) tankGroup.visible = false;
     if (heliGroup) heliGroup.visible = false;
     if (enemyHeliGroup) enemyHeliGroup.visible = false;
@@ -650,12 +662,16 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
 
       actorRenderer.resetFrame();
       if (rxMesh) for (const m of rxMesh.meshes) m.visible = false;
-      if (carMesh) {
-        const d = new THREE.Object3D();
-        d.position.set(px, py, pz);
-        d.rotation.set(ppitch, pyaw, proll, 'YXZ');
-        d.updateMatrix();
-        for (const m of carMesh.meshes) { m.visible = true; m.setMatrixAt(0, d.matrix); m.instanceMatrix.needsUpdate = true; }
+      for (const [k, fl] of Object.entries(playerCarMeshes)) {
+        const show = k === 'suv';
+        for (const m of fl.meshes) m.visible = show;
+        if (show) {
+          const d = new THREE.Object3D();
+          d.position.set(px, py, pz);
+          d.rotation.set(ppitch, pyaw, proll, 'YXZ');
+          d.updateMatrix();
+          for (const m of fl.meshes) { m.setMatrixAt(0, d.matrix); m.instanceMatrix.needsUpdate = true; }
+        }
       }
 
       // Sync ALL 8 Camera Modes behind world.p!
@@ -688,9 +704,14 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
         }
       }
     } else {
-      world.step(cdt, { steer: 0, gas: 0, brake: 0, nos: false });
-      if (crash) crash.step(cdt);
-      roam.step(cdt);
+      // Substep at 60Hz when riding/driving so fast vehicles NEVER tunnel through walls or obstacles!
+      const subN = (roam.mode === 'moto' || roam.mode === 'auto') ? Math.max(1, Math.ceil(cdt / (1 / 60))) : 1;
+      const h = cdt / subN;
+      for (let s = 0; s < subN; s++) {
+        world.step(h, { steer: 0, gas: 0, brake: 0, nos: false });
+        if (crash) crash.step(h);
+        roam.step(h);
+      }
       roam.son(cdt);
       roam.ecran();
       drawMinimap();
@@ -750,14 +771,21 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
           vfx.spawnSmoke(roam.moto.x, (roam.moto.hy || 0) + 0.85, roam.moto.z, (Math.random() - 0.5) * 0.8, 2.1, (Math.random() - 0.5) * 0.8, 1.6, 1.4);
         }
       }
-      if (carMesh && roam.auto) {
-        for (const m of carMesh.meshes) m.visible = true;
+      if (roam.auto) {
+        // Show the EXACT vehicle GLB model that you stole (auto-rickshaw, hatchback, sedan, truck, or SUV)!
+        const activeKey = (roam.auto.look && roam.auto.look.glbKey && playerCarMeshes[roam.auto.look.glbKey]) ? roam.auto.look.glbKey : 'suv';
         const vo = roam.voiture ? roam.voiture() : null;
         const cDummy = new THREE.Object3D();
         cDummy.position.set(roam.auto.x, (roam.auto.hy || 0) + 0.03, roam.auto.z);
         cDummy.rotation.set(vo ? (vo.pitch || 0) : 0, roam.auto.th, vo ? (vo.roll || 0) : 0, 'YXZ');
         cDummy.updateMatrix();
-        for (const m of carMesh.meshes) { m.setMatrixAt(0, cDummy.matrix); m.instanceMatrix.needsUpdate = true; }
+        for (const [k, fl] of Object.entries(playerCarMeshes)) {
+          const show = k === activeKey;
+          for (const m of fl.meshes) {
+            m.visible = show;
+            if (show) { m.setMatrixAt(0, cDummy.matrix); m.instanceMatrix.needsUpdate = true; }
+          }
+        }
         const cb = roam.auto.crashBody;
         if ((roam.auto.wrecked || (cb && (cb.feu > 0 || cb.hp < 40))) && smokeTimer > 0.08) {
           if (roam.auto.wrecked || (cb && cb.feu > 0)) {

@@ -543,8 +543,9 @@ function shade(hex, k) { const n = parseInt(hex.slice(1), 16), f = (v) => Math.m
 
 // ------------------------------------------------------------------ trees: photorealistic multi-branch Indian trees (Neem, Peepal, Banyan, Gulmohar)
 // with Poly Haven CC0 bark PBR, botanical alpha-cutout foliage clusters, spherical normals, wind sway & sun SSS
+let TREE_MESHES = [];
 function buildTrees() {
-  buildRealisticTrees(scene, MAP.trees, M.bark, uSunDir, uSunColor, near, RADIUS + 30);
+  TREE_MESHES = buildRealisticTrees(scene, MAP.trees, M.bark, uSunDir, uSunColor, near, RADIUS + 30);
   buildMedianShrubs(scene, runs(), uSunDir, uSunColor);
 }
 
@@ -955,10 +956,18 @@ for (const [label, key] of [['Global illumination', 'gi'], ['SSR Reflections', '
 let QUALITY = 2;
 function setQuality(q) {
   QUALITY = Math.max(0, Math.min(2, q));
-  FX.gi = QUALITY === 2; rebuildPipeline();
-  const ms = QUALITY === 2 ? 4096 : 2048;
+  FX.gi = QUALITY === 2;
+  if (QUALITY < 2) FX.ssr = false;
+  rebuildPipeline();
+  // Smooth 30-60 FPS shadow tuning: 2048 on High, 1024 tight-frustum on Medium, 512 on Low
+  const ms = QUALITY === 2 ? 2048 : QUALITY === 1 ? 1024 : 512;
+  const fr = QUALITY === 2 ? 120 : 82;
+  Object.assign(sun.shadow.camera, { left: -fr, right: fr, top: fr, bottom: -fr });
+  sun.shadow.camera.updateProjectionMatrix();
   if (sun.shadow.mapSize.x !== ms) { sun.shadow.mapSize.set(ms, ms); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
-  renderer.setPixelRatio(QUALITY === 0 ? Math.min(devicePixelRatio, 0.75) : Math.min(devicePixelRatio, Number(Q.get('dpr')) || 1.25));
+  // On Medium/Low, disable heavy alpha-tested leaf shadows (trunks & buildings still cast full crisp shadows!)
+  TREE_MESHES.forEach((m, idx) => { if (idx % 2 === 1) m.castShadow = QUALITY === 2; });
+  renderer.setPixelRatio(QUALITY === 0 ? Math.min(devicePixelRatio, 0.75) : QUALITY === 1 ? Math.min(devicePixelRatio, 1.0) : Math.min(devicePixelRatio, Number(Q.get('dpr')) || 1.25));
   renderer.setSize(innerWidth, innerHeight);
   for (const b of document.querySelectorAll('#fx button[data-q]')) b.classList.toggle('on', Number(b.dataset.q) === QUALITY);
   const gb = [...document.querySelectorAll('#fx button')].find((b) => b.textContent === 'Global illumination'); if (gb) gb.classList.toggle('on', FX.gi);
@@ -980,10 +989,15 @@ const clock = new THREE.Clock();
 let cullTick = 0;
 function cullNear() {
   const c = camera.position;
-  for (const [f, R] of LIFE.cull) f.cull(c.x, c.z, R * (QUALITY === 0 ? 0.7 : 1));
+  const playing = playDemo.isActive();
+  const mult = playing ? 0.65 : (QUALITY === 0 ? 0.7 : 1);
+  for (const [f, R] of LIFE.cull) {
+    if (playing && Object.values(LIFE.fleets).includes(f)) continue; // keep showcase ghost vehicles hidden in Play Mode
+    f.cull(c.x, c.z, R * mult);
+  }
   const R2 = (QUALITY === 0 ? 70 : 110) ** 2;
-  for (const w of LIFE.walkers) { const dx = w.m.position.x - c.x, dz = w.m.position.z - c.z; w.m.visible = dx * dx + dz * dz < R2; }
-  for (const m of LIFE.standing || []) { const dx = m.position.x - c.x, dz = m.position.z - c.z; m.visible = dx * dx + dz * dz < R2; }
+  for (const w of LIFE.walkers) { const dx = w.m.position.x - c.x, dz = w.m.position.z - c.z; w.m.visible = !playing && (dx * dx + dz * dz < R2); }
+  for (const m of LIFE.standing || []) { const dx = m.position.x - c.x, dz = m.position.z - c.z; m.visible = !playing && (dx * dx + dz * dz < R2); }
 }
 const playDemo = createGameBridge(scene, camera, controls, renderer.domElement, {
   onToggle(playing) {
@@ -991,8 +1005,10 @@ const playDemo = createGameBridge(scene, camera, controls, renderer.domElement, 
     if (btn) btn.textContent = playing ? '⏹ Exit Game' : '▶ Play Game';
     const hud = document.getElementById('hud'), tog = document.getElementById('toggle');
     if (playing && hud && !hud.classList.contains('min')) { hud.classList.add('min'); if (tog) tog.textContent = 'Controls'; }
-    // Hide showcase-only fake moving traffic while the real collidable/carjackable world.traffic is active
-    for (const f of LIFE.moving || []) for (const im of f.meshes) im.visible = !playing;
+    // Hide ALL decorative showcase-only ghost vehicles & walkers during Play Mode so ONLY real 100% collidable/interactive entities exist (+ massive FPS boost!)
+    for (const f of Object.values(LIFE.fleets)) if (f) for (const im of f.meshes) im.visible = !playing;
+    for (const w of LIFE.walkers) w.m.visible = !playing;
+    for (const m of LIFE.standing || []) m.visible = !playing;
     if (!playing) uSpeedBlur.value = 0;
   },
 });
