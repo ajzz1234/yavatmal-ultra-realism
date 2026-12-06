@@ -61,9 +61,14 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   const trafficFleets = {};    // live world.traffic synced to glossy GLBs
   let crashWreckFleet = null;  // dynamic crashing/flipping/burning crash.bodies synced in full 3D!
 
-  // AAA Volumetric TSL FBM Fire, Explosions, Shockwave, Smoke & Sparks
+  // AAA Volumetric TSL FBM Fire, Explosions, Shockwave, Smoke & Sparks + Dynamic Impact Camera Shake
   const vfx = createVfxSystem(scene, camera);
-  const spawnExplosion = (x, y, z, power = 1.2) => vfx.spawnExplosion(x, y, z, power);
+  let camShake = 0;
+  const spawnExplosion = (x, y, z, power = 1.2) => {
+    vfx.spawnExplosion(x, y, z, power);
+    const d = Math.hypot(x - camera.position.x, z - camera.position.z);
+    if (d < 65) camShake = Math.max(camShake, (1 - d / 65) * 0.45 * power);
+  };
   const GEO_BEAM = new THREE.CylinderGeometry(0.18, 0.35, 1, 10);
   GEO_BEAM.rotateX(Math.PI / 2);
   const MAT_KAME = new THREE.MeshBasicNodeMaterial({ color: 0x4de8ff, transparent: true, opacity: 0.9 });
@@ -399,10 +404,14 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     roam.son(cdt);
     roam.ecran();
 
-    // 2. Sync Three.js WebGPU camera directly from roam.camera(cdt)
+    // 2. Sync Three.js WebGPU camera directly from roam.camera(cdt) + dynamic crash/explosion camera shake
     const camState = roam.camera(cdt);
     if (camState && camState.pos && camState.f) {
-      camera.position.set(camState.pos[0], camState.pos[1], camState.pos[2]);
+      camShake = Math.max(0, camShake - cdt * 1.4);
+      const totalShake = camShake + (roam.bosse > 0 ? roam.bosse * 0.14 : 0);
+      const sx = totalShake > 0.005 ? (Math.random() - 0.5) * totalShake : 0;
+      const sy = totalShake > 0.005 ? (Math.random() - 0.5) * totalShake : 0;
+      camera.position.set(camState.pos[0] + sx, camState.pos[1] + sy, camState.pos[2]);
       const lx = camState.pos[0] + camState.f[0] * 25;
       const ly = camState.pos[1] + camState.f[1] * 25;
       const lz = camState.pos[2] + camState.f[2] * 25;
@@ -428,8 +437,13 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     }
     if (carMesh && roam.auto) {
       for (const m of carMesh.meshes) m.visible = true;
-      carMesh.set(0, roam.auto.x, (roam.auto.hy || 0) + 0.03, roam.auto.z, roam.auto.th, 0);
-      carMesh.commit();
+      // Apply real chassis suspension pitch (brake nose-dive / NOS squat) and roll from roam.voiture()!
+      const vo = roam.voiture ? roam.voiture() : null;
+      const cDummy = new THREE.Object3D();
+      cDummy.position.set(roam.auto.x, (roam.auto.hy || 0) + 0.03, roam.auto.z);
+      cDummy.rotation.set(vo ? (vo.pitch || 0) : 0, roam.auto.th, vo ? (vo.roll || 0) : 0, 'YXZ');
+      cDummy.updateMatrix();
+      for (const m of carMesh.meshes) { m.setMatrixAt(0, cDummy.matrix); m.instanceMatrix.needsUpdate = true; }
       const cb = roam.auto.crashBody;
       if ((roam.auto.wrecked || (cb && (cb.feu > 0 || cb.hp < 40))) && smokeTimer > 0.08) {
         if (roam.auto.wrecked || (cb && cb.feu > 0)) {

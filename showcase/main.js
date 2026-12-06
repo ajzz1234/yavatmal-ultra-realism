@@ -5,8 +5,9 @@
 // soft sun shadows, screen-space global illumination + AO (SSGI), temporal anti-aliasing (TRAA) and bloom.
 // Game coordinates are used as they are: x = west, y = up, z = north (right-handed, so the map is not mirrored).
 import * as THREE from 'three/webgpu';
-import { pass, mrt, output, normalView, diffuseColor, velocity, add, vec2, vec4, packNormalToRGB, unpackRGBToNormal, sample, texture, uv, mix, smoothstep, sin, color, vec3, float, fract, clamp, abs, mx_noise_float, positionWorld, uniform, screenUV, length, pow, max } from 'three/tsl';
+import { pass, mrt, output, normalView, diffuseColor, metalness, roughness, velocity, add, vec2, vec4, packNormalToRGB, unpackRGBToNormal, sample, texture, uv, mix, smoothstep, sin, color, vec3, float, fract, clamp, abs, mx_noise_float, positionWorld, positionLocal, time, uniform, screenUV, length, pow, max } from 'three/tsl';
 import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
+import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { smaa } from 'three/addons/tsl/display/SMAANode.js';
@@ -26,6 +27,9 @@ const uNight = uniform(0.0);
 const uSpeedBlur = uniform(0.0);
 const uSunDir = uniform(new THREE.Vector3(0.5, 0.35, -0.5));
 const uSunColor = uniform(new THREE.Color(1.0, 0.85, 0.65));
+const uSunScreen = uniform(new THREE.Vector2(0.5, 0.5));
+const uSunVis = uniform(0.0);
+const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 
 const RADIUS = 430;
 const TREE_R = Number(new URLSearchParams(location.search).get('trees3d') ?? 150);      // real 3D trees inside this radius, leaf cards beyond                                   // what is built around the Postal Ground (metres)
@@ -109,12 +113,16 @@ function roadWear(mat, isMainRoute = true) {
     rgb = mix(base.rgb.mul(float(1).sub(track)), vec3(0.42, 0.36, 0.30), clamp(dust.mul(float(1.0).sub(dampMask.mul(0.45))), 0, 0.85));
     baseRough = mix(float(0.78), float(0.56), clamp(track.mul(3.0), 0.0, 1.0));
   }
-  // Wet asphalt darkens physically and puddles become near-mirror reflective
-  const wetRgb = mix(rgb, rgb.mul(0.44), clamp(dampMask.mul(0.65).add(puddleMask.mul(0.35)), 0.0, 0.9));
-  mat.colorNode = vec4(wetRgb, 1);
-  mat.roughnessNode = mix(mix(baseRough, float(0.28), dampMask), float(0.03), puddleMask);
-  mat.metalnessNode = puddleMask.mul(0.12);
-  mat.envMapIntensity = 1.65;
+  // Wet asphalt darkens physically, puddles become mirror-reflective with animated monsoon raindrop ripples
+  const wetRgb = mix(rgb, rgb.mul(0.42), clamp(dampMask.mul(0.65).add(puddleMask.mul(0.35)), 0.0, 0.9));
+  const rpCell = fract(vec2(wp.x.mul(1.35), wp.z.mul(1.35))).sub(vec2(0.5, 0.5));
+  const rpDist = length(rpCell);
+  const rpPhase = fract(time.mul(1.8).add(mx_noise_float(vec3(wp.x.mul(1.35).floor(), float(0.0), wp.z.mul(1.35).floor())).mul(3.1)));
+  const ripple = smoothstep(0.08, 0.0, abs(rpDist.sub(rpPhase.mul(0.45)))).mul(float(1.0).sub(rpPhase)).mul(puddleMask).mul(smoothstep(0.6, 0.95, uWetness));
+  mat.colorNode = vec4(wetRgb.add(vec3(0.12, 0.13, 0.15).mul(ripple)), 1);
+  mat.roughnessNode = mix(mix(baseRough, float(0.24), dampMask), float(0.025).add(ripple.mul(0.18)), puddleMask);
+  mat.metalnessNode = puddleMask.mul(0.18);
+  mat.envMapIntensity = 1.85;
   return mat;
 }
 function wetPaver(mat) {
@@ -834,22 +842,52 @@ async function setSky(name) {
   for (const bt of document.querySelectorAll('#fx button[data-sky]')) bt.classList.toggle('on', bt.dataset.sky === name);
 }
 
-// ------------------------------------------------------------------ post-processing (TSL): clean SSGI + SMAA (no ghost trails) + filmic bloom + subtle vignette
+// ------------------------------------------------------------------ GPU-driven 3D Falling Monsoon Rain Streaks (After Rain mode)
+let rainMesh = null;
+function buildRain() {
+  const N = isTouch ? 450 : 1100;
+  const g = new THREE.PlaneGeometry(0.022, 0.95);
+  const mat = new THREE.MeshBasicNodeMaterial({
+    color: 0xdce8f5, transparent: true, opacity: 0.36, depthWrite: false, side: THREE.DoubleSide
+  });
+  // GPU falling animation wrapped cleanly in a 22m vertical cylinder around camera
+  const dropY = fract(positionLocal.y.add(positionWorld.x.mul(0.37)).add(positionWorld.z.mul(0.51)).sub(time.mul(2.1))).mul(20.0).sub(10.0);
+  mat.positionNode = vec3(positionLocal.x, positionLocal.y.add(dropY), positionLocal.z);
+  const im = new THREE.InstancedMesh(g, mat, N);
+  const d = new THREE.Object3D();
+  for (let i = 0; i < N; i++) {
+    const a = rnd() * 6.283, r = 2 + Math.sqrt(rnd()) * 34;
+    d.position.set(Math.cos(a) * r, (rnd() - 0.5) * 18, Math.sin(a) * r);
+    d.rotation.set(0, rnd() * Math.PI, 0.08);
+    d.updateMatrix();
+    im.setMatrixAt(i, d.matrix);
+  }
+  im.frustumCulled = false;
+  im.visible = false;
+  scene.add(im);
+  rainMesh = im;
+}
+
+// ------------------------------------------------------------------ post-processing (TSL): SSGI + real-time SSR + SMAA + Radial Motion Blur + Volumetric Sun Mie Glare + GTA 6 Filmic Grading
 const pipeline = new THREE.RenderPipeline(renderer);
 const scenePass = pass(scene, camera);
-scenePass.setMRT(mrt({ output, diffuseColor, normal: packNormalToRGB(normalView), velocity }));
+scenePass.setMRT(mrt({ output, diffuseColor, normal: packNormalToRGB(normalView), metalrough: vec2(metalness, roughness), velocity }));
 const sColor = scenePass.getTextureNode('output'), sDiffuse = scenePass.getTextureNode('diffuseColor'), sDepth = scenePass.getTextureNode('depth');
-const sNormalTex = scenePass.getTextureNode('normal');
+const sNormalTex = scenePass.getTextureNode('normal'), sMetalRough = scenePass.getTextureNode('metalrough');
 scenePass.getTexture('diffuseColor').type = THREE.UnsignedByteType; scenePass.getTexture('normal').type = THREE.UnsignedByteType;
 const sNormal = sample((u) => unpackRGBToNormal(sNormalTex.sample(u)));
 const gi = ssgi(sColor, sDepth, sNormal, camera);
 gi.sliceCount.value = 2; gi.stepCount.value = 8; gi.radius.value = 3.6; gi.giIntensity.value = 1.45; gi.aoIntensity.value = 0.52; gi.thickness.value = 0.65;
 const composite = vec4(add(sColor.rgb.mul(gi.getAONode().r), sDiffuse.rgb.mul(gi.getGINode().rgb)), sColor.a);
-const FX = { gi: true, bloom: true };
+const ssrPass = ssr(sColor, sDepth, sNormal, sMetalRough.r, sMetalRough.g);
+if (ssrPass.maxDistance) ssrPass.maxDistance.value = 42;
+if (ssrPass.thickness) ssrPass.thickness.value = 0.25;
+const FX = { gi: true, ssr: false, bloom: true };
 function rebuildPipeline() {
-  // SMAA keeps moving traffic razor-sharp with zero temporal ghosting or black speckle trails
-  const base = FX.gi ? composite : sColor;
-  const aa = smaa(base);
+  // Combine optional SSGI + real-time SSR (for wet monsoon puddles & clearcoat car reflections!)
+  const giBase = FX.gi ? composite : sColor;
+  const reflBase = FX.ssr ? vec4(mix(giBase.rgb, ssrPass.rgb, ssrPass.a.mul(0.72)), giBase.a) : giBase;
+  const aa = smaa(reflBase);
   // Real-time high-speed radial motion blur (Threejspunk / GTA V speed blur when riding fast or boosting NOS)
   const dir = screenUV.sub(vec2(0.5, 0.5));
   const dist = length(dir);
@@ -863,12 +901,15 @@ function rebuildPipeline() {
   const motionAA = vec4(mix(m0, blurred, smoothstep(0.02, 0.12, uSpeedBlur)), aa.a);
 
   const lit = FX.bloom ? motionAA.add(bloom(motionAA, 0.26, 0.48, 0.80)) : motionAA;
+  // Volumetric Sun Atmospheric Mie Scattering Glare (subtle golden veil when looking toward the sun)
+  const sunD = length(screenUV.sub(uSunScreen));
+  const mieGlow = pow(clamp(float(1.0).sub(sunD.mul(1.35)), 0.0, 1.0), 3.2).mul(uSunVis).mul(0.26);
+  const withSun = lit.rgb.add(uSunColor.mul(mieGlow));
+
   // GTA 6 Filmic Color Grading: rich contrast S-curve + cool shadow / warm golden highlight split-toning + natural vibrancy
-  const c0 = max(lit.rgb, vec3(0.0));
+  const c0 = max(withSun, vec3(0.0));
   const luma = c0.x.mul(0.2126).add(c0.y.mul(0.7152)).add(c0.z.mul(0.0722));
-  // Subtle vibrancy boost (+16%)
   const sat = mix(vec3(luma), c0, float(1.16));
-  // Filmic S-curve contrast + warm/cool split-tone (cool shadows, golden sunlit highlights)
   const shadowTint = vec3(0.94, 0.97, 1.05);
   const highTint = vec3(1.05, 1.01, 0.94);
   const graded = sat.mul(mix(shadowTint, highTint, smoothstep(0.18, 0.72, luma)));
@@ -900,8 +941,8 @@ const shotsEl = document.getElementById('shots');
 for (const name of Object.keys(SHOTS)) { const b = document.createElement('button'); b.textContent = name; b.onclick = () => shot(name); shotsEl.appendChild(b); }
 const fxEl = document.getElementById('fx');
 for (const name of Object.keys(SKIES)) { const b = document.createElement('button'); b.textContent = name; b.dataset.sky = name; b.onclick = () => setSky(name); fxEl.appendChild(b); }
-for (const [label, key] of [['Global illumination', 'gi'], ['Bloom', 'bloom']]) {
-  const b = document.createElement('button'); b.textContent = label; b.classList.add('on');
+for (const [label, key] of [['Global illumination', 'gi'], ['SSR Reflections', 'ssr'], ['Bloom', 'bloom']]) {
+  const b = document.createElement('button'); b.textContent = label; b.classList.toggle('on', !!FX[key]);
   b.onclick = () => { FX[key] = !FX[key]; b.classList.toggle('on', FX[key]); rebuildPipeline(); }; fxEl.appendChild(b);
 }
 
@@ -968,17 +1009,36 @@ function frame() {
   const t = controls.target, snap = 280 / 4096;
   sun.target.position.set(Math.round(t.x / snap) * snap, 0, Math.round(t.z / snap) * snap);
   sun.position.copy(sun.target.position).addScaledVector(sunDir, 400);
+  // Keep 3D falling rain centered on camera when After Rain is active
+  if (rainMesh) {
+    rainMesh.visible = uWetness.value > 0.7;
+    if (rainMesh.visible) rainMesh.position.set(camera.position.x, camera.position.y, camera.position.z);
+  }
+  // Project sun into screen space for volumetric Mie atmospheric glare
+  const sunWorld = camera.position.clone().addScaledVector(sunDir, 500);
+  const camFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+  const dotSun = camFwd.dot(sunDir);
+  if (dotSun > 0.05 && uNight.value < 0.75) {
+    sunWorld.project(camera);
+    uSunScreen.value.set(sunWorld.x * 0.5 + 0.5, 1.0 - (sunWorld.y * 0.5 + 0.5));
+    uSunVis.value = Math.min(1, (dotSun - 0.05) * 1.4);
+  } else {
+    uSunVis.value = 0;
+  }
   pipeline.render();
 }
 async function main() {
   await renderer.init();
-  buildGround(); buildRoads(); buildWalls(); buildLandmarks(); buildTown(); buildTrees(); buildStreetFurniture();
+  buildGround(); buildRoads(); buildWalls(); buildLandmarks(); buildTown(); buildTrees(); buildStreetFurniture(); buildRain();
   if (Q.get('life') !== '0') await buildLife().catch((e) => console.error('life', e));
   await setSky(Q.get('sky') || 'Golden Hour'); 
   shot(Q.get('shot') || 'B C Mor Marg', true);
   document.getElementById('load').classList.add('done');
   renderer.setAnimationLoop(frame);
-  if (!Q.has('q')) autoQuality(); else setQuality(Number(Q.get('q')));
+  if (!Q.has('q')) {
+    if (isTouch) setQuality(1); // Mobile phones start smoothly on Medium with touch UI!
+    else autoQuality();
+  } else setQuality(Number(Q.get('q')));
   window.__ready = true; window.__scene = scene; window.__look = (p, t) => { camera.position.set(...p); controls.target.set(...t); controls.update(); }; window.__life = LIFE;
   window.__backend = renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2';
   window.__shot = (name) => shot(name, true);
