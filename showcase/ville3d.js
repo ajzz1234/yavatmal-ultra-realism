@@ -116,7 +116,7 @@ export function buildVille3D(scene, ville, mats) {
   const wallMat = new THREE.MeshStandardNodeMaterial({
     vertexColors: true,
     normalMap: mats.wallNor || null,
-    normalScale: new THREE.Vector2(1.15, 1.15),
+    normalScale: new THREE.Vector2(0.5, 0.5),      // the cracked-plaster relief at full strength read as noise on whole facades
     roughnessMap: mats.wallRough || null,
     roughness: 0.86,
     metalness: 0.05,

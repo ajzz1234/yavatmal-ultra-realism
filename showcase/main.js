@@ -953,7 +953,10 @@ function rebuildPipeline() {
   const contrasted = pow(clamp(graded, vec3(0.0), vec3(4.0)), vec3(1.06));
   // Subtle cinematic lens vignette
   const vig = smoothstep(0.94, 0.30, dist).mul(0.24).add(0.76);
-  pipeline.outputNode = vec4(contrasted.mul(vig), lit.a);
+  // Fine film grain, animated, a little stronger in the shadows (as on a real camera sensor): takes the CG cleanness off flat surfaces
+  const gSeed = screenUV.x.mul(12.9898).add(screenUV.y.mul(78.233)).add(fract(time.mul(0.37)).mul(91.7));
+  const grain = fract(sin(gSeed).mul(43758.5453)).sub(0.5).mul(mix(float(0.02), float(0.008), clamp(luma, 0.0, 1.0)));
+  pipeline.outputNode = vec4(max(contrasted.mul(vig).add(grain), vec3(0.0)), lit.a);
   pipeline.needsUpdate = true;
 }
 rebuildPipeline();
