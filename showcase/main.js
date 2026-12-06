@@ -20,7 +20,7 @@ import { landmarkGeometry, signAtlas } from './landmarks.js';
 import { buildPostalGround } from './postalground.js';
 import { buildRealisticTrees, buildMedianShrubs } from './trees.js';
 import { Ville } from '../src/ville.js';
-import { buildVille3D } from './ville3d.js?v=3';
+import { buildVille3D } from './ville3d.js?v=4';
 import { createGameBridge } from './game_bridge.js?v=6';
 
 // Dynamic TSL atmosphere/weather uniforms
@@ -1184,11 +1184,12 @@ async function main() {
   if (!_sharedVille.rawChunks && capturedChunks.length) _sharedVille.rawChunks = new Map(capturedChunks.map((c, i) => [i, c]));
   if (!_sharedVille.signCanvas && capturedSignCanvas) _sharedVille.signCanvas = capturedSignCanvas;
   _sharedVille3D = buildVille3D(scene, _sharedVille, {
-    wallNor: M.walls[0].normalMap, wallRough: M.walls[0].roughnessMap,
-    concNor: M.slab.normalMap, concRough: M.slab.roughnessMap,
-    paverNor: M.paver.normalMap, paverRough: M.paver.roughnessMap,
-    asphaltNor: M.asphalt.normalMap,
-    soilNor: M.soil.normalMap, soilRough: M.soil.roughnessMap,
+    wallMap: M.walls[0].map, wallNor: M.walls[0].normalMap, wallRough: M.walls[0].roughnessMap,
+    concMap: M.slab.map, concNor: M.slab.normalMap, concRough: M.slab.roughnessMap,
+    paverMap: M.paver.map, paverNor: M.paver.normalMap, paverRough: M.paver.roughnessMap,
+    asphaltMap: M.asphalt.map, asphaltNor: M.asphalt.normalMap, asphaltRough: M.asphalt.roughnessMap,
+    fieldMap: M.field.map, fieldNor: M.field.normalMap, fieldRough: M.field.roughnessMap,
+    soilMap: M.soil.map, soilNor: M.soil.normalMap, soilRough: M.soil.roughnessMap,
     uNight,
   });
   buildRoads(); buildTrees(); buildRain();

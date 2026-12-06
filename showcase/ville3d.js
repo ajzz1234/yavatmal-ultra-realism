@@ -4,7 +4,7 @@
 // Natraj Studio, Collectorate, Shivtirth, Mandir, Masjid & Postal Ground from src/ville.js
 // directly into Three.js WebGPU PBR meshes with Poly Haven normal/roughness maps and wet reflections.
 import * as THREE from 'three/webgpu';
-import { positionWorld, normalWorld, fract, smoothstep, mix, vec3, float, abs, max, attribute } from 'three/tsl';
+import { positionWorld, normalWorld, fract, smoothstep, mix, vec3, float, abs, max, attribute, texture, uv } from 'three/tsl';
 
 // Material IDs from src/ville.js:
 // 0 plain, 1 house, 2 shop, 3 gov, 4 roof, 5 sign, 6 rail, 7 leaf, 8 lamp, 9 metal, 10 bronze,
@@ -14,10 +14,11 @@ function bucketOf(matId) {
   const m = Math.round(matId);
   if (m === 5) return 'sign';
   if (m === 8) return 'lamp';
+  if (m === 14) return 'field';
   if (m === 15 || m === 20) return 'road';
   if (m === 1 || m === 2 || m === 3) return 'wall';
   if (m === 12 || m === 19) return 'pavers';
-  if (m === 13 || m === 14 || m === 16 || m === 17 || m === 7) return 'ground';
+  if (m === 13 || m === 16 || m === 17 || m === 7) return 'ground';
   if (m === 9 || m === 6 || m === 22) return 'metal';
   if (m === 10) return 'bronze';
   if (m === 21) return 'glass';
@@ -32,6 +33,7 @@ const UV_SCALE = {
   stone: 4.5,
   pavers: 2.5,
   road: 6.0,
+  field: 8.5,
   ground: 7.0,
   metal: 3.0,
   bronze: 2.0,
@@ -126,7 +128,8 @@ export function buildVille3D(scene, ville, mats) {
     const slabLine = isWall.mul(aboveGround).mul(smoothstep(0.06, 0.01, abs(fy.sub(0.04))));
     const baseAO = mix(float(0.72), float(1.0), smoothstep(0.0, 2.2, wp.y));
     const vCol = attribute('color', 'vec3');
-    const wallCol = vCol.mul(baseAO).mul(mix(float(1.0), float(0.76), slabLine));
+    const plasterTex = mats.wallMap ? texture(mats.wallMap, uv()).rgb.mul(1.18) : vec3(1.0, 1.0, 1.0);
+    const wallCol = vCol.mul(plasterTex).mul(baseAO).mul(mix(float(1.0), float(0.76), slabLine));
     const glassCol = vec3(0.07, 0.11, 0.16);
     wallMat.colorNode = mix(wallCol, glassCol, isWin);
     wallMat.roughnessNode = mix(float(0.86), float(0.08), isWin);
@@ -140,8 +143,9 @@ export function buildVille3D(scene, ville, mats) {
 
   const stoneMat = new THREE.MeshStandardNodeMaterial({
     vertexColors: true,
+    map: mats.concMap || null,
     normalMap: mats.concNor || null,
-    normalScale: new THREE.Vector2(1.1, 1.1),
+    normalScale: new THREE.Vector2(1.15, 1.15),
     roughnessMap: mats.concRough || null,
     roughness: 0.86,
     metalness: 0.05,
@@ -150,8 +154,10 @@ export function buildVille3D(scene, ville, mats) {
 
   const paversMat = new THREE.MeshStandardNodeMaterial({
     vertexColors: true,
+    color: 0xe6d8c3,
+    map: mats.paverMap || null,
     normalMap: mats.paverNor || null,
-    normalScale: new THREE.Vector2(1.2, 1.2),
+    normalScale: new THREE.Vector2(1.25, 1.25),
     roughnessMap: mats.paverRough || null,
     roughness: 0.82,
     metalness: 0.05,
@@ -162,16 +168,33 @@ export function buildVille3D(scene, ville, mats) {
     ? mats.roadWet
     : new THREE.MeshStandardNodeMaterial({
         vertexColors: true,
+        color: 0x8d8b86,
+        map: mats.asphaltMap || null,
         normalMap: mats.asphaltNor || null,
-        normalScale: new THREE.Vector2(1.2, 1.2),
+        normalScale: new THREE.Vector2(1.25, 1.25),
+        roughnessMap: mats.asphaltRough || null,
         roughness: 0.72,
         metalness: 0.06,
       });
 
+  // Rich warm Poly Haven Indian maidan earth for Postal Ground (Samata Maidan)!
+  const fieldMat = new THREE.MeshStandardNodeMaterial({
+    color: 0xe6c9a2,
+    map: mats.fieldMap || mats.soilMap || null,
+    normalMap: mats.fieldNor || mats.soilNor || null,
+    normalScale: new THREE.Vector2(1.25, 1.25),
+    roughnessMap: mats.fieldRough || mats.soilRough || null,
+    roughness: 0.92,
+    metalness: 0.0,
+    side: THREE.DoubleSide,
+  });
+
   const groundMat = new THREE.MeshStandardNodeMaterial({
     vertexColors: true,
+    color: 0xdec4a2,
+    map: mats.soilMap || null,
     normalMap: mats.soilNor || null,
-    normalScale: new THREE.Vector2(1.0, 1.0),
+    normalScale: new THREE.Vector2(1.15, 1.15),
     roughnessMap: mats.soilRough || null,
     roughness: 0.94,
     metalness: 0.0,
@@ -238,6 +261,7 @@ export function buildVille3D(scene, ville, mats) {
     stone: stoneMat,
     pavers: paversMat,
     road: roadMat,
+    field: fieldMat,
     ground: groundMat,
     metal: metalMat,
     bronze: bronzeMat,
@@ -258,7 +282,7 @@ export function buildVille3D(scene, ville, mats) {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
     g.setIndex(b.idx);
     const mesh = new THREE.Mesh(g, matMap[key]);
-    mesh.castShadow = key !== 'ground' && key !== 'road' && key !== 'pavers' && key !== 'water' && key !== 'lamp';
+    mesh.castShadow = key !== 'ground' && key !== 'field' && key !== 'road' && key !== 'pavers' && key !== 'water' && key !== 'lamp';
     mesh.receiveShadow = key !== 'lamp';
     mesh.name = `ville_${key}`;
     group.add(mesh);
