@@ -805,6 +805,38 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   }
   function hideRoadLife() { for (const pool of pedPools) if (pool) for (const m of pool) m.visible = false; }
 
+  // Car Smash mode: the car knocks pedestrians over. In the original this lived in casse.js (pietons/renverser), which the new
+  // game does not run, so the car went straight through people. Same contact box and launch speeds as the original.
+  const CAR_DL = 2.30, CAR_DW = 0.92, ppList = [];
+  let hitSeed = 12345, hitSnd = 0;
+  const hitRnd = () => { hitSeed = (Math.imul(hitSeed, 1664525) + 1013904223) | 0; return (hitSeed >>> 0) / 4294967296; };
+  function hitPedestrians(dt) {
+    hitSnd += dt;
+    const p = world.p;
+    if (!(p.v > 2)) return;
+    const cy = Math.cos(p.yaw || 0), sy = Math.sin(p.yaw || 0), time = (world._tGen || 0) + (world.tTrafic || 0);
+    const L = world.pietonsProches(time, ppList);
+    for (let i = L.length - 1; i >= 0; i--) {
+      const e = L[i], ds = e.sn - p.s, dd = e.d - p.d;
+      if (ds > 5 || ds < -5 || dd > 5 || dd < -5) continue;
+      const r = -ds * sy + dd * cy;
+      if (Math.abs(ds * cy + dd * sy) > CAR_DL + 0.22 || Math.abs(r) > CAR_DW + 0.22 || Math.abs((e.y || 0) - (world.sol ? world.sol(p.s, p.d) : 0)) > 1.3) continue;
+      const vs = p.v * cy, vd = p.v * sy, v = p.v, ux = cy, uy = sy;
+      const cote = (r >= 0 ? 1 : -1) * (1.2 + hitRnd() * 2.2 + v * 0.04), k = 0.95 + hitRnd() * 0.25;
+      const lat = Math.max(-1, Math.min(1, r / CAR_DW)), bord = Math.abs(lat);
+      const lon = ds * ux + dd * uy, flanc = lon < CAR_DL - 0.7 ? 1 : 0;
+      const coin = Math.max(flanc, Math.max(0, Math.min(1, (bord - 0.45) / 0.4))), h1 = (e.seed * 977.13 + (e.k % 97) * 0.618) % 1, h2 = (h1 * 31.7) % 1;
+      const toit = !coin && v > 9 && h1 < 0.36;
+      const kf = toit ? 0.74 + 0.12 * h2 : k * (1 - 0.18 * coin), kc = cote * (toit ? 0.25 : 1 + 0.45 * coin);
+      const choc = { ns: ux, nd: uy, v, bas: 1 - 0.7 * coin, cote: (lat >= 0 ? 1 : -1) * (0.15 * bord + 0.85 * coin), avance: !flanc ? Math.max(0, Math.min(0.9, CAR_DL + 0.3 - lon)) : 0 };
+      const vy = toit ? Math.max(4.5, Math.min(6.8, 3 + v * 0.1)) : Math.max(3, Math.min(7.5, 2.6 + v * 0.11));
+      const coureur = Math.abs(e.vel || 0) > 2.2, d = e.d, vel = e.vel;
+      if (!world.projeter(e.k, vs * kf - uy * kc, vd * kf + ux * kc, vy, choc)) continue;
+      if (score && score.casse) score.casse(coureur ? 600 : Math.abs(d) > 21 && !vel ? 400 : 500, coureur ? 'Jogger' : 'Pedestrian');
+      p.v *= 0.985;
+      if (hitSnd > 0.06 && sound && sound.play) { hitSnd = 0; try { sound.play('choc_leger_1', { gain: 0.55, rate: 0.72 + hitRnd() * 0.1 }); } catch (err) { /* sound not ready */ } }
+    }
+  }
   let buildT = 0, buildWarned = false;
   // The original main loop asks the world to rebuild its surroundings as the player moves (world.needsBuild): that is what spawns the
   // pedestrians along the road and the seated customers. The bridge never did, so the new game had no road pedestrians at all.
@@ -834,6 +866,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
         if (sports) sports.step(h, null);
         left -= h;
       }
+      if (crash && crash.on && !crash.fadePhase && !crash.playerDyn) hitPedestrians(cdt);
       if (score && score.step) score.step(cdt);
       const scTotalEl = document.getElementById('sc-total');
       if (scTotalEl) scTotalEl.textContent = Math.max(smashScore, Math.round((score && score.total) || 0)).toLocaleString('en-IN');
