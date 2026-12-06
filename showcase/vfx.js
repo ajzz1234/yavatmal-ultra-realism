@@ -1,65 +1,52 @@
-// AAA Volumetric TSL Fire, Explosion, Shockwave, Smoke & Sparks VFX for Yavatmal WebGPU Engine
-// Uses procedural FBM turbulence + physical blackbody fire color ramp on soft camera-facing billboards
-// (zero cartoonish solid spheres!) + flickering dynamic PointLight + glowing HDR spark streaks.
+// Zero-Stutter AAA Volumetric TSL Fire, Explosion, Shockwave, Smoke, Muzzle Flash & Sparks VFX
+// Uses ONLY TWO shared pre-compiled TSL shaders (1 fireMat + 1 smokeMat) driven by world-space
+// FBM turbulence so Jetpack flames, burning cars, RPG trails, and chain explosions NEVER compile
+// shaders at runtime and NEVER hang/freeze WebGPU!
 import * as THREE from 'three/webgpu';
 import {
-  uv, vec2, vec3, vec4, float, time, length, smoothstep, mix, clamp, pow, mx_noise_float, uniform
+  uv, vec2, vec3, vec4, float, time, length, smoothstep, mix, clamp, mx_noise_float, positionWorld
 } from 'three/tsl';
 
-function makeFireBillboardMat(seed = 0, uLife = uniform(0.5)) {
+function makeSharedFireMat() {
   const mat = new THREE.MeshBasicNodeMaterial({
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
   });
-
   const centered = uv().sub(vec2(0.5, 0.5)).mul(2.0);
   const r = length(centered);
-  // Upward-rising turbulent FBM distortion
-  const t = time.mul(3.4).add(float(seed));
-  const p = vec3(centered.x.mul(2.4), centered.y.mul(2.2).sub(t), float(seed * 0.37));
-  const n1 = mx_noise_float(p);
-  const n2 = mx_noise_float(p.mul(2.3).add(vec3(3.1, -t.mul(0.8), 1.7))).mul(0.5);
-  const fbm = n1.add(n2).mul(0.5).add(0.5); // 0..1
+  const wp = positionWorld;
+  const t = time.mul(3.8);
+  const p = vec3(centered.x.mul(2.4).add(wp.x.mul(0.7)), centered.y.mul(2.2).sub(t).add(wp.y.mul(0.5)), wp.z.mul(0.7));
+  const fbm = mx_noise_float(p).add(mx_noise_float(p.mul(2.2)).mul(0.45)).mul(0.5).add(0.5);
 
-  // Organic flame mask: hotter at bottom-center, wispy tongues at top
-  const shape = float(1.0).sub(r.add(fbm.sub(0.5).mul(0.75)));
-  const heat = clamp(shape.mul(1.65).mul(float(1.0).sub(uLife.mul(0.55))), 0.0, 1.4);
-
-  // Physical Blackbody temperature ramp: dark red -> fiery orange -> blinding HDR yellow-white core
+  const heat = clamp(float(1.0).sub(r.add(fbm.sub(0.5).mul(0.72))).mul(1.6), 0.0, 1.35);
   const cRed = vec3(1.1, 0.12, 0.01);
   const cOrg = vec3(2.4, 0.65, 0.06);
   const cYel = vec3(4.2, 2.8, 0.75);
-  const cHot = vec3(6.0, 5.2, 3.6);
-  const col1 = mix(cRed, cOrg, smoothstep(0.15, 0.55, heat));
-  const col2 = mix(col1, cYel, smoothstep(0.5, 0.9, heat));
-  const col3 = mix(col2, cHot, smoothstep(0.85, 1.25, heat));
-
-  const alpha = smoothstep(0.12, 0.55, heat).mul(smoothstep(1.0, 0.35, r)).mul(float(1.0).sub(uLife));
-  mat.colorNode = vec4(col3, clamp(alpha, 0.0, 1.0));
+  const cHot = vec3(5.8, 5.0, 3.4);
+  const col = mix(mix(mix(cRed, cOrg, smoothstep(0.15, 0.52, heat)), cYel, smoothstep(0.48, 0.88, heat)), cHot, smoothstep(0.84, 1.22, heat));
+  const alpha = smoothstep(0.14, 0.54, heat).mul(smoothstep(1.0, 0.35, r)).mul(0.92);
+  mat.colorNode = vec4(col, clamp(alpha, 0.0, 1.0));
   return mat;
 }
 
-function makeSmokeBillboardMat(seed = 0, uLife = uniform(0.5)) {
+function makeSharedSmokeMat() {
   const mat = new THREE.MeshBasicNodeMaterial({
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
-
   const centered = uv().sub(vec2(0.5, 0.5)).mul(2.0);
   const r = length(centered);
-  const t = time.mul(1.1).add(float(seed));
-  const p = vec3(centered.x.mul(1.8), centered.y.mul(1.8).sub(t), float(seed * 0.23));
-  const fbm = mx_noise_float(p).add(mx_noise_float(p.mul(2.2)).mul(0.45)).mul(0.5).add(0.5);
-
-  const density = smoothstep(0.95, 0.15, r.add(fbm.sub(0.5).mul(0.55)));
-  // Subtle warm under-glow when fresh, cooling to thick dark diesel smoke
-  const lit = mix(vec3(0.32, 0.14, 0.06), vec3(0.08, 0.08, 0.09), smoothstep(0.0, 0.35, uLife));
-  const shade = mix(lit.mul(0.55), lit.mul(1.35), clamp(centered.y.mul(0.5).add(0.5).mul(fbm), 0.0, 1.0));
-  const alpha = density.mul(float(1.0).sub(pow(uLife, 1.4))).mul(0.68);
-  mat.colorNode = vec4(shade, clamp(alpha, 0.0, 0.78));
+  const wp = positionWorld;
+  const t = time.mul(1.1);
+  const p = vec3(centered.x.mul(1.8).add(wp.x.mul(0.3)), centered.y.mul(1.8).sub(t).add(wp.y.mul(0.2)), wp.z.mul(0.3));
+  const fbm = mx_noise_float(p).mul(0.5).add(0.5);
+  const density = smoothstep(0.95, 0.18, r.add(fbm.sub(0.5).mul(0.52)));
+  const shade = mix(vec3(0.08, 0.08, 0.09), vec3(0.22, 0.19, 0.18), clamp(fbm, 0.0, 1.0));
+  mat.colorNode = vec4(shade, clamp(density.mul(0.52), 0.0, 0.65));
   return mat;
 }
 
@@ -72,23 +59,59 @@ export function createVfxSystem(scene, camera) {
   scene.add(blastLight);
   let blastIntensity = 0;
 
-  // Dedicated blinding gun muzzle-flash PointLight + tracer beam pool
   const muzzleLight = new THREE.PointLight(0xffbe48, 0, 22, 1.8);
   muzzleLight.position.set(0, -100, 0);
   scene.add(muzzleLight);
   let muzzleIntensity = 0;
 
+  // Shared geometries & pre-compiled materials (ZERO runtime shader compilation!)
+  const quadGeo = new THREE.PlaneGeometry(1, 1);
+  const sparkGeo = new THREE.BoxGeometry(0.06, 0.06, 0.55);
+  const ringGeo = new THREE.RingGeometry(0.75, 1.0, 28);
+  ringGeo.rotateX(-Math.PI / 2);
   const tracerGeo = new THREE.CylinderGeometry(0.025, 0.025, 1, 5);
   tracerGeo.rotateX(Math.PI / 2);
-  const tracerPool = [];
   const rocketGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.55, 8);
   rocketGeo.rotateX(Math.PI / 2);
+
+  const sharedFireMat = makeSharedFireMat();
+  const sharedSmokeMat = makeSharedSmokeMat();
+  const sparkMat = new THREE.MeshBasicNodeMaterial({ color: 0xffdd77 });
+  const ringMat = new THREE.MeshBasicNodeMaterial({
+    color: 0xffcc77, transparent: true, opacity: 0.65, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide
+  });
+  const tracerGoldMat = new THREE.MeshBasicNodeMaterial({ color: 0xffe070, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+  const tracerGreenMat = new THREE.MeshBasicNodeMaterial({ color: 0x55ff77, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
   const rocketMat = new THREE.MeshBasicNodeMaterial({ color: 0xffe484 });
+
+  const particles = [];
+  const tracerPool = [];
   const rocketPool = [];
 
-  function resetFrameProjectiles() {
-    for (const t of tracerPool) t.mesh.visible = false;
-    for (const r of rocketPool) r.visible = false;
+  function spawnFire(x, y, z, vx, vy, vz, size, life) {
+    if (particles.length > 140) return;
+    const mesh = new THREE.Mesh(quadGeo, sharedFireMat);
+    mesh.position.set(x, y, z);
+    mesh.scale.setScalar(size);
+    group.add(mesh);
+    particles.push({ kind: 'fire', mesh, vx, vy, vz, size, life, maxLife: life });
+  }
+
+  function spawnSmoke(x, y, z, vx, vy, vz, size, life) {
+    if (particles.length > 140) return;
+    const mesh = new THREE.Mesh(quadGeo, sharedSmokeMat);
+    mesh.position.set(x, y, z);
+    mesh.scale.setScalar(size);
+    group.add(mesh);
+    particles.push({ kind: 'smoke', mesh, vx, vy, vz, size, life, maxLife: life });
+  }
+
+  function spawnSpark(x, y, z, vx, vy, vz, life = 0.45) {
+    if (particles.length > 140) return;
+    const mesh = new THREE.Mesh(sparkGeo, sparkMat);
+    mesh.position.set(x, y, z);
+    group.add(mesh);
+    particles.push({ kind: 'spark', mesh, vx, vy, vz, size: 1, life, maxLife: life });
   }
 
   function triggerMuzzleFlash(x, y, z, power = 1.0) {
@@ -102,29 +125,28 @@ export function createVfxSystem(scene, camera) {
 
   function beginProjectiles() {
     _tracerIdx = 0; _rocketIdx = 0;
-    resetFrameProjectiles();
+    for (const t of tracerPool) t.visible = false;
+    for (const r of rocketPool) r.visible = false;
   }
 
   function drawTracer(x0, y0, z0, x1, y1, z1, hex = 0xffd266, width = 1.0) {
-    let slot = tracerPool[_tracerIdx];
-    if (!slot) {
-      const mat = new THREE.MeshBasicNodeMaterial({ color: hex, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
-      const mesh = new THREE.Mesh(tracerGeo, mat);
+    let mesh = tracerPool[_tracerIdx];
+    if (!mesh) {
+      mesh = new THREE.Mesh(tracerGeo, hex === 0x55ff77 ? tracerGreenMat : tracerGoldMat);
       mesh.frustumCulled = false;
       group.add(mesh);
-      slot = { mesh, mat };
-      tracerPool.push(slot);
+      tracerPool.push(mesh);
     }
     _tracerIdx++;
     _vA.set(x0, y0, z0); _vB.set(x1, y1, z1);
     const len = _vA.distanceTo(_vB);
     if (len < 0.05) return;
     _vM.addVectors(_vA, _vB).multiplyScalar(0.5);
-    slot.mesh.visible = true;
-    slot.mesh.position.copy(_vM);
-    slot.mesh.lookAt(_vB);
-    slot.mesh.scale.set(width, width, len);
-    slot.mat.color.setHex(hex);
+    mesh.visible = true;
+    mesh.material = hex === 0x55ff77 ? tracerGreenMat : tracerGoldMat;
+    mesh.position.copy(_vM);
+    mesh.lookAt(_vB);
+    mesh.scale.set(width, width, len);
   }
 
   function drawRocket(x, y, z, dx, dy, dz) {
@@ -140,86 +162,38 @@ export function createVfxSystem(scene, camera) {
     mesh.position.set(x, y, z);
     mesh.lookAt(x + dx, y + dy, z + dz);
     spawnFire(x - dx * 0.3, y - dy * 0.3, z - dz * 0.3, 0, 0.5, 0, 0.85, 0.16);
-    spawnSmoke(x - dx * 0.5, y - dy * 0.5, z - dz * 0.5, (Math.random() - 0.5) * 0.6, 0.8, (Math.random() - 0.5) * 0.6, 0.9, 0.7);
-  }
-
-  const quadGeo = new THREE.PlaneGeometry(1, 1);
-  const sparkGeo = new THREE.BoxGeometry(0.06, 0.06, 0.55);
-  const ringGeo = new THREE.RingGeometry(0.75, 1.0, 28);
-  ringGeo.rotateX(-Math.PI / 2);
-
-  const sparkMat = new THREE.MeshBasicNodeMaterial({ color: 0xffdd77 });
-  const ringMatBase = new THREE.MeshBasicNodeMaterial({
-    color: 0xffcc77, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide
-  });
-
-  // Pre-build a small pool of reusable FBM fire/smoke shader variants (fast GPU compilation!)
-  const particles = [];
-
-  function spawnFire(x, y, z, vx, vy, vz, size, life) {
-    if (particles.length > 180) return;
-    const uLife = uniform(0.0);
-    const mat = makeFireBillboardMat(Math.random() * 50, uLife);
-    const mesh = new THREE.Mesh(quadGeo, mat);
-    mesh.position.set(x, y, z);
-    mesh.scale.setScalar(size);
-    group.add(mesh);
-    particles.push({ kind: 'fire', mesh, mat, uLife, vx, vy, vz, size, life, maxLife: life, rot: Math.random() * 6.28 });
-  }
-
-  function spawnSmoke(x, y, z, vx, vy, vz, size, life) {
-    if (particles.length > 180) return;
-    const uLife = uniform(0.0);
-    const mat = makeSmokeBillboardMat(Math.random() * 50, uLife);
-    const mesh = new THREE.Mesh(quadGeo, mat);
-    mesh.position.set(x, y, z);
-    mesh.scale.setScalar(size);
-    group.add(mesh);
-    particles.push({ kind: 'smoke', mesh, mat, uLife, vx, vy, vz, size, life, maxLife: life, rot: Math.random() * 6.28 });
-  }
-
-  function spawnSpark(x, y, z, vx, vy, vz, life = 0.45) {
-    if (particles.length > 180) return;
-    const mesh = new THREE.Mesh(sparkGeo, sparkMat);
-    mesh.position.set(x, y, z);
-    group.add(mesh);
-    particles.push({ kind: 'spark', mesh, mat: null, uLife: null, vx, vy, vz, size: 1, life, maxLife: life });
+    spawnSmoke(x - dx * 0.5, y - dy * 0.5, z - dz * 0.5, (Math.random() - 0.5) * 0.6, 0.8, (Math.random() - 0.5) * 0.6, 0.9, 0.65);
   }
 
   function spawnExplosion(x, y, z, power = 1.2) {
     blastLight.position.set(x, y + 2.5, z);
     blastIntensity = Math.max(blastIntensity, 140 * power);
 
-    // Ground shockwave ring
-    const rMat = ringMatBase.clone();
-    const rMesh = new THREE.Mesh(ringGeo, rMat);
+    const rMesh = new THREE.Mesh(ringGeo, ringMat);
     rMesh.position.set(x, Math.max(0.15, y), z);
     rMesh.scale.setScalar(0.5);
     group.add(rMesh);
-    particles.push({ kind: 'ring', mesh: rMesh, mat: rMat, uLife: null, vx: 0, vy: 0, vz: 0, size: 12 * power, life: 0.42, maxLife: 0.42 });
+    particles.push({ kind: 'ring', mesh: rMesh, vx: 0, vy: 0, vz: 0, size: 12 * power, life: 0.40, maxLife: 0.40 });
 
-    // Volumetric roaring fireball core + tongues
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 7; i++) {
       const a = Math.random() * 6.283, sp = (0.8 + Math.random() * 2.8) * power;
       spawnFire(
         x + Math.cos(a) * 0.5, y + 0.6 + Math.random() * 0.8, z + Math.sin(a) * 0.5,
         Math.cos(a) * sp, 2.2 + Math.random() * 4.2 * power, Math.sin(a) * sp,
-        (2.4 + Math.random() * 1.8) * power, 0.55 + Math.random() * 0.45
+        (2.4 + Math.random() * 1.8) * power, 0.55 + Math.random() * 0.4
       );
     }
-    // Thick billowing mushroom smoke plume
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 8; i++) {
       const a = Math.random() * 6.283, sp = (0.5 + Math.random() * 2.2) * power;
       spawnSmoke(
         x + Math.cos(a) * 0.7, y + 1.0 + Math.random() * 1.0, z + Math.sin(a) * 0.7,
         Math.cos(a) * sp, 2.6 + Math.random() * 3.8 * power, Math.sin(a) * sp,
-        (2.8 + Math.random() * 2.2) * power, 2.2 + Math.random() * 1.4
+        (2.8 + Math.random() * 2.0) * power, 2.0 + Math.random() * 1.2
       );
     }
-    // High-velocity shower of HDR sparks
-    for (let i = 0; i < 22; i++) {
+    for (let i = 0; i < 18; i++) {
       const a = Math.random() * 6.283, sp = (6 + Math.random() * 14) * power;
-      spawnSpark(x, y + 0.7, z, Math.cos(a) * sp, 4 + Math.random() * 9 * power, Math.sin(a) * sp, 0.5 + Math.random() * 0.5);
+      spawnSpark(x, y + 0.7, z, Math.cos(a) * sp, 4 + Math.random() * 9 * power, Math.sin(a) * sp, 0.45 + Math.random() * 0.45);
     }
   }
 
@@ -243,7 +217,6 @@ export function createVfxSystem(scene, camera) {
       p.life -= dt;
       if (p.life <= 0) {
         group.remove(p.mesh);
-        if (p.mat) p.mat.dispose();
         particles.splice(i, 1);
         continue;
       }
@@ -255,8 +228,9 @@ export function createVfxSystem(scene, camera) {
         p.vx *= Math.exp(-dt * 1.8);
         p.vz *= Math.exp(-dt * 1.8);
         p.mesh.quaternion.copy(camQ);
-        p.mesh.scale.setScalar(p.size * (p.kind === 'smoke' ? 1 + k * 2.2 : 0.8 + k * 1.45));
-        p.uLife.value = k;
+        // Smooth grow-then-shrink envelope so particles fade cleanly with zero material cloning!
+        const env = p.kind === 'fire' ? Math.sin(k * Math.PI) * 1.35 : (0.65 + k * 1.8) * (1 - k * 0.85);
+        p.mesh.scale.setScalar(Math.max(0.01, p.size * env));
       } else if (p.kind === 'spark') {
         p.vy -= 16 * dt;
         p.mesh.position.x += p.vx * dt;
@@ -266,7 +240,6 @@ export function createVfxSystem(scene, camera) {
         p.mesh.lookAt(p.mesh.position.x + p.vx, p.mesh.position.y + p.vy, p.mesh.position.z + p.vz);
       } else if (p.kind === 'ring') {
         p.mesh.scale.setScalar(0.5 + k * p.size);
-        p.mat.opacity = (1 - k) * 0.75;
       }
     }
   }
