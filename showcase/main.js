@@ -5,7 +5,7 @@
 // soft sun shadows, screen-space global illumination + AO (SSGI), temporal anti-aliasing (TRAA) and bloom.
 // Game coordinates are used as they are: x = west, y = up, z = north (right-handed, so the map is not mirrored).
 import * as THREE from 'three/webgpu';
-import { pass, mrt, output, normalView, diffuseColor, metalness, roughness, velocity, add, vec2, vec4, packNormalToRGB, unpackRGBToNormal, sample, texture, uv, mix, smoothstep, sin, color, vec3, float, fract, clamp, abs, mx_noise_float, positionWorld, positionLocal, time, uniform, screenUV, length, pow, max } from 'three/tsl';
+import { pass, mrt, output, normalView, diffuseColor, metalness, roughness, velocity, add, vec2, vec4, packNormalToRGB, unpackRGBToNormal, sample, texture, uv, mix, smoothstep, sin, color, vec3, float, fract, clamp, abs, mx_noise_float, positionWorld, positionLocal, time, uniform, screenUV, length, pow, max, step } from 'three/tsl';
 import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
@@ -906,7 +906,7 @@ const sNormal = sample((u) => unpackRGBToNormal(sNormalTex.sample(u)));
 const gi = ssgi(sColor, sDepth, sNormal, camera);
 gi.sliceCount.value = 2; gi.stepCount.value = 8; gi.radius.value = 3.6; gi.giIntensity.value = 1.45; gi.aoIntensity.value = 0.52; gi.thickness.value = 0.65;
 const composite = vec4(add(sColor.rgb.mul(gi.getAONode().r), sDiffuse.rgb.mul(gi.getGINode().rgb)), sColor.a);
-const ssrPass = ssr(sColor, sDepth, sNormal, sMetalRough.r, sMetalRough.g);
+const ssrPass = ssr(sColor, sDepth, sNormal, { metalnessNode: sMetalRough.r, roughnessNode: sMetalRough.g, camera });      // r185 takes an options object
 if (ssrPass.maxDistance) ssrPass.maxDistance.value = 42;
 if (ssrPass.thickness) ssrPass.thickness.value = 0.25;
 // A plain colour + depth pass for when GI and SSR are both off: the MRT pass above writes five targets per pixel, which an integrated GPU pays for in bandwidth
@@ -917,7 +917,10 @@ function rebuildPipeline() {
   // Combine optional SSGI + real-time SSR (for wet monsoon puddles & clearcoat car reflections!)
   const heavy = FX.gi || FX.ssr, src = heavy ? sColor : lColor;
   const giBase = FX.gi ? composite : src;
-  const reflBase = FX.ssr ? vec4(mix(giBase.rgb, ssrPass.rgb, ssrPass.a.mul(0.72)), giBase.a) : giBase;
+  // SSR: rays that leave the screen or hit the sky come back as garbage (black/NaN blotches on the road and along rooflines).
+  // Only mix it on geometry, with the colour and weight clamped.
+  const ssrW = clamp(ssrPass.a, 0.0, 1.0).mul(0.72).mul(step(sDepth.r, float(0.9999)));
+  const reflBase = FX.ssr ? vec4(mix(giBase.rgb, clamp(ssrPass.rgb, vec3(0.0), vec3(8.0)), ssrW), giBase.a) : giBase;
   const aa = smaa(reflBase);
   // Real-time high-speed radial motion blur (Threejspunk / GTA V speed blur when riding fast or boosting NOS)
   const dir = screenUV.sub(vec2(0.5, 0.5));
