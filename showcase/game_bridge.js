@@ -587,9 +587,13 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     };
 
     // Keyboard listeners matching src/main.js (+ R for Radio, V for 8 Cameras, G Walk, B RX100, C Car Smash)
+    // roam.js may handle the key first and close the shop, so note its state in the capture phase, before any handler runs
+    let shopWasOpen = false;
+    addEventListener('keydown', () => { shopWasOpen = !!(roam && roam.weapons && roam.weapons.shopOpen); }, true);
     addEventListener('keydown', (e) => {
       if (!active) return;
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
+      if (shopWasOpen) return;      // the shop was open: Escape / E close it (roam.touche), nothing else
       if (e.key === 'Escape') { stop(); return; }
       if ((e.key === 'r' || e.key === 'R') && !e.repeat) { nextRadio(); return; }
       if ((e.key === 'v' || e.key === 'V') && !e.repeat) { cycleCam(); return; }
