@@ -19,7 +19,9 @@ import { loadPeople, makePerson, setWalk } from './people.js';
 import { landmarkGeometry, signAtlas } from './landmarks.js';
 import { buildPostalGround } from './postalground.js';
 import { buildRealisticTrees, buildMedianShrubs } from './trees.js';
-import { createGameBridge } from './game_bridge.js?v=3';
+import { Ville } from '../src/ville.js';
+import { buildVille3D } from './ville3d.js?v=1';
+import { createGameBridge } from './game_bridge.js?v=4';
 
 // Dynamic TSL atmosphere/weather uniforms
 const uWetness = uniform(0.0);
@@ -1000,7 +1002,9 @@ function cullNear() {
   for (const w of LIFE.walkers) { const dx = w.m.position.x - c.x, dz = w.m.position.z - c.z; w.m.visible = !playing && (dx * dx + dz * dz < R2); }
   for (const m of LIFE.standing || []) { const dx = m.position.x - c.x, dz = m.position.z - c.z; m.visible = !playing && (dx * dx + dz * dz < R2); }
 }
+let _sharedVille = null, _sharedGl = null;
 const playDemo = createGameBridge(scene, camera, controls, renderer.domElement, {
+  getSharedVille: () => (_sharedVille ? { ville: _sharedVille, gl: _sharedGl } : null),
   onToggle(playing) {
     const btn = document.getElementById('play-btn');
     if (btn) btn.textContent = playing ? '⏹ Exit Game' : '▶ Play Game';
@@ -1092,7 +1096,57 @@ function frame() {
 }
 async function main() {
   await renderer.init();
-  buildGround(); buildRoads(); buildWalls(); buildLandmarks(); buildTown(); buildTrees(); buildStreetFurniture(); buildRain();
+  // Base ground plane at y = -0.22 (exact original game base elevation)
+  {
+    const g = new THREE.PlaneGeometry(3600, 3600, 1, 1); g.rotateX(-Math.PI / 2);
+    const uvA = g.attributes.uv; for (let i = 0; i < uvA.count; i++) uvA.setXY(i, uvA.getX(i) * 3600 / 8, uvA.getY(i) * 3600 / 8);
+    const m = new THREE.Mesh(g, M.soil); m.receiveShadow = true; m.position.y = -0.22; scene.add(m);
+  }
+  // Build the 100% EXACT 1-to-1 Original Yavatmal City from src/ville.js (Police Station, Hospital + open gate,
+  // Khau Galli, Premacha Chaha, Natraj Studio, Shakti Armoury, Collectorate, Shivtirth, Postal Ground, electric poles & wires!)
+  // rendered with AAA Three.js WebGPU + Poly Haven PBR materials and 100% exact ville.solids collision!
+  const offCanvas = document.createElement('canvas'); offCanvas.width = 16; offCanvas.height = 16;
+  _sharedGl = offCanvas.getContext('webgl2', { antialias: false });
+  // Capture static city buffers & sign canvas directly from GL calls as a cache-proof fallback!
+  const capturedChunks = [];
+  let pendingVerts = null, capturingStatic = true, capturedSignCanvas = null;
+  const origBufData = _sharedGl.bufferData.bind(_sharedGl);
+  const origVap = _sharedGl.vertexAttribPointer.bind(_sharedGl);
+  const origTexImg = _sharedGl.texImage2D.bind(_sharedGl);
+  _sharedGl.vertexAttribPointer = function(idx, size, type, norm, stride, offset) {
+    if (stride === 28) capturingStatic = false;
+    return origVap(idx, size, type, norm, stride, offset);
+  };
+  _sharedGl.bufferData = function(target, data, usage) {
+    if (capturingStatic) {
+      if (target === _sharedGl.ARRAY_BUFFER && data instanceof Float32Array && data.length % 15 === 0 && data.length >= 45) {
+        pendingVerts = data;
+      } else if (target === _sharedGl.ELEMENT_ARRAY_BUFFER && data instanceof Uint32Array && pendingVerts) {
+        capturedChunks.push({ v: pendingVerts, i: data });
+        pendingVerts = null;
+      }
+    }
+    return origBufData(target, data, usage);
+  };
+  _sharedGl.texImage2D = function(...args) {
+    const src = args[args.length - 1];
+    if (src && src.tagName === 'CANVAS') capturedSignCanvas = src;
+    return origTexImg(...args);
+  };
+  _sharedVille = new Ville(_sharedGl, { shadowSize: 256 });
+  _sharedGl.bufferData = origBufData;
+  _sharedGl.vertexAttribPointer = origVap;
+  _sharedGl.texImage2D = origTexImg;
+  if (!_sharedVille.rawChunks && capturedChunks.length) _sharedVille.rawChunks = new Map(capturedChunks.map((c, i) => [i, c]));
+  if (!_sharedVille.signCanvas && capturedSignCanvas) _sharedVille.signCanvas = capturedSignCanvas;
+  buildVille3D(scene, _sharedVille, {
+    wallNor: M.walls[0].normalMap, wallRough: M.walls[0].roughnessMap,
+    concNor: M.slab.normalMap, concRough: M.slab.roughnessMap,
+    paverNor: M.paver.normalMap, paverRough: M.paver.roughnessMap,
+    asphaltNor: M.asphalt.normalMap,
+    soilNor: M.soil.normalMap, soilRough: M.soil.roughnessMap,
+  });
+  buildRoads(); buildTrees(); buildRain();
   if (Q.get('life') !== '0') await buildLife().catch((e) => console.error('life', e));
   await setSky(Q.get('sky') || 'Sunset'); 
   shot(Q.get('shot') || 'B C Mor Marg', true);

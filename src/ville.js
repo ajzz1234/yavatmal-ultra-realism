@@ -1749,7 +1749,7 @@ export class Ville {
     buildStreets(B, rnd);
     for (const [k, r] of [['shivaji', 3.6], ['semi', 15]]) { const p = MAP.lm[k]; B.solids.push([p[0], p[1], null, r, r, 6]); }
     for (const [x, z, sp, sc] of MAP.trees) if (sp !== 4) B.solids.push([x, z, null, 0.28 * sc, 0.28 * sc, 4]);
-    this.solids = B.solids; this.tops = B.tops;
+    this.solids = B.solids; this.tops = B.tops; this.rawChunks = B.chunks;
     this.chunks = [];
     let tris = 0;
     for (const c of B.chunks.values()) {
@@ -1794,7 +1794,7 @@ export class Ville {
     this.signTex = gl.createTexture();
     const upload = () => {
       gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, this.signTex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, drawSigns());
+      this.signCanvas = drawSigns(); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, this.signCanvas);
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);

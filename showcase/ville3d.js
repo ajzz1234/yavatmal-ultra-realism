@@ -1,0 +1,241 @@
+// 1-to-1 Original Yavatmal City -> AAA Three.js WebGPU + TSL PBR Converter
+// Converts EVERY single vertex, landmark, open gate, signboard, electric pole, wire,
+// shop, Police Station, District Women's Hospital, Shakti Armoury, Khau Galli, Premacha Chaha,
+// Natraj Studio, Collectorate, Shivtirth, Mandir, Masjid & Postal Ground from src/ville.js
+// directly into Three.js WebGPU PBR meshes with Poly Haven normal/roughness maps and wet reflections.
+import * as THREE from 'three/webgpu';
+
+// Material IDs from src/ville.js:
+// 0 plain, 1 house, 2 shop, 3 gov, 4 roof, 5 sign, 6 rail, 7 leaf, 8 lamp, 9 metal, 10 bronze,
+// 11 stone, 12 pavers, 13 soil, 14 field, 15 road, 16 lawn, 17 farm, 18 water, 19 yard,
+// 20 track, 21 glass, 22 tin, 23 tile, 24 kerb, 25 roofTile, 26 cloth
+function bucketOf(matId) {
+  const m = Math.round(matId);
+  if (m === 5) return 'sign';
+  if (m === 8) return 'lamp';
+  if (m === 15 || m === 20) return 'road';
+  if (m === 1 || m === 2 || m === 3) return 'wall';
+  if (m === 12 || m === 19) return 'pavers';
+  if (m === 13 || m === 14 || m === 16 || m === 17 || m === 7) return 'ground';
+  if (m === 9 || m === 6 || m === 22) return 'metal';
+  if (m === 10) return 'bronze';
+  if (m === 21) return 'glass';
+  if (m === 18) return 'water';
+  if (m === 26) return 'cloth';
+  return 'stone'; // 0 plain, 4 roof, 11 stone, 23 tile, 24 kerb, 25 roofTile
+}
+
+const UV_SCALE = {
+  sign: 1.0,
+  wall: 4.0,
+  stone: 4.5,
+  pavers: 2.5,
+  road: 6.0,
+  ground: 7.0,
+  metal: 3.0,
+  bronze: 2.0,
+  glass: 3.0,
+  lamp: 1.0,
+  water: 8.0,
+  cloth: 2.0,
+};
+
+export function buildVille3D(scene, ville, mats) {
+  if (!ville || !ville.rawChunks) return null;
+  const group = new THREE.Group();
+  group.name = 'YavatmalExactCity';
+
+  const buckets = {};
+  for (const k of Object.keys(UV_SCALE)) {
+    buckets[k] = { p: [], n: [], c: [], uv: [], idx: [] };
+  }
+
+  for (const ch of ville.rawChunks.values()) {
+    const v = ch.v, ind = ch.i;
+    for (let t = 0; t + 2 < ind.length; t += 3) {
+      const i0 = ind[t] * 15, i1 = ind[t + 1] * 15, i2 = ind[t + 2] * 15;
+      const key = bucketOf(v[i0 + 11]);
+      const b = buckets[key];
+      const sc = UV_SCALE[key];
+      const base = b.p.length / 3;
+
+      for (const o of [i0, i1, i2]) {
+        const px = v[o], py = v[o + 1], pz = v[o + 2];
+        const nx = v[o + 3], ny = v[o + 4], nz = v[o + 5];
+        let cr = v[o + 6], cg = v[o + 7], cb = v[o + 8];
+        if (key === 'lamp') {
+          cr = Math.min(3.0, cr * 2.2);
+          cg = Math.min(3.0, cg * 2.2);
+          cb = Math.min(3.0, cb * 2.2);
+        }
+        b.p.push(px, py, pz);
+        b.n.push(nx, ny, nz);
+        b.c.push(cr, cg, cb);
+        if (key === 'sign') {
+          b.uv.push(v[o + 9], v[o + 10]);
+        } else {
+          // World-metre UV projection so Poly Haven PBR normal/roughness tiles cleanly on every wall & road!
+          const ax = Math.abs(nx), ay = Math.abs(ny), az = Math.abs(nz);
+          if (ay >= ax && ay >= az) b.uv.push(px / sc, pz / sc);
+          else if (ax >= az) b.uv.push(pz / sc, py / sc);
+          else b.uv.push(px / sc, py / sc);
+        }
+      }
+      b.idx.push(base, base + 1, base + 2);
+    }
+  }
+
+  // Build Poly Haven PBR Three.js WebGPU materials for each city bucket
+  const signTex = new THREE.CanvasTexture(ville.signCanvas || document.createElement('canvas'));
+  signTex.flipY = false;
+  signTex.colorSpace = THREE.SRGBColorSpace;
+  signTex.anisotropy = 8;
+
+  // Refresh sign texture once Devanagari/English web fonts finish loading
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => {
+      if (ville.signCanvas) {
+        signTex.image = ville.signCanvas;
+        signTex.needsUpdate = true;
+      }
+    });
+  }
+
+  const wallMat = new THREE.MeshStandardNodeMaterial({
+    vertexColors: true,
+    normalMap: mats.wallNor || null,
+    normalScale: new THREE.Vector2(1.15, 1.15),
+    roughnessMap: mats.wallRough || null,
+    roughness: 0.88,
+    metalness: 0.04,
+    side: THREE.DoubleSide,
+  });
+
+  const stoneMat = new THREE.MeshStandardNodeMaterial({
+    vertexColors: true,
+    normalMap: mats.concNor || null,
+    normalScale: new THREE.Vector2(1.1, 1.1),
+    roughnessMap: mats.concRough || null,
+    roughness: 0.86,
+    metalness: 0.05,
+    side: THREE.DoubleSide,
+  });
+
+  const paversMat = new THREE.MeshStandardNodeMaterial({
+    vertexColors: true,
+    normalMap: mats.paverNor || null,
+    normalScale: new THREE.Vector2(1.2, 1.2),
+    roughnessMap: mats.paverRough || null,
+    roughness: 0.82,
+    metalness: 0.05,
+    side: THREE.DoubleSide,
+  });
+
+  const roadMat = mats.roadWet
+    ? mats.roadWet
+    : new THREE.MeshStandardNodeMaterial({
+        vertexColors: true,
+        normalMap: mats.asphaltNor || null,
+        normalScale: new THREE.Vector2(1.2, 1.2),
+        roughness: 0.72,
+        metalness: 0.06,
+      });
+
+  const groundMat = new THREE.MeshStandardNodeMaterial({
+    vertexColors: true,
+    normalMap: mats.soilNor || null,
+    normalScale: new THREE.Vector2(1.0, 1.0),
+    roughnessMap: mats.soilRough || null,
+    roughness: 0.94,
+    metalness: 0.0,
+    side: THREE.DoubleSide,
+  });
+
+  const metalMat = new THREE.MeshStandardNodeMaterial({
+    vertexColors: true,
+    normalMap: mats.concNor || null,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughness: 0.36,
+    metalness: 0.78,
+    side: THREE.DoubleSide,
+  });
+
+  const bronzeMat = new THREE.MeshStandardNodeMaterial({
+    vertexColors: true,
+    roughness: 0.28,
+    metalness: 0.88,
+    side: THREE.DoubleSide,
+  });
+
+  const glassMat = new THREE.MeshPhysicalNodeMaterial({
+    vertexColors: true,
+    roughness: 0.08,
+    metalness: 0.18,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.06,
+    side: THREE.DoubleSide,
+  });
+
+  const lampMat = new THREE.MeshBasicNodeMaterial({
+    vertexColors: true,
+    side: THREE.DoubleSide,
+  });
+
+  const signMat = new THREE.MeshStandardNodeMaterial({
+    map: signTex,
+    roughness: 0.42,
+    metalness: 0.08,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+  });
+
+  const waterMat = new THREE.MeshPhysicalNodeMaterial({
+    vertexColors: true,
+    roughness: 0.06,
+    metalness: 0.22,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    side: THREE.DoubleSide,
+  });
+
+  const clothMat = new THREE.MeshStandardNodeMaterial({
+    vertexColors: true,
+    roughness: 0.92,
+    metalness: 0.0,
+    side: THREE.DoubleSide,
+  });
+
+  const matMap = {
+    wall: wallMat,
+    stone: stoneMat,
+    pavers: paversMat,
+    road: roadMat,
+    ground: groundMat,
+    metal: metalMat,
+    bronze: bronzeMat,
+    glass: glassMat,
+    lamp: lampMat,
+    sign: signMat,
+    water: waterMat,
+    cloth: clothMat,
+  };
+
+  for (const [key, b] of Object.entries(buckets)) {
+    if (!b.idx.length) continue;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(b.n, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(b.c, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
+    g.setIndex(b.idx);
+    const mesh = new THREE.Mesh(g, matMap[key]);
+    mesh.castShadow = key !== 'ground' && key !== 'road' && key !== 'pavers' && key !== 'water' && key !== 'lamp';
+    mesh.receiveShadow = key !== 'lamp';
+    mesh.name = `ville_${key}`;
+    group.add(mesh);
+  }
+
+  scene.add(group);
+  return { group, signTex };
+}

@@ -22,7 +22,7 @@ import { createOriginalActorRenderer } from './actor3d.js';
 import { createVfxSystem } from './vfx.js?v=2';
 
 export function createGameBridge(scene, camera, controls, domCanvas, options = {}) {
-  const { onToggle = () => {} } = options;
+  const { onToggle = () => {}, getSharedVille = null } = options;
 
   // Rewrite relative fetches AND Image.src from src/ modules (sons/*, persos/*) to repo root (../sons/*, ../persos/*)
   if (!window.__fetchPatched) {
@@ -321,10 +321,14 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     if (initialized) return;
     initialized = true;
 
-    // Tiny hidden offscreen WebGL2 context ONLY so original src/ modules construct cleanly
-    const offCanvas = document.createElement('canvas');
-    offCanvas.width = 16; offCanvas.height = 16;
-    const gl = offCanvas.getContext('webgl2', { antialias: false });
+    // Reuse shared offscreen WebGL2 context + Ville from main.js so the rendered 3D city and ville.solids are 100% identical!
+    const shared = getSharedVille ? getSharedVille() : null;
+    let gl = shared && shared.gl ? shared.gl : null;
+    if (!gl) {
+      const offCanvas = document.createElement('canvas');
+      offCanvas.width = 16; offCanvas.height = 16;
+      gl = offCanvas.getContext('webgl2', { antialias: false });
+    }
 
     const Q = new URLSearchParams(location.search);
     world = new World();
@@ -346,7 +350,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     };
     world.son = sound;
 
-    ville = new Ville(gl, { shadowSize: 256 });
+    ville = (shared && shared.ville) ? shared.ville : new Ville(gl, { shadowSize: 256 });
     crash = new Crash({ gl, world, sound, Q });
     crash.on = true; // ALWAYS enable full crash physics, vehicle HP, fire & explosions!
     score = new Score({ crash, hud: true });
