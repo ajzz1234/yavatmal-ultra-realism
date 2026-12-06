@@ -131,6 +131,11 @@ export function buildVille3D(scene, ville, mats) {
     wallMat.colorNode = mix(wallCol, glassCol, isWin);
     wallMat.roughnessNode = mix(float(0.86), float(0.08), isWin);
     wallMat.metalnessNode = mix(float(0.04), float(0.35), isWin);
+    if (mats.uNight) {
+      const litHash = fract(wp.x.mul(0.17).floor().mul(12.9898).add(wp.y.mul(0.31).floor().mul(78.233)).add(wp.z.mul(0.17).floor().mul(37.719)));
+      const litMask = smoothstep(0.35, 0.45, litHash).mul(isWin).mul(mats.uNight);
+      wallMat.emissiveNode = vec3(1.0, 0.76, 0.38).mul(litMask).mul(1.85);
+    }
   }
 
   const stoneMat = new THREE.MeshStandardNodeMaterial({
@@ -243,6 +248,7 @@ export function buildVille3D(scene, ville, mats) {
     cloth: clothMat,
   };
 
+  const destructibleMeshes = [];
   for (const [key, b] of Object.entries(buckets)) {
     if (!b.idx.length) continue;
     const g = new THREE.BufferGeometry();
@@ -256,8 +262,46 @@ export function buildVille3D(scene, ville, mats) {
     mesh.receiveShadow = key !== 'lamp';
     mesh.name = `ville_${key}`;
     group.add(mesh);
+    if (key === 'wall' || key === 'stone' || key === 'metal' || key === 'glass' || key === 'sign' || key === 'cloth' || key === 'lamp') {
+      destructibleMeshes.push(mesh);
+    }
+  }
+
+  // Real-time physical building collapse & charring when Kamehameha / RPG / Tank / Gunship calls ville.destroyZone(wx, wz, r)!
+  function applyDestroyZone(wx, wz, r) {
+    const r2 = r * r;
+    for (const mesh of destructibleMeshes) {
+      const pos = mesh.geometry.attributes.position;
+      const col = mesh.geometry.attributes.color;
+      if (!pos) continue;
+      let changed = false;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+        if (y <= 0.35) continue;
+        const dx = x - wx, dz = z - wz;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < r2) {
+          const f = 1.0 - Math.sqrt(d2) / r; // 1 at epicenter, 0 at edge
+          const h = Math.abs(Math.sin(x * 1.7 + z * 2.3) * 0.65);
+          const targetY = 0.18 + h * 0.95;
+          const newY = y + (targetY - y) * Math.min(1, f * 1.65);
+          const push = f * 0.55;
+          pos.setXYZ(i, x + (dx / (Math.sqrt(d2) + 0.1)) * push, newY, z + (dz / (Math.sqrt(d2) + 0.1)) * push);
+          if (col) {
+            const scorch = Math.max(0.16, 1.0 - f * 0.82);
+            col.setXYZ(i, col.getX(i) * scorch, col.getY(i) * scorch * 0.92, col.getZ(i) * scorch * 0.88);
+          }
+          changed = true;
+        }
+      }
+      if (changed) {
+        pos.needsUpdate = true;
+        if (col) col.needsUpdate = true;
+        mesh.geometry.computeBoundingSphere();
+      }
+    }
   }
 
   scene.add(group);
-  return { group, signTex };
+  return { group, signTex, applyDestroyZone };
 }

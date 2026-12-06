@@ -20,8 +20,8 @@ import { landmarkGeometry, signAtlas } from './landmarks.js';
 import { buildPostalGround } from './postalground.js';
 import { buildRealisticTrees, buildMedianShrubs } from './trees.js';
 import { Ville } from '../src/ville.js';
-import { buildVille3D } from './ville3d.js?v=2';
-import { createGameBridge } from './game_bridge.js?v=5';
+import { buildVille3D } from './ville3d.js?v=3';
+import { createGameBridge } from './game_bridge.js?v=6';
 
 // Dynamic TSL atmosphere/weather uniforms
 const uWetness = uniform(0.0);
@@ -814,7 +814,7 @@ const sunDir = new THREE.Vector3(0.5, 0.38, -0.5).normalize();
 const SKIES = {
   'Morning':      { file: 'kloofendal_48d_partly_cloudy_puresky_2k.hdr', sun: [1.0, 0.92, 0.78], power: 5.4, env: 0.65, fog: 0.0012, minEl: 0.24, wet: 0.0, night: 0.0, exp: 1.02, storm: false },
   'Sunset':       { file: 'evening_road_01_puresky_2k.hdr',              sun: [1.0, 0.78, 0.52], power: 6.2, env: 0.55, fog: 0.0014, minEl: 0.19, wet: 0.0, night: 0.15, exp: 1.05, storm: false },
-  'Night':        { file: 'belfast_sunset_puresky_2k.hdr',               sun: [0.55, 0.62, 0.95], power: 0.9, env: 0.24, fog: 0.0019, fogHex: 0x131826, minEl: 0.22, wet: 0.25, night: 1.0, exp: 0.88, storm: false },
+  'Night':        { file: 'belfast_sunset_puresky_2k.hdr',               sun: [0.35, 0.48, 0.88], power: 0.22, env: 0.08, bgHex: 0x050812, fog: 0.0022, fogHex: 0x070b18, minEl: 0.35, wet: 0.18, night: 1.0, exp: 0.92, storm: false },
   'Monsoon rain': { file: 'evening_road_01_puresky_2k.hdr',              sun: [0.95, 0.85, 0.72], power: 3.6, env: 0.62, fog: 0.0020, fogHex: 0x5c6670, minEl: 0.28, wet: 1.0, night: 0.35, exp: 0.98, storm: false },
   'Thunderstorm': { file: 'belfast_sunset_puresky_2k.hdr',               sun: [0.70, 0.76, 0.92], power: 1.8, env: 0.34, fog: 0.0026, fogHex: 0x262d38, minEl: 0.28, wet: 1.0, night: 0.78, exp: 0.90, storm: true },
 };
@@ -836,7 +836,8 @@ async function setSky(name) {
   for (let x = 0; x < width; x += 4) { const i = (row * width + x) * 4; r += data[i]; g += data[i + 1]; b += data[i + 2]; k++; }
   const fog = S.fogHex ? new THREE.Color(S.fogHex) : (() => { const f = new THREE.Color(r / k, g / k, b / k), m = Math.max(f.r, f.g, f.b, 0.01); return f.multiplyScalar(0.82 / m); })();
   scene.fog = new THREE.FogExp2(fog, S.fog);
-  scene.background = hdr; scene.environment = hdr; scene.environmentIntensity = S.env;
+  scene.background = S.bgHex ? new THREE.Color(S.bgHex) : hdr;
+  scene.environment = hdr; scene.environmentIntensity = S.env;
   sun.color.setRGB(...S.sun); sun.intensity = S.power;
   renderer.toneMappingExposure = S.exp;
   uWetness.value = S.wet;
@@ -1002,9 +1003,9 @@ function cullNear() {
   for (const w of LIFE.walkers) { const dx = w.m.position.x - c.x, dz = w.m.position.z - c.z; w.m.visible = !playing && (dx * dx + dz * dz < R2); }
   for (const m of LIFE.standing || []) { const dx = m.position.x - c.x, dz = m.position.z - c.z; m.visible = !playing && (dx * dx + dz * dz < R2); }
 }
-let _sharedVille = null, _sharedGl = null;
+let _sharedVille = null, _sharedGl = null, _sharedVille3D = null;
 const playDemo = createGameBridge(scene, camera, controls, renderer.domElement, {
-  getSharedVille: () => (_sharedVille ? { ville: _sharedVille, gl: _sharedGl } : null),
+  getSharedVille: () => (_sharedVille ? { ville: _sharedVille, gl: _sharedGl, ville3d: _sharedVille3D } : null),
   onToggle(playing) {
     const btn = document.getElementById('play-btn');
     if (btn) btn.textContent = playing ? '⏹ Exit Game' : '▶ Play Game';
@@ -1053,8 +1054,51 @@ addEventListener('keydown', (e) => {
   }
 });
 
+// Dynamic Night Streetlights: 8 real warm sodium-vapor PointLights + HDR lamp bulbs on the nearest electric poles!
+const streetPoleCoords = [];
+{
+  const R = MAP.route, n = MAP.n, ds = MAP.L / n;
+  for (const side of [-1, 1]) {
+    for (let s = side > 0 ? 9 : 27; s < MAP.L - 10; s += 34) {
+      const i = Math.floor(s / ds) % n, th = R[i * 3 + 2], bit = side < 0 ? 1 : 2;
+      if (+MAP.open[i] & bit) continue;
+      const d = side * 10.55;
+      streetPoleCoords.push([R[i * 3] + Math.cos(th) * d, R[i * 3 + 1] - Math.sin(th) * d]);
+    }
+  }
+}
+const streetLightPool = [];
+const lampBulbGeo = new THREE.SphereGeometry(0.24, 10, 8);
+const lampBulbMat = new THREE.MeshBasicNodeMaterial({ color: 0xffe4a0 });
+for (let i = 0; i < 8; i++) {
+  const pl = new THREE.PointLight(0xffad42, 0, 34, 1.6);
+  const bulb = new THREE.Mesh(lampBulbGeo, lampBulbMat);
+  bulb.visible = false;
+  scene.add(pl, bulb);
+  streetLightPool.push({ pl, bulb });
+}
+let lampTick = 0;
+function updateNightStreetLights() {
+  const nightOn = uNight.value > 0.45;
+  if (!nightOn) {
+    for (const s of streetLightPool) { s.pl.intensity = 0; s.bulb.visible = false; }
+    return;
+  }
+  const cx = camera.position.x, cz = camera.position.z;
+  const ranked = streetPoleCoords.map((p) => [p[0], p[1], (p[0] - cx) ** 2 + (p[1] - cz) ** 2]).sort((a, b) => a[2] - b[2]);
+  const power = 52 * uNight.value;
+  for (let i = 0; i < streetLightPool.length && i < ranked.length; i++) {
+    const [x, z] = ranked[i];
+    streetLightPool[i].pl.position.set(x, 7.6, z);
+    streetLightPool[i].pl.intensity = power;
+    streetLightPool[i].bulb.position.set(x, 7.9, z);
+    streetLightPool[i].bulb.visible = true;
+  }
+}
+
 function frame() {
   if (++cullTick % 15 === 0) cullNear();
+  if (++lampTick % 10 === 0) updateNightStreetLights();
   const dt = Math.min(clock.getDelta(), 0.1);
   if (playDemo.isActive()) {
     playDemo.step(dt);
@@ -1139,12 +1183,13 @@ async function main() {
   _sharedGl.texImage2D = origTexImg;
   if (!_sharedVille.rawChunks && capturedChunks.length) _sharedVille.rawChunks = new Map(capturedChunks.map((c, i) => [i, c]));
   if (!_sharedVille.signCanvas && capturedSignCanvas) _sharedVille.signCanvas = capturedSignCanvas;
-  buildVille3D(scene, _sharedVille, {
+  _sharedVille3D = buildVille3D(scene, _sharedVille, {
     wallNor: M.walls[0].normalMap, wallRough: M.walls[0].roughnessMap,
     concNor: M.slab.normalMap, concRough: M.slab.roughnessMap,
     paverNor: M.paver.normalMap, paverRough: M.paver.roughnessMap,
     asphaltNor: M.asphalt.normalMap,
     soilNor: M.soil.normalMap, soilRough: M.soil.roughnessMap,
+    uNight,
   });
   buildRoads(); buildTrees(); buildRain();
   if (Q.get('life') !== '0') await buildLife().catch((e) => console.error('life', e));

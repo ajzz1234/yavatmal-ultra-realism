@@ -74,17 +74,72 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   // AAA Volumetric TSL FBM Fire, Explosions, Shockwave, Smoke & Sparks + Dynamic Impact Camera Shake
   const vfx = createVfxSystem(scene, camera);
   let camShake = 0;
+  function crushNearbyVehicles(ex, ez, rad, triggerBlast = false) {
+    if (!world) return;
+    const r2 = rad * rad;
+    const tmp = {};
+    for (const c of world.traffic || []) {
+      world.road.at(c.s, tmp);
+      const cx = tmp.x + Math.cos(tmp.th) * c.d, cz = tmp.z - Math.sin(tmp.th) * c.d;
+      if ((cx - ex) * (cx - ex) + (cz - ez) * (cz - ez) < r2) {
+        if (!c._crushed) {
+          c._crushed = true;
+          c._burnT = 26;
+          c.v = 0;
+          vfx.spawnDebris(cx, 0.7, cz, (cx - ex) * 2.2, (cz - ez) * 2.2, 10, true);
+          if (triggerBlast) vfx.spawnExplosion(cx, 0.5, cz, 1.35);
+        }
+      }
+    }
+    if (roam && roam.garees) {
+      for (const k of roam.garees) {
+        world.road.at(k.s, tmp);
+        const kx = tmp.x + Math.cos(tmp.th) * k.d, kz = tmp.z - Math.sin(tmp.th) * k.d;
+        if ((kx - ex) * (kx - ex) + (kz - ez) * (kz - ez) < r2) {
+          if (!k._crushed) {
+            k._crushed = true;
+            k._burnT = 26;
+            vfx.spawnDebris(kx, 0.7, kz, (kx - ex) * 2.2, (kz - ez) * 2.2, 10, true);
+            if (triggerBlast) vfx.spawnExplosion(kx, 0.5, kz, 1.35);
+          }
+        }
+      }
+    }
+  }
   const spawnExplosion = (x, y, z, power = 1.2) => {
     vfx.spawnExplosion(x, y, z, power);
+    crushNearbyVehicles(x, z, Math.max(6.5, power * 5.2), false);
     const d = Math.hypot(x - camera.position.x, z - camera.position.z);
     if (d < 65) camShake = Math.max(camShake, (1 - d / 65) * 0.45 * power);
   };
-  const GEO_BEAM = new THREE.CylinderGeometry(0.18, 0.35, 1, 10);
-  GEO_BEAM.rotateX(Math.PI / 2);
-  const MAT_KAME = new THREE.MeshBasicNodeMaterial({ color: 0x4de8ff, transparent: true, opacity: 0.9 });
-  const kameMesh = new THREE.Mesh(GEO_BEAM, MAT_KAME);
-  kameMesh.visible = false;
-  scene.add(kameMesh);
+
+  // REAL DBZ KAMEHAMEHA VFX RIG (Charging Ki Orb + Blinding White Core + Volumetric Cyan Outer Wave + 5 Racing Energy Rings + Impact Sphere + Cyan PointLight!)
+  const kameGroup = new THREE.Group();
+  kameGroup.visible = false;
+  const matKameCore = new THREE.MeshBasicNodeMaterial({ color: 0xffffff, transparent: true, opacity: 0.98, blending: THREE.AdditiveBlending, depthWrite: false });
+  const matKameOuter = new THREE.MeshBasicNodeMaterial({ color: 0x16b8ff, transparent: true, opacity: 0.62, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const matKameRing = new THREE.MeshBasicNodeMaterial({ color: 0x8ef4ff, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const kameOrb = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), matKameCore);
+  const kameOrbAura = new THREE.Mesh(new THREE.SphereGeometry(1.45, 20, 14), matKameOuter);
+  kameOrb.add(kameOrbAura);
+  kameGroup.add(kameOrb);
+  const kameBeamRoot = new THREE.Group();
+  const kameCore = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1, 16, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5), matKameCore);
+  const kameOuter = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 0.95, 1, 18, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5), matKameOuter);
+  const kameImpact = new THREE.Mesh(new THREE.SphereGeometry(2.8, 20, 14), matKameOuter);
+  const kameImpactCore = new THREE.Mesh(new THREE.SphereGeometry(1.6, 16, 12), matKameCore);
+  kameImpact.add(kameImpactCore);
+  kameBeamRoot.add(kameCore, kameOuter, kameImpact);
+  const kameRings = [];
+  for (let i = 0; i < 5; i++) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.35, 0.14, 8, 24), matKameRing);
+    kameBeamRoot.add(ring);
+    kameRings.push(ring);
+  }
+  kameGroup.add(kameBeamRoot);
+  const kameLight = new THREE.PointLight(0x38d8ff, 0, 58, 1.3);
+  kameGroup.add(kameLight);
+  scene.add(kameGroup);
 
   // Build High-Detail PBR Army Main Battle Tank & Real 3D GLB Armed Helicopters
   async function buildSpecialVehicles() {
@@ -263,25 +318,31 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       ['sedan', 'assets/models/sedan_silver.glb',  4.1, 'sedan'],
       ['bus',   'assets/models/truck_flatbed.glb', 7.2, 'sedan'],
     ];
+    const _white = new THREE.Color(1, 1, 1);
+    const initFleetColors = (fl, n) => {
+      if (!fl) return;
+      for (const m of fl.meshes) {
+        for (let ci = 0; ci < n; ci++) m.setColorAt(ci, _white);
+        if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      }
+    };
     for (const [key, file, len, fb] of playerDefs) {
       try {
         playerCarMeshes[key] = await makeFleetGLB(scene, { file, length: len, yaw: 0, vehicle: true }, 1);
       } catch {
         playerCarMeshes[key] = makeFleet(scene, fb, 1);
       }
+      initFleetColors(playerCarMeshes[key], 1);
       for (const m of playerCarMeshes[key].meshes) m.visible = false;
     }
     try {
       crashWreckFleet = await makeFleetGLB(scene, { file: 'assets/models/sedan_silver.glb', length: 4.1, yaw: 0, vehicle: true }, 24);
-      const _white = new THREE.Color(1, 1, 1);
-      for (const m of crashWreckFleet.meshes) {
-        for (let ci = 0; ci < 24; ci++) m.setColorAt(ci, _white);
-        if (m.instanceColor) m.instanceColor.needsUpdate = true;
-        m.visible = false;
-      }
+      initFleetColors(crashWreckFleet, 24);
+      for (const m of crashWreckFleet.meshes) m.visible = false;
     } catch {}
     try {
       parkedCarFleet = await makeFleetGLB(scene, { file: 'assets/models/hatch_silver.glb', length: 3.85, yaw: 0, vehicle: true }, 32);
+      initFleetColors(parkedCarFleet, 32);
       for (const m of parkedCarFleet.meshes) m.visible = false;
     } catch {}
     const defs = [
@@ -294,6 +355,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     for (const [k, file, len, maxN] of defs) {
       try {
         trafficFleets[k] = await makeFleetGLB(scene, { file, length: len, yaw: 0, vehicle: true, rider: k === 'moto' }, maxN);
+        initFleetColors(trafficFleets[k], maxN);
         for (const m of trafficFleets[k].meshes) m.visible = false;
       } catch (e) { console.warn('bridge traffic', k, e); }
     }
@@ -354,6 +416,21 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     world.son = sound;
 
     ville = (shared && shared.ville) ? shared.ville : new Ville(gl, { shadowSize: 256 });
+    // Hook ville.destroyZone so Kamehameha, RPG, Tank & Gunship physically collapse & char 3D WebGPU buildings into rubble!
+    if (ville && ville.destroyZone && !ville._hooked3d) {
+      ville._hooked3d = true;
+      const origDestroy = ville.destroyZone.bind(ville);
+      ville.destroyZone = (wx, wz, r) => {
+        origDestroy(wx, wz, r);
+        const s = getSharedVille ? getSharedVille() : null;
+        if (s && s.ville3d && s.ville3d.applyDestroyZone) s.ville3d.applyDestroyZone(wx, wz, r);
+        spawnExplosion(wx, 2.2, wz, Math.min(2.8, Math.max(1.4, (r || 20) / 14)));
+        for (let k = 0; k < 3; k++) {
+          const ang = k * 2.1, d = (r || 18) * 0.35;
+          vfx.spawnDebris(wx + Math.cos(ang) * d, 2.5, wz + Math.sin(ang) * d, Math.cos(ang) * 7, Math.sin(ang) * 7, 10, true);
+        }
+      };
+    }
     crash = new Crash({ gl, world, sound, Q });
     crash.on = true; // ALWAYS enable full crash physics, vehicle HP, fire & explosions!
     score = new Score({ crash, hud: true });
@@ -571,7 +648,8 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     for (const jp of jetpackPickups) jp.g.visible = false;
     if (parkedCarFleet) for (const m of parkedCarFleet.meshes) m.visible = false;
     for (const f of Object.values(trafficFleets)) if (f) for (const m of f.meshes) m.visible = false;
-    kameMesh.visible = false;
+    kameGroup.visible = false;
+    kameLight.intensity = 0;
     onToggle(false);
   }
 
@@ -849,23 +927,29 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
         // Show the EXACT vehicle GLB model that you stole (auto-rickshaw, hatchback, sedan, truck, or SUV)!
         const activeKey = (roam.auto.look && roam.auto.look.glbKey && playerCarMeshes[roam.auto.look.glbKey]) ? roam.auto.look.glbKey : 'suv';
         const vo = roam.voiture ? roam.voiture() : null;
+        const cb = roam.auto.crashBody;
+        const isWreck = !!(roam.auto.wrecked || (cb && (cb.hp <= 0 || cb.explose)));
         const cDummy = new THREE.Object3D();
-        cDummy.position.set(roam.auto.x, (roam.auto.hy || 0) + 0.03, roam.auto.z);
-        cDummy.rotation.set(vo ? (vo.pitch || 0) : 0, roam.auto.th, vo ? (vo.roll || 0) : 0, 'YXZ');
+        cDummy.position.set(roam.auto.x, (roam.auto.hy || 0) + (isWreck ? 0.0 : 0.03), roam.auto.z);
+        cDummy.rotation.set(vo ? (vo.pitch || 0) : (isWreck ? 0.08 : 0), roam.auto.th, vo ? (vo.roll || 0) : (isWreck ? 0.12 : 0), 'YXZ');
+        if (isWreck) cDummy.scale.set(1.06, 0.68, 0.78);
         cDummy.updateMatrix();
+        const carCol = isWreck ? new THREE.Color(0.18, 0.16, 0.15) : new THREE.Color(1, 1, 1);
         for (const [k, fl] of Object.entries(playerCarMeshes)) {
           const show = k === activeKey;
           for (const m of fl.meshes) {
             m.visible = show;
-            if (show) { m.setMatrixAt(0, cDummy.matrix); m.instanceMatrix.needsUpdate = true; }
+            if (show) {
+              m.setMatrixAt(0, cDummy.matrix); m.instanceMatrix.needsUpdate = true;
+              m.setColorAt(0, carCol); if (m.instanceColor) m.instanceColor.needsUpdate = true;
+            }
           }
         }
-        const cb = roam.auto.crashBody;
-        if ((roam.auto.wrecked || (cb && (cb.feu > 0 || cb.hp < 40))) && smokeTimer > 0.08) {
-          if (roam.auto.wrecked || (cb && cb.feu > 0)) {
-            vfx.spawnFire(roam.auto.x, (roam.auto.hy || 0) + 0.85, roam.auto.z, (Math.random() - 0.5) * 0.8, 2.4, (Math.random() - 0.5) * 0.8, 2.2, 0.6);
+        if ((isWreck || (cb && (cb.feu > 0 || cb.hp < 45))) && smokeTimer > 0.07) {
+          if (isWreck || (cb && cb.feu > 0)) {
+            vfx.spawnFire(roam.auto.x, (roam.auto.hy || 0) + 0.85, roam.auto.z, (Math.random() - 0.5) * 0.9, 2.6, (Math.random() - 0.5) * 0.9, 2.5, 0.65);
           }
-          vfx.spawnSmoke(roam.auto.x, (roam.auto.hy || 0) + 1.3, roam.auto.z, (Math.random() - 0.5) * 1.1, 2.6, (Math.random() - 0.5) * 1.1, 2.5, 1.9);
+          vfx.spawnSmoke(roam.auto.x, (roam.auto.hy || 0) + 1.35, roam.auto.z, (Math.random() - 0.5) * 1.2, 2.9, (Math.random() - 0.5) * 1.2, 3.0, 2.2);
         }
       }
     }
@@ -916,11 +1000,12 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     }
     if (smokeTimer > 0.07) smokeTimer = 0;
 
-    // 5. Sync Live Traffic from world.traffic (skip any car already in crash.bodies; smooth 280m horizon draw range!)
+    // 5. Sync Live Traffic from world.traffic (skip any car already in crash.bodies; smooth 280m horizon + permanent crushed/charred/burning wrecks!)
     const counts = { auto: 0, car: 0, sedan: 0, moto: 0, bus: 0 };
     const cx = camera.position.x, cz = camera.position.z;
+    const trDummy = new THREE.Object3D(), trCol = new THREE.Color();
     for (const c of world.traffic || []) {
-      if (bodyRefs.has(c)) continue; // already rendered as a dynamic crashing/burning wreck!
+      if (bodyRefs.has(c)) continue;
       world.road.at(c.s, tmpAt);
       const x = tmpAt.x + Math.cos(tmpAt.th) * c.d;
       const z = tmpAt.z - Math.sin(tmpAt.th) * c.d;
@@ -930,7 +1015,27 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       const fl = trafficFleets[key];
       if (!fl || counts[key] >= fl.count) continue;
       const th = tmpAt.th + (c.dir < 0 ? Math.PI : 0);
-      fl.set(counts[key]++, x, 0.035, z, th, 0);
+      const idx = counts[key]++;
+      if (c._crushed) {
+        c.v = 0;
+        trDummy.position.set(x, 0.0, z);
+        trDummy.rotation.set(0.08, th + 0.15, 0.12, 'YXZ');
+        trDummy.scale.set(1.06, 0.58, 0.78);
+        trDummy.updateMatrix();
+        trCol.setRGB(0.18, 0.16, 0.15);
+        for (const m of fl.meshes) { m.setMatrixAt(idx, trDummy.matrix); m.setColorAt(idx, trCol); }
+        if ((c._burnT || 0) > 0) {
+          c._burnT -= cdt;
+          if (smokeTimer === 0) {
+            vfx.spawnFire(x, 0.75, z, (Math.random() - 0.5) * 0.9, 2.5, (Math.random() - 0.5) * 0.9, 2.3, 0.6);
+            vfx.spawnSmoke(x, 1.3, z, (Math.random() - 0.5) * 1.1, 2.8, (Math.random() - 0.5) * 1.1, 2.8, 2.0);
+          }
+        }
+      } else {
+        fl.set(idx, x, 0.035, z, th, 0);
+        trCol.setRGB(1, 1, 1);
+        for (const m of fl.meshes) m.setColorAt(idx, trCol);
+      }
     }
     for (const [k, fl] of Object.entries(trafficFleets)) {
       if (!fl) continue;
@@ -939,10 +1044,11 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
         m.visible = used > 0;
         m.count = used;
         m.instanceMatrix.needsUpdate = true;
+        if (m.instanceColor) m.instanceColor.needsUpdate = true;
       }
     }
 
-    // 5b. Sync Real Collidable Parked Cars from roam.garees (100% solid & stealable with F!)
+    // 5b. Sync Real Collidable Parked Cars from roam.garees (100% solid, stealable with F, crushable/burnable by Tank & blasts!)
     if (parkedCarFleet && roam && roam.garees) {
       let pi = 0;
       for (const k of roam.garees) {
@@ -951,12 +1057,33 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
         const px = tmpAt.x + Math.cos(tmpAt.th) * k.d;
         const pz = tmpAt.z - Math.sin(tmpAt.th) * k.d;
         if ((px - cx) ** 2 + (pz - cz) ** 2 > 140 * 140) continue;
-        parkedCarFleet.set(pi++, px, 0.035, pz, tmpAt.th + Math.PI, 0);
+        const pth = tmpAt.th + Math.PI;
+        if (k._crushed) {
+          trDummy.position.set(px, 0.0, pz);
+          trDummy.rotation.set(0.06, pth + 0.12, 0.14, 'YXZ');
+          trDummy.scale.set(1.08, 0.52, 0.78);
+          trDummy.updateMatrix();
+          trCol.setRGB(0.18, 0.16, 0.15);
+          for (const m of parkedCarFleet.meshes) { m.setMatrixAt(pi, trDummy.matrix); m.setColorAt(pi, trCol); }
+          if ((k._burnT || 0) > 0) {
+            k._burnT -= cdt;
+            if (smokeTimer === 0) {
+              vfx.spawnFire(px, 0.7, pz, (Math.random() - 0.5) * 0.9, 2.4, (Math.random() - 0.5) * 0.9, 2.2, 0.6);
+              vfx.spawnSmoke(px, 1.25, pz, (Math.random() - 0.5) * 1.1, 2.7, (Math.random() - 0.5) * 1.1, 2.7, 2.0);
+            }
+          }
+        } else {
+          parkedCarFleet.set(pi, px, 0.035, pz, pth, 0);
+          trCol.setRGB(1, 1, 1);
+          for (const m of parkedCarFleet.meshes) m.setColorAt(pi, trCol);
+        }
+        pi++;
       }
       for (const m of parkedCarFleet.meshes) {
         m.visible = pi > 0;
         m.count = pi;
         m.instanceMatrix.needsUpdate = true;
+        if (m.instanceColor) m.instanceColor.needsUpdate = true;
       }
     }
 
@@ -967,6 +1094,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       tankGroup.position.set(tk.x, tk.y || 0, tk.z);
       tankGroup.rotation.y = tk.th || 0;
       if (tankTurret) tankTurret.rotation.y = (tk.turretYaw || tk.th || 0) - (tk.th || 0);
+      if (Math.abs(tk.v || 0) > 0.75) crushNearbyVehicles(tk.x, tk.z, 4.8, true);
     } else if (tankGroup) tankGroup.visible = false;
 
     if (heliGroup && roam.gun && roam.gun.hel) {
@@ -1072,14 +1200,46 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     }
     if (weapons && weapons.kame) {
       const km = weapons.kame;
-      kameMesh.visible = true;
-      const len = 32;
-      const fx = Math.sin(km.th || roam.j.th), fz = Math.cos(km.th || roam.j.th);
-      kameMesh.position.set(roam.j.x + fx * len * 0.5, roam.j.y + 1.25, roam.j.z + fz * len * 0.5);
-      kameMesh.rotation.y = km.th || roam.j.th;
-      kameMesh.scale.set(1.2, 1.2, len);
+      const yaw = km.yaw ?? roam.j.th, pitch = km.pitch || 0;
+      const fx = Math.sin(yaw) * Math.cos(pitch), fz = Math.cos(yaw) * Math.cos(pitch);
+      const ox = roam.j.x + fx * 0.85, oy = (roam.j.y || 0) + (roam.j.alt || 0) + 1.28, oz = roam.j.z + fz * 0.85;
+      const pulse = 1 + Math.sin(performance.now() * 0.045) * 0.16;
+      kameGroup.visible = true;
+      kameGroup.position.set(ox, oy, oz);
+      if (km.phase === 'charge') {
+        const p = Math.min(1, (km.t || 0) / Math.max(0.1, km.dur || 1.35));
+        kameOrb.visible = true;
+        kameOrb.scale.setScalar((0.22 + p * 0.92) * pulse);
+        kameBeamRoot.visible = false;
+        kameLight.intensity = 28 + p * 95;
+        camShake = Math.max(camShake, p * 0.16);
+        if (Math.random() < 0.65) {
+          const a = Math.random() * 6.283, r = 2.6 - p * 1.4;
+          vfx.spawnSpark(ox + Math.cos(a) * r, oy + (Math.random() - 0.5) * 1.6, oz + Math.sin(a) * r, -Math.cos(a) * 5.5, (Math.random() - 0.5) * 2, -Math.sin(a) * 5.5, 0.25);
+        }
+      } else {
+        const len = 95;
+        kameOrb.visible = true;
+        kameOrb.scale.setScalar(1.35 * pulse);
+        kameBeamRoot.visible = true;
+        kameBeamRoot.rotation.set(-pitch, yaw, 0, 'YXZ');
+        kameCore.scale.set(pulse, pulse, len);
+        kameOuter.scale.set(1.15 * pulse, 1.15 * pulse, len);
+        kameImpact.position.set(0, 0, len * 0.72);
+        kameImpact.scale.setScalar(1.25 * pulse);
+        const tNow = performance.now() * 0.008;
+        for (let i = 0; i < kameRings.length; i++) {
+          const u = (tNow + i / kameRings.length) % 1;
+          kameRings[i].position.set(0, 0, 2.5 + u * (len * 0.72));
+          kameRings[i].scale.setScalar(0.85 + Math.sin(u * Math.PI) * 0.9);
+          kameRings[i].rotation.z = tNow * 3 + i;
+        }
+        kameLight.intensity = 160 * pulse;
+        camShake = Math.max(camShake, 0.35);
+      }
     } else {
-      kameMesh.visible = false;
+      kameGroup.visible = false;
+      kameLight.intensity = 0;
     }
 
     vfx.step(cdt);
