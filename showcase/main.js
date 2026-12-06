@@ -994,6 +994,14 @@ const playDemo = createGameBridge(scene, camera, controls, renderer.domElement, 
 });
 const playBtn = document.getElementById('play-btn');
 if (playBtn) playBtn.onclick = () => playDemo.toggle();
+const camBtn = document.getElementById('cam-btn');
+if (camBtn) camBtn.onclick = () => playDemo.cycleCam();
+const radioBtn = document.getElementById('radio-btn');
+if (radioBtn) radioBtn.onclick = () => playDemo.nextRadio();
+const skyNames = Object.keys(SKIES);
+let skyIdx = 0;
+const skyBtn = document.getElementById('sky-btn');
+if (skyBtn) skyBtn.onclick = () => { skyIdx = (skyIdx + 1) % skyNames.length; setSky(skyNames[skyIdx]); skyBtn.textContent = skyNames[skyIdx].split(' ')[0]; };
 
 function frame() {
   if (++cullTick % 15 === 0) cullNear();

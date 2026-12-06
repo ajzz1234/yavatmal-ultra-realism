@@ -10,7 +10,7 @@
   .ms { font-family: "Material Symbols Rounded"; font-weight: normal; font-style: normal; line-height: 1; display: inline-block; }
   html, body { margin: 0; height: 100%; background: #120f0c; overflow: hidden; font: 500 13px/1.4 var(--font); color: var(--ink); touch-action: none; -webkit-user-select: none; user-select: none; }
   canvas { display: block; }
-  #hud { position: fixed; left: 14px; top: 14px; max-width: min(370px, calc(100vw - 28px)); background: var(--bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.12); border-radius: 14px; padding: 10px 12px; transition: opacity 0.25s; z-index: 30; }
+  #hud { position: fixed; left: 14px; top: 14px; max-width: min(480px, calc(100vw - 24px)); background: var(--bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.12); border-radius: 14px; padding: 9px 11px; transition: opacity 0.25s; z-index: 30; }
   body.libre #hud { left: auto; right: 14px; }
   /* Original game #roam HUD styles */
   #roam { display: none; position: fixed; left: 14px; top: 14px; z-index: 22; width: 210px; pointer-events: none; }
@@ -45,7 +45,17 @@
   #heli-hud .pv { display: flex; align-items: center; gap: 6px; }
   #heli-hud .pv i { display: block; width: 70px; height: 7px; border-radius: 4px; background: rgba(255,255,255,.2); overflow: hidden; }
   #heli-hud .pv b { display: block; height: 100%; background: #7fe08a; }
-  #heli-btns, #roam-manche, #roam-zone { display: none; }
+  #roam-zone { position: fixed; left: 0; top: 0; bottom: 0; width: 50%; z-index: 20; touch-action: none; display: none; }
+  #roam-manche { display: none; }
+  #roam-manche .stick { position: fixed; left: max(24px, env(safe-area-inset-left)); bottom: max(32px, env(safe-area-inset-bottom)); width: 112px; height: 112px; border-radius: 50%; background: rgba(255,255,255,.14); box-shadow: var(--rim); backdrop-filter: blur(6px); pointer-events: none; touch-action: none; display: grid; place-items: center; z-index: 22; }
+  #roam-manche .stick.actif { background: rgba(255,255,255,.24); }
+  #roam-manche .stick i { width: 46px; height: 46px; border-radius: 50%; background: rgba(255,255,255,.65); }
+  #roam-manche .btns { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: max(32px, env(safe-area-inset-bottom)); z-index: 24; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; pointer-events: auto; }
+  #heli-btns { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: max(32px, env(safe-area-inset-bottom)); z-index: 25; display: none; grid-template-columns: 1fr 1fr; gap: 10px; pointer-events: auto; }
+  #roam-manche button, #heli-btns button { width: 60px; height: 60px; padding: 0; border: 1px solid rgba(255,255,255,0.22); border-radius: 50%; background: rgba(18,14,10,0.74); backdrop-filter: blur(8px); color: #fff; font: 800 11px/1 var(--font); box-shadow: 0 4px 16px rgba(0,0,0,0.45); touch-action: none; }
+  #roam-manche button.on, #heli-btns button.on { background: var(--p); color: var(--on-p); border-color: var(--p); }
+  #roam-manche button[data-a="nos"].on { background: #38e8ff; color: #00201e; border-color: #38e8ff; }
+  /* Media & Touch-UI visibility rules MUST come AFTER base display:none rules so heli/jetpack/roof states switch cleanly */
   @media (pointer: coarse) {
     body.libre #roam-manche { display: block; }
     body.libre #roam-zone { display: block; }
@@ -56,15 +66,10 @@
   body.touch-ui.libre #roam-zone { display: block; }
   body.touch-ui.heli #roam-manche .btns { display: none; }
   body.touch-ui.heli #heli-btns { display: grid; }
-  #roam-zone { position: fixed; left: 0; top: 0; bottom: 0; width: 50%; z-index: 20; touch-action: none; }
-  #roam-manche .stick { position: fixed; left: max(24px, env(safe-area-inset-left)); bottom: max(32px, env(safe-area-inset-bottom)); width: 112px; height: 112px; border-radius: 50%; background: rgba(255,255,255,.14); box-shadow: var(--rim); backdrop-filter: blur(6px); pointer-events: none; touch-action: none; display: grid; place-items: center; z-index: 22; }
-  #roam-manche .stick.actif { background: rgba(255,255,255,.24); }
-  #roam-manche .stick i { width: 46px; height: 46px; border-radius: 50%; background: rgba(255,255,255,.65); }
-  #roam-manche .btns { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: max(32px, env(safe-area-inset-bottom)); z-index: 24; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; pointer-events: auto; }
-  #heli-btns { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: max(32px, env(safe-area-inset-bottom)); z-index: 24; display: none; grid-template-columns: 1fr 1fr; gap: 10px; pointer-events: auto; }
-  #roam-manche button, #heli-btns button { width: 60px; height: 60px; padding: 0; border: 1px solid rgba(255,255,255,0.22); border-radius: 50%; background: rgba(18,14,10,0.74); backdrop-filter: blur(8px); color: #fff; font: 800 11px/1 var(--font); box-shadow: 0 4px 16px rgba(0,0,0,0.45); touch-action: none; }
-  #roam-manche button.on, #heli-btns button.on { background: var(--p); color: var(--on-p); border-color: var(--p); }
-  #roam-manche button[data-a="nos"].on { background: #38e8ff; color: #00201e; border-color: #38e8ff; }
+  #radio-toast { position: fixed; left: 50%; top: 14px; transform: translateX(-50%) translateY(-12px); z-index: 35; background: rgba(16,13,10,0.82); backdrop-filter: blur(10px); border: 1px solid rgba(255,184,56,0.35); border-radius: 999px; padding: 7px 16px; display: flex; align-items: center; gap: 8px; opacity: 0; pointer-events: none; transition: opacity 0.25s, transform 0.25s; }
+  #radio-toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #radio-toast span { font-size: 11px; font-weight: 700; color: var(--acc); text-transform: uppercase; letter-spacing: 0.06em; }
+  #radio-toast b { font-size: 12.5px; color: #fff8ee; }
   @media (max-width: 600px) {
     #roam { width: 156px; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); }
     #roam .argent { font-size: 18px; }
@@ -100,7 +105,7 @@
   .dbz-call.on { opacity: 1; transform: translateX(-50%) scale(1); }
   .dbz-call.on.fire { color: #fff9c4; text-shadow: 0 0 26px #38e8ff, 0 0 54px #009dff, 0 4px 16px #000; transform: translateX(-50%) scale(1.16); }
   #hud.min #hud-body { display: none; }
-  .hud-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .hud-head { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
   #hud h1 { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: 0.02em; }
   #stats { font-size: 11px; opacity: 0.72; font-variant-numeric: tabular-nums; margin-right: auto; }
   #toggle { padding: 3px 8px; font-size: 11px; }
@@ -119,11 +124,15 @@
 </head>
 <body>
 <div id="load">Loading Yavatmal…</div>
+<div id="radio-toast"><span>FM</span><b></b></div>
 <div id="hud">
   <div class="hud-head">
-    <h1>Yavatmal · Postal Ground</h1>
+    <h1>Yavatmal</h1>
     <span id="stats"></span>
     <button id="play-btn">▶ Play Game</button>
+    <button id="cam-btn" title="Switch Camera Angle (V)">Cam</button>
+    <button id="sky-btn" title="Cycle Weather / Time of Day">Sky</button>
+    <button id="radio-btn" title="Switch FM Radio Station (R)">Radio</button>
     <button id="touch-btn" onclick="document.body.classList.toggle('touch-ui'); this.classList.toggle('on', document.body.classList.contains('touch-ui'));">Touch</button>
     <button id="toggle" onclick="document.getElementById('hud').classList.toggle('min'); this.textContent = document.getElementById('hud').classList.contains('min') ? 'Controls' : 'Hide';">Hide</button>
   </div>

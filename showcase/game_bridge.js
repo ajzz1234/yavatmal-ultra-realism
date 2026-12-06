@@ -3,6 +3,7 @@
 // Gunship, Sports, MotosFixes, Sound) and renders EVERY entity, vehicle, NPC, combat move, spark, fire,
 // explosion/blast, rocket, tank, and helicopter in our AAA Three.js WebGPU + TSL scene!
 import * as THREE from 'three/webgpu';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { World, genre } from '../src/world.js';
 import { Ville, FUSEES, ARMOURY } from '../src/ville.js';
 import { Acteurs } from '../src/acteurs.js';
@@ -76,55 +77,94 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   kameMesh.visible = false;
   scene.add(kameMesh);
 
-  // Build Tank & Gunship 3D models
-  function buildSpecialVehicles() {
-    // Army Tank
+  // Build High-Detail PBR Army Main Battle Tank & Real 3D GLB Armed Helicopters
+  async function buildSpecialVehicles() {
+    // High-detail PBR Main Battle Tank (Poly Haven brushed concrete/metal normal+roughness, sloped armor, 12 road wheels, reactive blocks, cupola, 120mm cannon)
     tankGroup = new THREE.Group();
-    const olive = new THREE.MeshStandardNodeMaterial({ color: 0x465239, roughness: 0.72, metalness: 0.25 });
-    const dark = new THREE.MeshStandardNodeMaterial({ color: 0x1b1c1a, roughness: 0.88 });
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.15, 6.4), olive);
+    const tl = new THREE.TextureLoader();
+    const nMap = tl.load('assets/tex/brushed_concrete_nor.jpg'); nMap.wrapS = nMap.wrapT = THREE.RepeatWrapping;
+    const rMap = tl.load('assets/tex/brushed_concrete_rough.jpg'); rMap.wrapS = rMap.wrapT = THREE.RepeatWrapping;
+    const olive = new THREE.MeshStandardNodeMaterial({ color: 0x4b583d, normalMap: nMap, normalScale: new THREE.Vector2(0.8, 0.8), roughnessMap: rMap, roughness: 0.72, metalness: 0.35 });
+    const armorDark = new THREE.MeshStandardNodeMaterial({ color: 0x35402b, roughness: 0.65, metalness: 0.45 });
+    const dark = new THREE.MeshStandardNodeMaterial({ color: 0x191b1a, roughness: 0.85, metalness: 0.4 });
+    const gunMetal = new THREE.MeshStandardNodeMaterial({ color: 0x2a2d2e, roughness: 0.38, metalness: 0.85 });
+    const headGlow = new THREE.MeshStandardNodeMaterial({ color: 0xfff4d0, emissive: 0xffdf99, emissiveIntensity: 1.4 });
+    const tailGlow = new THREE.MeshStandardNodeMaterial({ color: 0xaa1010, emissive: 0xff1808, emissiveIntensity: 1.0 });
+
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(3.15, 0.95, 6.2), olive);
     hull.position.y = 0.95; hull.castShadow = true; hull.receiveShadow = true; tankGroup.add(hull);
-    for (const sx of [-1.45, 1.45]) {
-      const tr = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.95, 6.6), dark);
-      tr.position.set(sx, 0.5, 0); tr.castShadow = true; tankGroup.add(tr);
+    // Sloped front glacis plate + rear engine deck
+    const glacis = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.45, 1.5), armorDark);
+    glacis.position.set(0, 0.92, 3.35); glacis.rotation.x = 0.42; glacis.castShadow = true; tankGroup.add(glacis);
+    // Side skirts + 6 road wheels per side
+    for (const sx of [-1.52, 1.52]) {
+      const track = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.86, 6.55), dark);
+      track.position.set(sx, 0.46, 0); track.castShadow = true; tankGroup.add(track);
+      const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.52, 6.4), armorDark);
+      skirt.position.set(sx + Math.sign(sx) * 0.30, 0.86, 0); skirt.castShadow = true; tankGroup.add(skirt);
+      for (let w = -2.4; w <= 2.41; w += 0.96) {
+        const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.68, 12).rotateZ(Math.PI / 2), gunMetal);
+        wh.position.set(sx, 0.38, w); tankGroup.add(wh);
+      }
+      // Headlights & taillights
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.08), headGlow); hl.position.set(sx * 0.72, 1.24, 3.25); tankGroup.add(hl);
+      const tlM = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.12, 0.08), tailGlow); tlM.position.set(sx * 0.72, 1.20, -3.14); tankGroup.add(tlM);
     }
+    // Turret with ERA reactive armor blocks, commander cupola, coax MG & 120mm cannon + bore evacuator
     tankTurret = new THREE.Group();
-    tankTurret.position.set(0, 1.85, -0.2);
-    const tur = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.85, 2.9), olive);
-    tur.castShadow = true; tankTurret.add(tur);
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 4.6, 10).rotateX(Math.PI / 2), dark);
-    barrel.position.set(0, 0.08, 3.2); barrel.castShadow = true; tankTurret.add(barrel);
+    tankTurret.position.set(0, 1.78, -0.15);
+    const tur = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.78, 3.05), olive); tur.castShadow = true; tankTurret.add(tur);
+    const cheekL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.65, 1.4), armorDark); cheekL.position.set(-1.1, 0, 0.9); cheekL.rotation.y = 0.35; tankTurret.add(cheekL);
+    const cheekR = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.65, 1.4), armorDark); cheekR.position.set(1.1, 0, 0.9); cheekR.rotation.y = -0.35; tankTurret.add(cheekR);
+    const cupola = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.28, 12), armorDark); cupola.position.set(-0.45, 0.50, -0.35); tankTurret.add(cupola);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.125, 4.9, 12).rotateX(Math.PI / 2), gunMetal);
+    barrel.position.set(0, 0.06, 3.45); barrel.castShadow = true; tankTurret.add(barrel);
+    const evac = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.85, 12).rotateX(Math.PI / 2), armorDark);
+    evac.position.set(0, 0.06, 2.85); tankTurret.add(evac);
     tankGroup.add(tankTurret);
     tankGroup.visible = false;
     scene.add(tankGroup);
 
-    // Natraj Armed Helicopter + Enemy Army Chopper
-    const makeHeli = (colorHex) => {
+    // Real 3D PBR Helicopter GLB (`gunship_heli.glb`) for Natraj Gunship & Enemy Army Chopper!
+    const loadRealHeli = async (tintHex) => {
       const hg = new THREE.Group();
-      const hMat = new THREE.MeshStandardNodeMaterial({ color: colorHex, roughness: 0.38, metalness: 0.45 });
-      const hGlass = new THREE.MeshPhysicalNodeMaterial({ color: 0x0e1820, roughness: 0.04, envMapIntensity: 2.0 });
-      const fuse = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.7, 5.2), hMat);
-      fuse.position.y = 1.6; fuse.castShadow = true; hg.add(fuse);
-      const cock = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.1, 1.8), hGlass);
-      cock.position.set(0, 1.8, 2.4); hg.add(cock);
-      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.48, 5.8), hMat);
-      tail.position.set(0, 1.9, -5.0); hg.add(tail);
-      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.6, 0.9), hMat);
-      fin.position.set(0, 2.4, -7.7); hg.add(fin);
-      for (const sx of [-1.05, 1.05]) {
-        const skid = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 4.2, 6).rotateX(Math.PI / 2), dark);
-        skid.position.set(sx, 0.12, 0.2); hg.add(skid);
+      let rot = null;
+      try {
+        const gltf = await new GLTFLoader().loadAsync('assets/models/gunship_heli.glb');
+        const root = gltf.scene;
+        const box = new THREE.Box3().setFromObject(root), sz = box.getSize(new THREE.Vector3());
+        const sc = 9.5 / Math.max(sz.z, sz.x, 1);
+        root.scale.setScalar(sc);
+        root.position.y = -box.min.y * sc;
+        const tint = new THREE.Color(tintHex);
+        root.traverse((o) => {
+          if (o.isMesh) {
+            o.castShadow = true; o.receiveShadow = true;
+            if (o.material) {
+              o.material = o.material.clone();
+              o.material.roughness = Math.min(o.material.roughness ?? 0.5, 0.34);
+              o.material.metalness = Math.max(o.material.metalness ?? 0.1, 0.35);
+              if (tintHex !== 0xffffff) o.material.color.multiply(tint);
+            }
+          }
+          if (/rotor|blade/i.test(o.name) && !rot) rot = o;
+        });
+        hg.add(root);
+      } catch {
+        const hMat = new THREE.MeshStandardNodeMaterial({ color: tintHex, roughness: 0.38, metalness: 0.45 });
+        const fuse = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.7, 5.2), hMat); fuse.position.y = 1.6; hg.add(fuse);
       }
-      const rot = new THREE.Group();
-      rot.position.set(0, 2.75, 0.2);
-      rot.add(new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.05, 0.32), dark), new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.05, 10.5), dark));
-      hg.add(rot);
+      if (!rot) {
+        rot = new THREE.Group(); rot.position.set(0, 2.9, 0.2);
+        rot.add(new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.05, 0.32), dark), new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.05, 10.5), dark));
+        hg.add(rot);
+      }
       hg.visible = false;
       scene.add(hg);
       return { hg, rot };
     };
-    const h1 = makeHeli(0x2b382c); heliGroup = h1.hg; heliRotor = h1.rot;
-    const h2 = makeHeli(0x282d34); enemyHeliGroup = h2.hg; enemyHeliRotor = h2.rot;
+    const h1 = await loadRealHeli(0xd0dfd0); heliGroup = h1.hg; heliRotor = h1.rot;
+    const h2 = await loadRealHeli(0x9ea8b8); enemyHeliGroup = h2.hg; enemyHeliRotor = h2.rot;
 
     // ------------------------------------------------------------------ Sports (Football, Cricket Ball, Bat Pickups), Jetpack Pickups, Held Weapons, Armoury Beacon
     const makeFootTex = () => {
@@ -225,7 +265,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
         for (const m of trafficFleets[k].meshes) m.visible = false;
       } catch (e) { console.warn('bridge traffic', k, e); }
     }
-    buildSpecialVehicles();
+    await buildSpecialVehicles();
   }
 
   // Acquire an articulated 3D actor rig from the pool for this frame
@@ -264,7 +304,17 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     sound = new Sound();
     sound.world = world;
     sound.voixOn = true;
-    sound.radioOn = false;
+    sound.radioOn = true;
+    let radioTimer = 0;
+    sound.onRadio = (titre, station) => {
+      const box = document.getElementById('radio-toast');
+      if (!box) return;
+      box.querySelector('span').textContent = station || 'Yavatmal FM';
+      box.querySelector('b').textContent = titre || '';
+      box.classList.add('on');
+      clearTimeout(radioTimer);
+      radioTimer = setTimeout(() => box.classList.remove('on'), 4200);
+    };
     world.son = sound;
 
     ville = new Ville(gl, { shadowSize: 256 });
@@ -326,11 +376,13 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       return { genre: 'car', nom: 'car', len: 0.9 };
     };
 
-    // Keyboard listeners matching src/main.js
+    // Keyboard listeners matching src/main.js (+ R for Radio, V for Camera Angle)
     addEventListener('keydown', (e) => {
       if (!active) return;
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
       if (e.key === 'Escape') { stop(); return; }
+      if ((e.key === 'r' || e.key === 'R') && !e.repeat) { nextRadio(); return; }
+      if ((e.key === 'v' || e.key === 'V') && !e.repeat) { cycleCam(); return; }
       keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key);
       if (!sound.started) { sound.start(); sound.started = true; }
     });
@@ -389,6 +441,21 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     onToggle(false);
   }
 
+  // 3 Cinematic Camera Angles (0: GTA Chase, 1: Wide Cinematic, 2: First-Person / Handlebar) + FM Radio control
+  let camAngle = 0;
+  function cycleCam() {
+    camAngle = (camAngle + 1) % 3;
+    if (roam) roam.zoom = camAngle === 1 ? 1.65 : 1.0;
+    const btn = document.getElementById('cam-btn');
+    if (btn) btn.textContent = camAngle === 0 ? 'Cam' : camAngle === 1 ? 'Wide' : '1st P';
+  }
+  function nextRadio() {
+    if (!sound) return;
+    if (!sound.started) { sound.start(); sound.started = true; }
+    sound.radioOn = true;
+    sound.radioSuivant();
+  }
+
   // ------------------------------------------------------------------ Per-frame 1-to-1 sync to Three.js WebGPU
   const tmpAt = {};
   let smokeTimer = 0;
@@ -404,19 +471,30 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     roam.son(cdt);
     roam.ecran();
 
-    // 2. Sync Three.js WebGPU camera directly from roam.camera(cdt) + dynamic crash/explosion camera shake
+    // 2. Sync Three.js WebGPU camera directly from roam.camera(cdt) + 1st-person mode + dynamic crash/explosion shake
     const camState = roam.camera(cdt);
     if (camState && camState.pos && camState.f) {
       camShake = Math.max(0, camShake - cdt * 1.4);
       const totalShake = camShake + (roam.bosse > 0 ? roam.bosse * 0.14 : 0);
       const sx = totalShake > 0.005 ? (Math.random() - 0.5) * totalShake : 0;
       const sy = totalShake > 0.005 ? (Math.random() - 0.5) * totalShake : 0;
-      camera.position.set(camState.pos[0] + sx, camState.pos[1] + sy, camState.pos[2]);
-      const lx = camState.pos[0] + camState.f[0] * 25;
-      const ly = camState.pos[1] + camState.f[1] * 25;
-      const lz = camState.pos[2] + camState.f[2] * 25;
-      camera.lookAt(lx, ly, lz);
-      controls.target.set(lx, ly, lz);
+      if (camAngle === 2 && roam.mode !== 'heli') {
+        const v = roam.mode === 'moto' ? roam.moto : roam.mode === 'auto' ? roam.auto : roam.j;
+        const yaw = roam.mode === 'pied' ? roam.cam.yaw : v.th;
+        const fx = Math.sin(yaw), fz = Math.cos(yaw);
+        const ey = (v.y || v.hy || 0) + (roam.mode === 'pied' ? 1.62 : 1.42);
+        camera.position.set(v.x + fx * 0.24 + sx, ey + sy, v.z + fz * 0.24);
+        const lx = v.x + fx * 22, ly = ey - Math.sin(roam.cam.pitch || 0) * 8, lz = v.z + fz * 22;
+        camera.lookAt(lx, ly, lz);
+        controls.target.set(lx, ly, lz);
+      } else {
+        camera.position.set(camState.pos[0] + sx, camState.pos[1] + sy, camState.pos[2]);
+        const lx = camState.pos[0] + camState.f[0] * 25;
+        const ly = camState.pos[1] + camState.f[1] * 25;
+        const lz = camState.pos[2] + camState.f[2] * 25;
+        camera.lookAt(lx, ly, lz);
+        controls.target.set(lx, ly, lz);
+      }
     }
 
     // 3. Sync ALL 1-to-1 Original Photogrammetry 3D Characters (Hero + Rider + Police + Army + Dada + 8 Indian Crowds!)
@@ -622,7 +700,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   }
 
   return {
-    start, stop, step,
+    start, stop, step, cycleCam, nextRadio,
     toggle: () => (active ? stop() : start()),
     isActive: () => active,
     getSpeedBlur: () => {
