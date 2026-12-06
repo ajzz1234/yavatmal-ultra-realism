@@ -134,15 +134,15 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     tankGroup.visible = false;
     scene.add(tankGroup);
 
-    // Real 3D PBR Helicopter GLB (`gunship_heli.glb`) for Natraj Gunship & Enemy Army Chopper!
+    // Real 3D PBR AH-64 Apache Attack Gunship GLB (`gunship_heli.glb`) with spinning Main Rotor + Tail Rotor!
     const loadRealHeli = async (tintHex) => {
       const hg = new THREE.Group();
-      let rot = null;
+      let rot = null, tailRot = null;
       try {
-        const gltf = await new GLTFLoader().loadAsync('assets/models/gunship_heli.glb');
+        const gltf = await new GLTFLoader().loadAsync('assets/models/gunship_heli.glb?v=2');
         const root = gltf.scene;
         const box = new THREE.Box3().setFromObject(root), sz = box.getSize(new THREE.Vector3());
-        const sc = 9.5 / Math.max(sz.z, sz.x, 1);
+        const sc = 11.5 / Math.max(sz.z, sz.x, 1);
         root.scale.setScalar(sc);
         root.position.y = -box.min.y * sc;
         const tint = new THREE.Color(tintHex);
@@ -151,12 +151,14 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
             o.castShadow = true; o.receiveShadow = true;
             if (o.material) {
               o.material = o.material.clone();
-              o.material.roughness = Math.min(o.material.roughness ?? 0.5, 0.34);
-              o.material.metalness = Math.max(o.material.metalness ?? 0.1, 0.35);
+              o.material.roughness = Math.min(o.material.roughness ?? 0.5, 0.36);
+              o.material.metalness = Math.max(o.material.metalness ?? 0.15, 0.42);
               if (tintHex !== 0xffffff) o.material.color.multiply(tint);
             }
           }
-          if (/rotor|blade/i.test(o.name) && !rot) rot = o;
+          if (o.name === 'Rotor') rot = o;
+          else if (o.name === 'Back_Rotor') tailRot = o;
+          else if (/rotor|blade/i.test(o.name) && !rot && !/back|tail/i.test(o.name)) rot = o;
         });
         hg.add(root);
       } catch {
@@ -168,12 +170,13 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
         rot.add(new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.05, 0.32), dark), new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.05, 10.5), dark));
         hg.add(rot);
       }
+      hg.userData.tailRot = tailRot;
       hg.visible = false;
       scene.add(hg);
-      return { hg, rot };
+      return { hg, rot, tailRot };
     };
-    const h1 = await loadRealHeli(0xd0dfd0); heliGroup = h1.hg; heliRotor = h1.rot;
-    const h2 = await loadRealHeli(0x9ea8b8); enemyHeliGroup = h2.hg; enemyHeliRotor = h2.rot;
+    const h1 = await loadRealHeli(0xffffff); heliGroup = h1.hg; heliRotor = h1.rot;
+    const h2 = await loadRealHeli(0x98a6b8); enemyHeliGroup = h2.hg; enemyHeliRotor = h2.rot;
 
     // ------------------------------------------------------------------ Sports (Football, Cricket Ball, Bat Pickups), Jetpack Pickups, Held Weapons, Armoury Beacon
     const makeFootTex = () => {
@@ -972,6 +975,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       heliGroup.position.set(g.x, g.y, g.z);
       heliGroup.rotation.set(g.tang || 0, g.th || 0, g.roul || 0, 'YXZ');
       if (heliRotor) heliRotor.rotation.y += cdt * (2 + (g.om || 0) * 28);
+      if (heliGroup.userData.tailRot) heliGroup.userData.tailRot.rotation.x += cdt * (3 + (g.om || 0) * 34);
     } else if (heliGroup) heliGroup.visible = false;
     if (enemyHeliGroup && forces && forces.heli) {
       const eh = forces.heli;
@@ -979,6 +983,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       enemyHeliGroup.position.set(eh.x, eh.y, eh.z);
       enemyHeliGroup.rotation.set(eh.pitch || 0, eh.th || 0, eh.roll || 0, 'YXZ');
       if (enemyHeliRotor) enemyHeliRotor.rotation.y += cdt * 26;
+      if (enemyHeliGroup.userData.tailRot) enemyHeliGroup.userData.tailRot.rotation.x += cdt * 32;
     } else if (enemyHeliGroup) enemyHeliGroup.visible = false;
 
     // 6b. Sync Football, Cricket Ball, Bat Pickups, Jetpack Pickups, Armoury Beacon & Held Weapons!

@@ -4,6 +4,7 @@
 // Natraj Studio, Collectorate, Shivtirth, Mandir, Masjid & Postal Ground from src/ville.js
 // directly into Three.js WebGPU PBR meshes with Poly Haven normal/roughness maps and wet reflections.
 import * as THREE from 'three/webgpu';
+import { positionWorld, normalWorld, fract, smoothstep, mix, vec3, float, abs, max, attribute } from 'three/tsl';
 
 // Material IDs from src/ville.js:
 // 0 plain, 1 house, 2 shop, 3 gov, 4 roof, 5 sign, 6 rail, 7 leaf, 8 lamp, 9 metal, 10 bronze,
@@ -106,10 +107,31 @@ export function buildVille3D(scene, ville, mats) {
     normalMap: mats.wallNor || null,
     normalScale: new THREE.Vector2(1.15, 1.15),
     roughnessMap: mats.wallRough || null,
-    roughness: 0.88,
-    metalness: 0.04,
+    roughness: 0.86,
+    metalness: 0.05,
     side: THREE.DoubleSide,
   });
+  // Procedural TSL multi-story reflective windows + floor cornice lines + ground-contact AO on all building facades!
+  {
+    const wp = positionWorld;
+    const nw = normalWorld;
+    const isWall = smoothstep(0.45, 0.75, float(1.0).sub(abs(nw.y)));
+    const hCoord = mix(wp.x, wp.z, smoothstep(0.4, 0.6, abs(nw.x)));
+    const fx = fract(hCoord.mul(0.36));
+    const fy = fract(wp.y.mul(0.31));
+    const aboveGround = smoothstep(2.4, 2.7, wp.y);
+    const winX = smoothstep(0.18, 0.22, fx).mul(smoothstep(0.82, 0.78, fx));
+    const winY = smoothstep(0.28, 0.33, fy).mul(smoothstep(0.76, 0.71, fy));
+    const isWin = isWall.mul(aboveGround).mul(winX).mul(winY);
+    const slabLine = isWall.mul(aboveGround).mul(smoothstep(0.06, 0.01, abs(fy.sub(0.04))));
+    const baseAO = mix(float(0.72), float(1.0), smoothstep(0.0, 2.2, wp.y));
+    const vCol = attribute('color', 'vec3');
+    const wallCol = vCol.mul(baseAO).mul(mix(float(1.0), float(0.76), slabLine));
+    const glassCol = vec3(0.07, 0.11, 0.16);
+    wallMat.colorNode = mix(wallCol, glassCol, isWin);
+    wallMat.roughnessNode = mix(float(0.86), float(0.08), isWin);
+    wallMat.metalnessNode = mix(float(0.04), float(0.35), isWin);
+  }
 
   const stoneMat = new THREE.MeshStandardNodeMaterial({
     vertexColors: true,

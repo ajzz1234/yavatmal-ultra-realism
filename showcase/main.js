@@ -20,8 +20,8 @@ import { landmarkGeometry, signAtlas } from './landmarks.js';
 import { buildPostalGround } from './postalground.js';
 import { buildRealisticTrees, buildMedianShrubs } from './trees.js';
 import { Ville } from '../src/ville.js';
-import { buildVille3D } from './ville3d.js?v=1';
-import { createGameBridge } from './game_bridge.js?v=4';
+import { buildVille3D } from './ville3d.js?v=2';
+import { createGameBridge } from './game_bridge.js?v=5';
 
 // Dynamic TSL atmosphere/weather uniforms
 const uWetness = uniform(0.0);

@@ -523,10 +523,28 @@ function buildAcademie(B) {
     board(R, 414.2, 3.05, 4.9, 'adarsh');
     plein(R, top);
   }
-  // ---- the unfinished concrete block : Puja, Aasha, Kanhaiya, Parag Agro, and the Natraj studio a floor above
+  // ---- NATRAJ MUSIC ACADEMY COMPLEX : finished 4-storey commercial & recording studio building
   let roof = 0, Rc;
   {
-    const R = Rc = bloc('N', 427.5, 450, 20), top = roof = ossature(R, 4, 3.4, 0);
+    const R = Rc = bloc('N', 427.5, 450, 20), F = R.F, H = 4 * 3.4, top = roof = H + 0.16;
+    F.box(0, 0, 0, R.W, H, R.D, lin('#e5dcc8'), M.house, { front: M.shop, topMat: M.roof, topCol: CONC });
+    for (const x of [-R.W / 2 + 0.45, -R.W / 6, R.W / 6, R.W / 2 - 0.45]) F.box(x, 3.3, R.front + 0.14, 0.55, H - 3.3, 0.28, lin('#6e242a'), M.plain, { noSolid: true });
+    for (let f = 1; f <= 3; f++) {
+      const fy = f * 3.4;
+      F.box(0, fy - 0.12, R.front + 0.28, R.W + 0.3, 0.24, 0.65, lin('#c9bfa8'), M.stone, { noSolid: true });
+      for (let k = 0; k < 6; k++) {
+        const wx = -R.W / 2 + (k + 0.5) * (R.W / 6);
+        F.box(wx, fy + 0.75, R.front + 0.05, 2.3, 1.75, 0.08, lin('#1c2a38'), M.glass, { noSolid: true });
+        F.box(wx, fy + 0.75, R.front + 0.09, 0.08, 1.75, 0.04, lin('#b8bcc2'), M.metal, { noSolid: true });
+        F.box(wx, fy + 2.52, R.front + 0.24, 2.55, 0.12, 0.46, lin('#b8afa0'), M.stone, { noSolid: true });
+      }
+    }
+    F.box(0, H, -R.D / 2 + 0.2, R.W, 0.95, 0.32, lin('#d6ccb6'), M.stone, { noSolid: true });
+    F.box(-R.W / 2 + 0.2, H, 0, 0.32, 0.95, R.D, lin('#d6ccb6'), M.stone, { noSolid: true });
+    F.box(R.W / 2 - 0.2, H, 0, 0.32, 0.95, R.D, lin('#d6ccb6'), M.stone, { noSolid: true });
+    F.box(-R.W / 2 + 2.8, H, -R.D / 2 + 2.6, 4.2, 2.7, 3.8, lin('#dcd2be'), M.house, { topMat: M.roof, topCol: CONC });
+    F.box(0, H - 0.15, R.front + 0.22, R.W, 0.55, 0.26, lin('#4a0f1c'), M.plain, { noSolid: true });
+    board(R, 438.8, H + 0.4, 11.5, 'natraj1', 0.32);
     // Puja Cloth Centre : red frame round a cream shutter
     volet(R, 430.9, 3.4, 2.7, '#e9e2d0'); for (const e of [429.0, 432.8]) R.F.box(R.lx(e), 0, R.front + 0.12, 0.3, 3.1, 0.3, lin('#b3231c'), M.plain, { noSolid: true });
     R.F.box(R.lx(430.9), 2.95, R.front + 0.12, 4.0, 0.7, 0.3, lin('#b3231c'), M.plain, { noSolid: true }); board(R, 430.9, 3.0, 3.4, 'puja', 0.32);
@@ -1372,14 +1390,45 @@ function buildTown(B, rnd) {
     stBus(F, -18, 31, 1.5708); stBus(F, 14, 33, 1.5);
     hoarding(F, 24, 40, 'cotton', 8);
   }
-  // City Police Station
+  // City Police Station (Realistic 2-storey Maharashtra Police civic building)
   {
     const F = frame('police');
-    F.box(0, 0, 0, 26, 7.6, 13, lin('#e3d3ab'), M.gov, { seed: 0.83, topMat: M.roof, topCol: CONC });
-    F.box(0, 3.1, 7.4, 9, 0.35, 2.2, lin('#8a5a30'), M.plain, { bottom: true });
-    F.sign(0, 3.55, 8.52, 8.6, 8.6 * SH / SW, 'police'); F.box(0, 3.5, 8.35, 8.8, 1.75, 0.2, lin('#1b3f8f'));
-    F.box(0, 7.6, 6.4, 26.3, 0.55, 0.4, lin('#1b3f8f'));
-    flag(B, F, 9, 9.5, 0, 7);
+    const PBLUE = lin('#1b3f8f'), PRED = lin('#b32025'), PCREAM = lin('#e7dac0'), PTRIM = lin('#f2ece0');
+    F.box(0, 0, 0, 26.8, 0.55, 13.8, CONC, M.stone);
+    F.box(0, 0.55, 0, 26.0, 7.6, 13.0, PCREAM, M.gov, { seed: 0.83, topMat: M.roof, topCol: CONC });
+    F.box(0, 4.15, 6.65, 26.5, 0.24, 0.5, PTRIM, M.stone, { noSolid: true });
+    F.box(0, 8.15, 6.45, 26.6, 0.55, 0.42, PBLUE, M.plain, { noSolid: true });
+    F.box(0, 8.70, 6.45, 26.6, 0.22, 0.42, PRED, M.plain, { noSolid: true });
+    F.box(0, 8.15, -6.35, 26.4, 0.75, 0.35, PCREAM, M.stone, { noSolid: true });
+    F.box(0, 0, 8.2, 10.2, 0.38, 3.2, CONC, M.stone, { noSolid: true });
+    F.box(0, 0, 9.6, 8.2, 0.20, 0.9, CONC, M.stone, { noSolid: true });
+    for (const px of [-4.4, -1.7, 1.7, 4.4]) {
+      F.box(px, 0.38, 9.0, 0.48, 3.65, 0.48, PTRIM, M.stone);
+      F.box(px, 0.38, 9.0, 0.62, 0.24, 0.62, PBLUE, M.stone, { noSolid: true });
+    }
+    F.box(0, 4.0, 8.1, 10.4, 0.42, 3.5, PTRIM, M.stone, { bottom: true });
+    F.box(0, 0.55, 6.55, 3.0, 2.85, 0.14, lin('#4a2c1a'), M.plain, { noSolid: true });
+    F.box(0, 1.35, 6.63, 2.3, 1.5, 0.06, lin('#1c2a38'), M.glass, { noSolid: true });
+    for (const lx of [-2.4, 2.4]) F.ball(lx, 3.72, 8.8, 0.12, 0.14, 0.12, [1.0, 0.88, 0.55], M.lamp, 6, 4);
+    F.sign(0, 4.48, 9.95, 8.8, 8.8 * SH / SW, 'police');
+    F.box(0, 4.42, 9.78, 9.2, 1.85, 0.22, PBLUE, M.plain, { noSolid: true });
+    for (const fy of [1.25, 4.95]) {
+      for (const wx of [-10.6, -7.2, 7.2, 10.6]) {
+        F.box(wx, fy, 6.54, 2.1, 1.65, 0.08, lin('#1b2836'), M.glass, { noSolid: true });
+        for (const gx of [-0.55, 0, 0.55]) F.box(wx + gx, fy, 6.59, 0.05, 1.65, 0.04, DARK, M.metal, { noSolid: true });
+        F.box(wx, fy + 1.68, 6.76, 2.45, 0.14, 0.52, PTRIM, M.stone, { noSolid: true });
+      }
+      if (fy > 4.0) {
+        for (const wx of [-3.4, 0, 3.4]) {
+          F.box(wx, fy, 6.54, 2.1, 1.65, 0.08, lin('#1b2836'), M.glass, { noSolid: true });
+          F.box(wx, fy + 1.68, 6.76, 2.45, 0.14, 0.52, PTRIM, M.stone, { noSolid: true });
+        }
+      }
+    }
+    F.cyl(-8.5, 8.15, -2.5, 0.14, 0.06, 7.5, lin('#8a9096'), M.metal, 8);
+    F.ball(-8.5, 15.8, -2.5, 0.16, 0.16, 0.16, [1.0, 0.15, 0.1], M.lamp, 6, 4);
+    F.cyl(8.5, 8.15, -3.5, 0.95, 0.95, 1.5, lin('#1b1d20'), M.plain, 12);
+    flag(B, F, 9, 10.5, 0, 7.5);
   }
   { const F = frame('dccbank'); F.box(0, 0, 0, 22, 10.6, 13, lin('#efe3c6'), M.gov, { seed: 0.28, topMat: M.roof, topCol: CONC }); F.sign(0, 8.9, 6.7, 12, 12 * SH / SW, 'bank'); }
   { const F = frame('sbi'); F.box(0, 0, 0, 24, 10.6, 14, lin('#dfe6ee'), M.gov, { seed: 0.48, topMat: M.roof, topCol: CONC }); F.sign(0, 8.8, 7.2, 10, 10 * SH / SW, 'sbi'); }
