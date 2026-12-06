@@ -103,6 +103,10 @@
   #minimap { display: block; width: 100%; height: 104px; }
   body.touch-ui #minimap { height: 82px; }
   #street-name { padding: 4px 8px; font-size: 10.5px; font-weight: 700; color: var(--acc); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* In game, on a narrow window the controls bar (top right) is wide enough to cover the health / money / score panels (top left): put those under it */
+  @media (max-width: 860px) {
+    body.libre #roam, body.libre #score, body.carmode #score { top: 96px; }
+  }
   @media (max-width: 600px) {
     #roam { width: 156px; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); }
     #roam .argent { font-size: 18px; }

@@ -84,7 +84,16 @@ export function buildVille3D(scene, ville, mats) {
           else b.uv.push(px / sc, py / sc);
         }
       }
-      b.idx.push(base, base + 1, base + 2);
+      // The original city is wound the other way round from three.js (front = clockwise). With DoubleSide materials three then takes
+      // the visible side for a back face and flips its normal: ground and walls facing the sun got no sunlight and no shadows (flat,
+      // grey look). Wind each triangle so its front agrees with the normals the original gives it.
+      const P = b.p, q = base * 3;
+      const e1x = P[q + 3] - P[q], e1y = P[q + 4] - P[q + 1], e1z = P[q + 5] - P[q + 2];
+      const e2x = P[q + 6] - P[q], e2y = P[q + 7] - P[q + 1], e2z = P[q + 8] - P[q + 2];
+      const gx = e1y * e2z - e1z * e2y, gy = e1z * e2x - e1x * e2z, gz = e1x * e2y - e1y * e2x;
+      const N = b.n, sx = N[q] + N[q + 3] + N[q + 6], sy = N[q + 1] + N[q + 4] + N[q + 7], sz = N[q + 2] + N[q + 5] + N[q + 8];
+      if (gx * sx + gy * sy + gz * sz < 0) b.idx.push(base, base + 2, base + 1);
+      else b.idx.push(base, base + 1, base + 2);
     }
   }
 

@@ -291,8 +291,11 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     }
 
     // Shakti Armoury Door Beacon
-    armouryBeacon = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.15, 28).rotateX(-Math.PI / 2), glowCyan);
-    armouryBeacon.position.set(ARMOURY.doorX, 0.08, ARMOURY.doorZ);
+    // (own material: drawn over the paving without z-fighting; it sits on the raised forecourt, not at road level)
+    const beaconMat = glowCyan.clone(); beaconMat.depthWrite = false; beaconMat.polygonOffset = true; beaconMat.polygonOffsetFactor = -4; beaconMat.polygonOffsetUnits = -4;
+    armouryBeacon = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.15, 40).rotateX(-Math.PI / 2), beaconMat);
+    armouryBeacon.position.set(ARMOURY.doorX, 0.2, ARMOURY.doorZ);
+    armouryBeacon.renderOrder = 2;
     armouryBeacon.visible = false;
     scene.add(armouryBeacon);
 
@@ -1229,7 +1232,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     if (armouryBeacon) {
       armouryBeacon.visible = true;
       const sc = 1 + Math.sin(roam.temps * 4) * 0.12;
-      armouryBeacon.scale.set(sc, sc, 1);
+      armouryBeacon.scale.set(sc, 1, sc);      // the ring lies flat (XZ): scale it in X and Z, not Y
     }
     // Jetpack roaring flames when flying
     if (roam.mode === 'pied' && roam.jet && roam.jet.t > 0 && roam.j.y > 0.35 && smokeTimer === 0) {
