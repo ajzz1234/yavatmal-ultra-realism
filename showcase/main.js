@@ -148,8 +148,8 @@ function litWindowMat() {
   return m;
 }
 const M = {
-  soil: antiTile(pbr('brown_mud_dry', { color: 0xc89a72 })),
-  field: antiTile(pbr('brown_mud_dry', { color: 0xd69d6c })),
+  soil: antiTile(pbr('brown_mud_dry', { color: 0xe8b98a, roughness: 0.98 })),
+  field: antiTile(pbr('brown_mud_dry', { color: 0xffd0a0, roughness: 0.98 })),
   asphalt: roadWear(antiTile(pbr('asphalt_04', { color: 0x908e8a }), 0.19), false),
   route: roadWear(antiTile(pbr('asphalt_04', { color: 0x8e8c88 }), 0.19), true),
   lane: antiTile(pbr('concrete_pavement', { color: 0xc8bfb0 })),
@@ -172,6 +172,8 @@ const M = {
 };
 
 M.walls.slice(0, 4).forEach((m) => weather(m)); weather(M.walls[4], 0.6);
+M.field.roughnessMap = null; M.field.roughness = 0.98; M.field.normalScale.set(0.55, 0.55); M.field.envMapIntensity = 0.35;
+M.soil.roughnessMap = null; M.soil.roughness = 0.98; M.soil.normalScale.set(0.55, 0.55); M.soil.envMapIntensity = 0.35;
 
 // ------------------------------------------------------------------ a small mesh builder (world-scale UVs, vertex tint)
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
