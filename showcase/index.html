@@ -84,7 +84,21 @@
   #smash-score b { font-size: 18px; color: #ffb838; font-variant-numeric: tabular-nums; }
   #smash-score span { font-size: 11px; font-weight: 800; color: #ff6b4a; letter-spacing: 0.06em; }
   #map { display: none; position: fixed; left: 14px; bottom: 16px; width: 148px; border-radius: 12px; overflow: hidden; background: rgba(16,13,10,0.75); border: 1px solid rgba(255,255,255,0.15); z-index: 21; pointer-events: none; }
-  body.libre #map { display: block; }
+  body.libre #map, body.carmode #map { display: block; }
+  /* Original Car Smash Mode Score & Speedometer HUD */
+  #score { display: none; position: fixed; left: 14px; top: 14px; z-index: 25; background: rgba(16,13,10,0.76); backdrop-filter: blur(10px); border: 1px solid rgba(255,184,56,0.35); border-radius: 14px; padding: 10px 14px; min-width: 170px; pointer-events: none; }
+  body.carmode #score { display: grid; gap: 4px; }
+  #sc-total { font-size: 26px; font-weight: 800; color: #ffb838; line-height: 1; font-variant-numeric: tabular-nums; }
+  #sc-serie { display: flex; align-items: baseline; gap: 8px; opacity: 0; transition: opacity 0.2s; }
+  #sc-serie.on { opacity: 1; }
+  #sc-pts { font-size: 16px; font-weight: 800; color: #fff; }
+  #sc-mult { font-size: 14px; font-weight: 900; color: #ff6238; }
+  #sc-info { font-size: 11px; color: rgba(255,248,238,0.75); }
+  #sc-pop { font-size: 12px; font-weight: 800; color: #7be8ff; min-height: 15px; }
+  #speedo { display: none; position: fixed; right: 16px; bottom: 24px; z-index: 25; background: rgba(16,13,10,0.76); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.16); border-radius: 14px; padding: 8px 14px; text-align: right; pointer-events: none; }
+  body.carmode #speedo { display: block; }
+  #speedo b { font-size: 32px; font-weight: 800; color: #ffb838; font-variant-numeric: tabular-nums; line-height: 1; }
+  #speedo span { display: block; font-size: 11px; opacity: 0.75; }
   body.touch-ui #map { bottom: 158px; width: 112px; }
   #minimap { display: block; width: 100%; height: 104px; }
   body.touch-ui #minimap { height: 82px; }
@@ -145,6 +159,8 @@
 <div id="load">Loading Yavatmal…</div>
 <div id="eclair"></div>
 <div id="radio-toast"><span>FM</span><b></b></div>
+<div id="score"><div id="sc-total">0</div><div id="sc-serie"><span id="sc-pts"></span><span id="sc-mult"></span></div><div id="sc-info">Car Smash Mode · G Walk · B RX100</div><div id="sc-pop"></div></div>
+<div id="speedo"><b id="sp-kmh">0</b><span>km/h · Shift NOS</span></div>
 <div id="smash-score"><b>0</b><span>SMASH</span></div>
 <div id="map"><canvas id="minimap" width="148" height="104"></canvas><div id="street-name">Samata Maidan · Postal Ground</div></div>
 <div id="hud">

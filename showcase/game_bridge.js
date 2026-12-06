@@ -46,6 +46,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
 
   let initialized = false;
   let active = false;
+  let carMode = false; // true = Original 120Hz Car Drive / Burnout Crash & Score Mode; false = Tapori Free Roam!
 
   // Original game engine instances
   let world, ville, sound, crash, score, acteurs, rx100, sports, weapons, forces, fixes, roam;
@@ -327,7 +328,13 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     ville = new Ville(gl, { shadowSize: 256 });
     crash = new Crash({ gl, world, sound, Q });
     crash.on = true; // ALWAYS enable full crash physics, vehicle HP, fire & explosions!
-    score = new Score({ crash, hud: false });
+    score = new Score({ crash, hud: true });
+    score.onEvent = (ev) => { if (ev && sound && sound.say) sound.say(ev, ev !== 'choc_leger'); };
+    score.onFin = () => {
+      world.p.s = (world.p.s + 140) % MAP.L;
+      world.p.d = 1.95; world.p.v = 14;
+      if (crash.pb) { crash.pb.s = world.p.s; crash.pb.d = world.p.d; }
+    };
 
     // Populate Camera (8 modes) and Radio (5 stations + Music On/Off) dropdown menus
     const camMenu = document.getElementById('cam-menu');
@@ -428,8 +435,16 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       if (e.key === 'Escape') { stop(); return; }
       if ((e.key === 'r' || e.key === 'R') && !e.repeat) { nextRadio(); return; }
       if ((e.key === 'v' || e.key === 'V') && !e.repeat) { cycleCam(); return; }
-      if ((e.key === 'b' || e.key === 'B') && !e.repeat) { roam.entrer('moto'); return; }
-      if ((e.key === 'g' || e.key === 'G') && !e.repeat) { if (roam.mode !== 'pied') roam.descendre(); return; }
+      if ((e.key === 'b' || e.key === 'B') && !e.repeat) { exitCarMode('moto'); return; }
+      if ((e.key === 'g' || e.key === 'G') && !e.repeat) {
+        if (carMode) exitCarMode(null);
+        else if (roam.mode !== 'pied') roam.descendre();
+        return;
+      }
+      if ((e.key === 'c' || e.key === 'C') && !e.repeat && carMode) {
+        crash.on = !crash.on;
+        return;
+      }
       keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key);
       if (!sound.started) { sound.start(); sound.started = true; }
     });
@@ -461,8 +476,9 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   function stop() {
     if (!active) return;
     active = false;
+    carMode = false;
     controls.enabled = true;
-    document.body.classList.remove('libre');
+    document.body.classList.remove('libre', 'carmode');
     if (roam) {
       roam.actif = false;
       roam.hud.classList.remove('on');
@@ -509,21 +525,33 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     sound.radioSuivant();
   }
 
-  // Car Smash Mode: jumps straight into your car on B C Mor Marg with full Crash physics & live Smash Score!
+  // True 1-to-1 Original Car Mode (roam.actif = false, world.libre = false, 120Hz world.step + crash.step + Score!)
   async function enterSmashMode() {
     if (!active) await start();
     if (!roam) return;
-    const a = {};
-    world.road.at(815, a);
-    Object.assign(roam.auto, {
-      x: a.x + Math.cos(a.th) * 2.2, z: a.z - Math.sin(a.th) * 2.2, th: a.th,
-      v: 14, braquage: 0, hy: 0, hvy: 0, wrecked: false,
-      crashBody: crash ? crash.mkHeroBody() : null
-    });
-    roam.mode = 'auto';
-    roam.nos = 100;
+    if (carMode) { exitCarMode(null); return; }
+    carMode = true;
+    roam.actif = false;
+    roam.hud.classList.remove('on');
+    if (roam.invite) roam.invite.classList.remove('on');
+    document.body.classList.remove('libre');
+    document.body.classList.add('carmode');
+    world.libre = false;
+    world.p.s = 815; world.p.d = 1.95; world.p.v = 16; world.p.yaw = 0;
     crash.on = true;
-    roam.dire(['SMASH MODE ON! Ram traffic & build combo points!']);
+    if (crash.reset) crash.reset();
+    const sb = document.getElementById('smash-btn');
+    if (sb) { sb.textContent = 'Walk (G)'; sb.classList.add('on'); }
+    if (!sound.started) { sound.start(); sound.started = true; }
+  }
+
+  async function exitCarMode(vehicule = null) {
+    carMode = false;
+    document.body.classList.remove('carmode');
+    document.body.classList.add('libre');
+    const sb = document.getElementById('smash-btn');
+    if (sb) { sb.textContent = 'Car Mode'; sb.classList.remove('on'); }
+    if (roam) await roam.entrer(vehicule, false);
   }
 
   function addSmashPoints(pts, label = 'SMASH') {
@@ -545,7 +573,10 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     if (!mapCanvas) { mapCanvas = document.getElementById('minimap'); if (mapCanvas) mapCtx = mapCanvas.getContext('2d'); }
     if (!mapCtx) return;
     const W = mapCanvas.width, H = mapCanvas.height, cx = W / 2, cy = H / 2, scale = 0.72;
-    const rep = roam.repere();
+    const rep = carMode ? (() => {
+      const a = {}; world.road.at(world.p.s, a);
+      return { x: a.x + Math.cos(a.th) * world.p.d, z: a.z - Math.sin(a.th) * world.p.d, th: a.th + (world.p.yaw || 0), police: [] };
+    })() : roam.repere();
     mapCtx.clearRect(0, 0, W, H);
     mapCtx.fillStyle = '#181410'; mapCtx.fillRect(0, 0, W, H);
     mapCtx.save();
@@ -588,87 +619,155 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     const cdt = Math.min(dt, 0.05); // cap dt for rock-solid collision stability
     if (smashComboT > 0) { smashComboT -= cdt; if (smashComboT <= 0) smashCombo = 0; }
 
-    // 1. Step REAL original game simulation
-    world.step(cdt, { steer: 0, gas: 0, brake: 0, nos: false });
-    if (crash) crash.step(cdt);
-    roam.step(cdt);
-    roam.son(cdt);
-    roam.ecran();
-    drawMinimap();
+    // 1. Step REAL original game simulation (120Hz Car Smash Mode OR Free Roam!)
+    if (carMode) {
+      const steer = (keys.has('d') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('a') || keys.has('ArrowLeft') ? 1 : 0);
+      const gas = (keys.has('w') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('s') || keys.has('ArrowDown') ? 1 : 0);
+      const input = { steer, gas, brake: keys.has(' ') ? 1 : 0, nos: keys.has('Shift') || keys.has('n') };
+      let left = cdt;
+      while (left > 1e-5) {
+        const h = Math.min(left, 1 / 120);
+        world.step(h, input);
+        if (crash) crash.step(h, input);
+        if (sports) sports.step(h, null);
+        left -= h;
+      }
+      if (score && score.step) score.step(cdt);
+      const spEl = document.getElementById('sp-kmh');
+      if (spEl) spEl.textContent = Math.round(Math.abs(world.p.v) * 3.6);
+      drawMinimap();
 
-    // 2. Sync Three.js WebGPU camera across ALL 8 Original Camera Modes!
-    const camState = roam.camera(cdt);
-    const nomCam = CAM_MODES[camModeIdx];
-    if (nomCam === 'Explore') {
-      controls.update();
-    } else if (camState && camState.pos && camState.f) {
-      camShake = Math.max(0, camShake - cdt * 1.4);
-      const totalShake = camShake + (roam.bosse > 0 ? roam.bosse * 0.14 : 0);
-      const sx = totalShake > 0.005 ? (Math.random() - 0.5) * totalShake : 0;
-      const sy = totalShake > 0.005 ? (Math.random() - 0.5) * totalShake : 0;
-      const v = roam.mode === 'moto' ? roam.moto : roam.mode === 'auto' ? roam.auto : roam.j;
-      const yaw = roam.mode === 'pied' ? roam.cam.yaw : v.th;
-      const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = -Math.cos(yaw), rz = Math.sin(yaw);
-      const vy = v.y || v.hy || 0;
+      // Sync player car from world.p / crash.pb (exact 1-to-1 Car Mode position, yaw, pitch, roll!)
+      const pb = crash && crash.playerDyn && crash.pb ? crash.pb : null;
+      const ps = pb ? pb.s : world.p.s, pd = pb ? pb.d : world.p.d;
+      world.road.at(ps, tmpAt);
+      const px = tmpAt.x + Math.cos(tmpAt.th) * pd;
+      const pz = tmpAt.z - Math.sin(tmpAt.th) * pd;
+      const py = Math.max(0.03, pb ? (pb.y || 0) : 0);
+      const pyaw = tmpAt.th + (pb ? (pb.yaw || 0) : (world.p.yaw || 0));
+      const ppitch = pb ? (pb.pitch || 0) : (world.p.pitch || 0);
+      const proll = pb ? (pb.roll || 0) : (world.p.roll || 0);
 
-      if (nomCam === 'Bonnet' || nomCam === 'Bumper') {
-        const ey = vy + (nomCam === 'Bumper' ? 0.58 : (roam.mode === 'pied' ? 1.62 : 1.40));
-        const fwd = nomCam === 'Bumper' ? 1.35 : 0.35;
-        camera.position.set(v.x + fx * fwd + sx, ey + sy, v.z + fz * fwd);
-        const lx = v.x + fx * 25, ly = ey - Math.sin(roam.cam.pitch || 0) * 6, lz = v.z + fz * 25;
-        camera.lookAt(lx, ly, lz); controls.target.set(lx, ly, lz);
-      } else if (nomCam === 'Low chase') {
-        camera.position.set(v.x - fx * 3.8 + sx, vy + 0.92 + sy, v.z - fz * 3.8);
-        camera.lookAt(v.x + fx * 10, vy + 1.1, v.z + fz * 10); controls.target.set(v.x, vy + 1.1, v.z);
-      } else if (nomCam === 'Cinematic') {
-        const ang = roam.temps * 0.35;
-        camera.position.set(v.x + (rx * Math.cos(ang) - fx * 0.6) * 5.8 + sx, vy + 2.2 + sy, v.z + (rz * Math.cos(ang) - fz * 0.6) * 5.8);
-        camera.lookAt(v.x, vy + 1.2, v.z); controls.target.set(v.x, vy + 1.2, v.z);
-      } else if (nomCam === 'Drone') {
-        camera.position.set(v.x - fx * 14 + sx, vy + 26 + sy, v.z - fz * 14);
-        camera.lookAt(v.x + fx * 4, vy + 1, v.z + fz * 4); controls.target.set(v.x, vy + 1, v.z);
+      actorRenderer.resetFrame();
+      if (rxMesh) for (const m of rxMesh.meshes) m.visible = false;
+      if (carMesh) {
+        const d = new THREE.Object3D();
+        d.position.set(px, py, pz);
+        d.rotation.set(ppitch, pyaw, proll, 'YXZ');
+        d.updateMatrix();
+        for (const m of carMesh.meshes) { m.visible = true; m.setMatrixAt(0, d.matrix); m.instanceMatrix.needsUpdate = true; }
+      }
+
+      // Sync ALL 8 Camera Modes behind world.p!
+      const nomCam = CAM_MODES[camModeIdx];
+      if (nomCam === 'Explore') {
+        controls.update();
       } else {
-        camera.position.set(camState.pos[0] + sx, camState.pos[1] + sy, camState.pos[2]);
-        const lx = camState.pos[0] + camState.f[0] * 25;
-        const ly = camState.pos[1] + camState.f[1] * 25;
-        const lz = camState.pos[2] + camState.f[2] * 25;
-        camera.lookAt(lx, ly, lz); controls.target.set(lx, ly, lz);
-      }
-    }
-
-    // 3. Sync ALL 1-to-1 Original Photogrammetry 3D Characters (Hero + Rider + Police + Army + Dada + 8 Indian Crowds!)
-    actorRenderer.resetFrame();
-    const { gens } = roam.scene();
-    for (const g of gens) actorRenderer.drawActor(g);
-
-    // 4. Sync Player's Yamaha RX100 & Car (with AAA volumetric FBM fire & dark smoke when damaged!)
-    smokeTimer += cdt;
-    if (rxMesh && roam.moto) {
-      for (const m of rxMesh.meshes) m.visible = true;
-      rxMesh.set(0, roam.moto.x, (roam.moto.hy || 0) + 0.02, roam.moto.z, roam.moto.th, -roam.moto.penche);
-      rxMesh.commit();
-      if ((roam.moto.hp ?? 100) < 45 && smokeTimer > 0.08) {
-        if (roam.moto.wrecked) vfx.spawnFire(roam.moto.x, (roam.moto.hy || 0) + 0.5, roam.moto.z, (Math.random() - 0.5) * 0.6, 1.8, (Math.random() - 0.5) * 0.6, 1.4, 0.55);
-        vfx.spawnSmoke(roam.moto.x, (roam.moto.hy || 0) + 0.85, roam.moto.z, (Math.random() - 0.5) * 0.8, 2.1, (Math.random() - 0.5) * 0.8, 1.6, 1.4);
-      }
-    }
-    if (carMesh && roam.auto) {
-      for (const m of carMesh.meshes) m.visible = true;
-      // Apply real chassis suspension pitch (brake nose-dive / NOS squat) and roll from roam.voiture()!
-      const vo = roam.voiture ? roam.voiture() : null;
-      const cDummy = new THREE.Object3D();
-      cDummy.position.set(roam.auto.x, (roam.auto.hy || 0) + 0.03, roam.auto.z);
-      cDummy.rotation.set(vo ? (vo.pitch || 0) : 0, roam.auto.th, vo ? (vo.roll || 0) : 0, 'YXZ');
-      cDummy.updateMatrix();
-      for (const m of carMesh.meshes) { m.setMatrixAt(0, cDummy.matrix); m.instanceMatrix.needsUpdate = true; }
-      const cb = roam.auto.crashBody;
-      if ((roam.auto.wrecked || (cb && (cb.feu > 0 || cb.hp < 40))) && smokeTimer > 0.08) {
-        if (roam.auto.wrecked || (cb && cb.feu > 0)) {
-          vfx.spawnFire(roam.auto.x, (roam.auto.hy || 0) + 0.85, roam.auto.z, (Math.random() - 0.5) * 0.8, 2.4, (Math.random() - 0.5) * 0.8, 2.2, 0.6);
+        const fx = Math.sin(pyaw), fz = Math.cos(pyaw), rx = -Math.cos(pyaw), rz = Math.sin(pyaw);
+        camShake = Math.max(0, camShake - cdt * 1.4);
+        const sx = camShake > 0.005 ? (Math.random() - 0.5) * camShake : 0;
+        const sy = camShake > 0.005 ? (Math.random() - 0.5) * camShake : 0;
+        if (nomCam === 'Bonnet' || nomCam === 'Bumper') {
+          const ey = py + (nomCam === 'Bumper' ? 0.55 : 1.38), fwd = nomCam === 'Bumper' ? 1.8 : 0.45;
+          camera.position.set(px + fx * fwd + sx, ey + sy, pz + fz * fwd);
+          camera.lookAt(px + fx * 30, ey - 0.3, pz + fz * 30); controls.target.set(px + fx * 20, ey, pz + fz * 20);
+        } else if (nomCam === 'Low chase') {
+          camera.position.set(px - fx * 4.4 + sx, py + 1.05 + sy, pz - fz * 4.4);
+          camera.lookAt(px + fx * 12, py + 1.1, pz + fz * 12); controls.target.set(px, py + 1.1, pz);
+        } else if (nomCam === 'Cinematic') {
+          const ang = performance.now() * 0.0004;
+          camera.position.set(px + (rx * Math.cos(ang) - fx * 0.7) * 6.4 + sx, py + 2.3 + sy, pz + (rz * Math.cos(ang) - fz * 0.7) * 6.4);
+          camera.lookAt(px, py + 1.2, pz); controls.target.set(px, py + 1.2, pz);
+        } else if (nomCam === 'Drone') {
+          camera.position.set(px - fx * 16 + sx, py + 28 + sy, pz - fz * 16);
+          camera.lookAt(px + fx * 6, py + 1, pz + fz * 6); controls.target.set(px, py + 1, pz);
+        } else {
+          const dist = nomCam === 'Far chase' ? 8.2 : 5.6;
+          camera.position.set(px - fx * dist + sx, py + 2.15 + sy, pz - fz * dist);
+          camera.lookAt(px + fx * 14, py + 1.25, pz + fz * 14); controls.target.set(px + fx * 6, py + 1.2, pz + fz * 6);
         }
-        vfx.spawnSmoke(roam.auto.x, (roam.auto.hy || 0) + 1.3, roam.auto.z, (Math.random() - 0.5) * 1.1, 2.6, (Math.random() - 0.5) * 1.1, 2.5, 1.9);
+      }
+    } else {
+      world.step(cdt, { steer: 0, gas: 0, brake: 0, nos: false });
+      if (crash) crash.step(cdt);
+      roam.step(cdt);
+      roam.son(cdt);
+      roam.ecran();
+      drawMinimap();
+
+      // 2. Sync Three.js WebGPU camera across ALL 8 Original Camera Modes!
+      const camState = roam.camera(cdt);
+      const nomCam = CAM_MODES[camModeIdx];
+      if (nomCam === 'Explore') {
+        controls.update();
+      } else if (camState && camState.pos && camState.f) {
+        camShake = Math.max(0, camShake - cdt * 1.4);
+        const totalShake = camShake + (roam.bosse > 0 ? roam.bosse * 0.14 : 0);
+        const sx = totalShake > 0.005 ? (Math.random() - 0.5) * totalShake : 0;
+        const sy = totalShake > 0.005 ? (Math.random() - 0.5) * totalShake : 0;
+        const v = roam.mode === 'moto' ? roam.moto : roam.mode === 'auto' ? roam.auto : roam.j;
+        const yaw = roam.mode === 'pied' ? roam.cam.yaw : v.th;
+        const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = -Math.cos(yaw), rz = Math.sin(yaw);
+        const vy = v.y || v.hy || 0;
+
+        if (nomCam === 'Bonnet' || nomCam === 'Bumper') {
+          const ey = vy + (nomCam === 'Bumper' ? 0.58 : (roam.mode === 'pied' ? 1.62 : 1.40));
+          const fwd = nomCam === 'Bumper' ? 1.35 : 0.35;
+          camera.position.set(v.x + fx * fwd + sx, ey + sy, v.z + fz * fwd);
+          const lx = v.x + fx * 25, ly = ey - Math.sin(roam.cam.pitch || 0) * 6, lz = v.z + fz * 25;
+          camera.lookAt(lx, ly, lz); controls.target.set(lx, ly, lz);
+        } else if (nomCam === 'Low chase') {
+          camera.position.set(v.x - fx * 3.8 + sx, vy + 0.92 + sy, v.z - fz * 3.8);
+          camera.lookAt(v.x + fx * 10, vy + 1.1, v.z + fz * 10); controls.target.set(v.x, vy + 1.1, v.z);
+        } else if (nomCam === 'Cinematic') {
+          const ang = roam.temps * 0.35;
+          camera.position.set(v.x + (rx * Math.cos(ang) - fx * 0.6) * 5.8 + sx, vy + 2.2 + sy, v.z + (rz * Math.cos(ang) - fz * 0.6) * 5.8);
+          camera.lookAt(v.x, vy + 1.2, v.z); controls.target.set(v.x, vy + 1.2, v.z);
+        } else if (nomCam === 'Drone') {
+          camera.position.set(v.x - fx * 14 + sx, vy + 26 + sy, v.z - fz * 14);
+          camera.lookAt(v.x + fx * 4, vy + 1, v.z + fz * 4); controls.target.set(v.x, vy + 1, v.z);
+        } else {
+          camera.position.set(camState.pos[0] + sx, camState.pos[1] + sy, camState.pos[2]);
+          const lx = camState.pos[0] + camState.f[0] * 25;
+          const ly = camState.pos[1] + camState.f[1] * 25;
+          const lz = camState.pos[2] + camState.f[2] * 25;
+          camera.lookAt(lx, ly, lz); controls.target.set(lx, ly, lz);
+        }
+      }
+
+      // 3. Sync ALL 1-to-1 Original Photogrammetry 3D Characters (Hero + Rider + Police + Army + Dada + 8 Indian Crowds!)
+      actorRenderer.resetFrame();
+      const { gens } = roam.scene();
+      for (const g of gens) actorRenderer.drawActor(g);
+
+      // 4. Sync Player's Yamaha RX100 & Car (with AAA volumetric FBM fire & dark smoke when damaged!)
+      if (rxMesh && roam.moto) {
+        for (const m of rxMesh.meshes) m.visible = true;
+        rxMesh.set(0, roam.moto.x, (roam.moto.hy || 0) + 0.02, roam.moto.z, roam.moto.th, -roam.moto.penche);
+        rxMesh.commit();
+        if ((roam.moto.hp ?? 100) < 45 && smokeTimer > 0.08) {
+          if (roam.moto.wrecked) vfx.spawnFire(roam.moto.x, (roam.moto.hy || 0) + 0.5, roam.moto.z, (Math.random() - 0.5) * 0.6, 1.8, (Math.random() - 0.5) * 0.6, 1.4, 0.55);
+          vfx.spawnSmoke(roam.moto.x, (roam.moto.hy || 0) + 0.85, roam.moto.z, (Math.random() - 0.5) * 0.8, 2.1, (Math.random() - 0.5) * 0.8, 1.6, 1.4);
+        }
+      }
+      if (carMesh && roam.auto) {
+        for (const m of carMesh.meshes) m.visible = true;
+        const vo = roam.voiture ? roam.voiture() : null;
+        const cDummy = new THREE.Object3D();
+        cDummy.position.set(roam.auto.x, (roam.auto.hy || 0) + 0.03, roam.auto.z);
+        cDummy.rotation.set(vo ? (vo.pitch || 0) : 0, roam.auto.th, vo ? (vo.roll || 0) : 0, 'YXZ');
+        cDummy.updateMatrix();
+        for (const m of carMesh.meshes) { m.setMatrixAt(0, cDummy.matrix); m.instanceMatrix.needsUpdate = true; }
+        const cb = roam.auto.crashBody;
+        if ((roam.auto.wrecked || (cb && (cb.feu > 0 || cb.hp < 40))) && smokeTimer > 0.08) {
+          if (roam.auto.wrecked || (cb && cb.feu > 0)) {
+            vfx.spawnFire(roam.auto.x, (roam.auto.hy || 0) + 0.85, roam.auto.z, (Math.random() - 0.5) * 0.8, 2.4, (Math.random() - 0.5) * 0.8, 2.2, 0.6);
+          }
+          vfx.spawnSmoke(roam.auto.x, (roam.auto.hy || 0) + 1.3, roam.auto.z, (Math.random() - 0.5) * 1.1, 2.6, (Math.random() - 0.5) * 1.1, 2.5, 1.9);
+        }
       }
     }
+    smokeTimer += cdt;
 
     // 4b. Sync ALL dynamic crashing/flipping/burning vehicles from crash.bodies in full 3D!
     if (crashWreckFleet && crash && crash.bodies) {
@@ -844,6 +943,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     isActive: () => active,
     getSpeedBlur: () => {
       if (!active || !roam) return 0;
+      if (carMode) return Math.min(1.0, Math.max(0, (Math.abs(world?.p?.v || 0) - 9.0) / 28) + (keys.has('Shift') ? 0.45 : 0));
       const v = roam.mode === 'moto' ? Math.abs(roam.moto?.v || 0) : roam.mode === 'auto' ? Math.abs(roam.auto?.v || 0) : 0;
       const nosBoost = roam.nosActive ? 0.55 : 0;
       return Math.min(1.0, Math.max(0, (v - 7.5) / 26) + nosBoost);
