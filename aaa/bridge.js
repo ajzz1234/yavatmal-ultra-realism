@@ -23,6 +23,7 @@ import { makeFleetGLB, paintOf, PAINTS } from './fleet.js';
 import { U } from './core.js';
 import { createVfxSystem } from './vfx.js';
 import { createBreakables } from './breakables.js';
+import { createCrowd } from './life.js';
 import { createWrecks, createParts, bendGroup, scrapGeometry } from './wrecks.js';
 import { createSmash } from './smash.js';
 import { energyMat } from './vfx_mat.js';
@@ -31,7 +32,7 @@ import { pad, createTouch } from './touch.js';
 import { createGait } from './gait.js';
 
 export function createGameBridge(scene, camera, controls, domCanvas, options = {}) {
-  const { onToggle = () => {}, getSharedVille = null, getProps = null, getWorldBreakables = null, minimap = () => {}, onReady = () => {}, dressAll = () => {}, onPause = null } = options;
+  const { onToggle = () => {}, getSharedVille = null, getProps = null, getFolk = () => [], crowdSize = null, getWorldBreakables = null, minimap = () => {}, onReady = () => {}, dressAll = () => {}, onPause = null } = options;
   // which model a car of the traffic is drawn with
   const cle = (c) => { const g = genre(c); return g === 'auto' ? 'auto' : g === 'moto' ? ((c.paint | 0) % 2 ? 'moto' : 'scoot') : g === 'bus' ? 'bus' : g === 'tracteur' ? 'truck' : g === 'bail' ? 'erick' : g === 'moderne' ? 'sedan' : g === 'ambassador' ? 'taxi' : 'car'; };
   const WHITE = new THREE.Color(0xe9e7e1);
@@ -70,7 +71,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   let smashScore = 0, smashCombo = 0, smashComboT = 0;
 
   // Three.js visual representations synced 1-to-1 from the original simulation
-  const actorRenderer = createOriginalActorRenderer(scene, camera);
+  const actorRenderer = createOriginalActorRenderer(scene, camera); window.__actors = actorRenderer;
   let rxMesh = null;           // Player's authentic Yamaha RX100 / PBR motorcycle
   const playerCarMeshes = {};  // Exact 1-to-1 player vehicle meshes by stolen type (suv, auto, car, sedan, bus)
   let tankGroup = null, tankTurret = null;
@@ -84,7 +85,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   let parkedCarFleet = null;   // real collidable parked cars from roam.garees (solid + stealable with F!)
   let crashWreckFleet = null;
   const wrecks = createWrecks(scene, { spawn: (...a) => parts.spawn(...a) });      // crashed vehicles drawn with their own model and their damage (dents, crumple, soot)
-  let playerWreck = null;
+  let playerWreck = null, crowd = null;
   // the crash physics' flying car parts (crash.D: bumper pieces, hubcaps, lamp glass, panels), as the original drew them
   const MAXDEB = 400;
   const debrisIM = new THREE.InstancedMesh(scrapGeometry(), new THREE.MeshStandardNodeMaterial({ roughness: 0.42, metalness: 0.45 }), MAXDEB);
@@ -1053,6 +1054,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
         if (crash) crash.step(h);
         const wx = roam.j.x, wz = roam.j.z; gait.before(h); roam.step(h); if (roam.mode === 'pied') gait.after(h, wx, wz);
       }
+      if (!crowd) { crowd = createCrowd(roam, brk.items, getFolk()); crowd.same = actorRenderer.same; window.__crowd = crowd; } if (crowdSize) { crowd.max = crowdSize.max; crowd.R = crowdSize.R; } crowd.step(cdt);
       // torn-off parts, engine fires and their fuses go on while the hero is on foot or riding, as in the original's main loop
       if (crash && crash.frame) { crash.scaleDt(cdt); try { crash.frame(cdt, cdt, crashCam()); } catch (e) { if (!crashFrameWarned) { crashFrameWarned = true; console.warn('crash.frame', e); } } if (crashCamRef.shake > 0) { camShake = Math.max(camShake, Math.min(0.5, crashCamRef.shake * 0.6)); crashCamRef.shake = 0; } }
       // the RX100 and the roam car knock street furniture over too
@@ -1112,7 +1114,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       // 3. Sync ALL 1-to-1 Original Photogrammetry 3D Characters (Hero + Rider + Police + Army + Dada + 8 Indian Crowds!)
       actorRenderer.resetFrame(cdt);
       const { gens } = roam.scene();
-      for (const g of gens) actorRenderer.drawActor(g, roam); actorRenderer.board();
+      for (const g of gens) actorRenderer.drawActor(g, roam); if (crowd) crowd.draw(actorRenderer.still); actorRenderer.board();
       { const st = roam.mode === 'pied' && actorRenderer.step(); if (st) roam.fx(Math.abs((roam.ou || { d: 99 }).d) < 9 ? 'pas' : 'pas_terre', { gain: Math.min(0.44, 0.13 + st * 0.052), rate: 0.9 + Math.random() * 0.2 }); }
       drawRoadLife();
 

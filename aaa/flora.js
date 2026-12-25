@@ -29,17 +29,17 @@ export async function buildFlora(scene, bush, progress = () => {}) {
     return q.add(vec3(a.add(f), f.mul(0.8), a.mul(0.55).sub(f))).add(t0.xyz);
   })();
   const leafMat = (solo) => {
-    const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.DoubleSide, alphaTest: 0.36, roughness: 0.62 }), c = attribute('tcol', 'vec4'), T = texture(LA, uv()), N = texture(LN, uv()); m.positionNode = place(c.y, c.y, solo);
-    const seed = solo ? float(0.4) : t1.y, tint = mix(vec3(0.86, 0.96, 0.8), vec3(1.16, 1.04, 0.86), fract(c.z.mul(1.7).add(seed.mul(5)))), alb = T.rgb.mul(tint).mul(mix(float(0.62), float(1.25), c.x)); m.colorNode = alb;
+    const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.DoubleSide, alphaTest: 0.36, roughness: 0.5 }), c = attribute('tcol', 'vec4'), T = texture(LA, uv()).bias(-0.7), N = texture(LN, uv()).bias(-0.7); m.positionNode = place(c.y, c.y, solo);
+    const seed = solo ? float(0.4) : t1.y, tint = mix(vec3(0.60, 0.80, 0.62), vec3(0.95, 0.92, 0.72), fract(c.z.mul(1.7).add(seed.mul(5)))), alb = T.rgb.mul(tint).mul(mix(float(0.26), float(1.12), c.x.mul(c.x))); m.colorNode = alb;
     m.opacityNode = clamp(T.a.sub(0.36).div(max(fwidth(T.a), 0.08)).add(0.5), 0, 1).mul(step(0.1, T.a)); m.alphaTest = 0.5;
     // foliage right in front of the lens, or between it and the player, dissolves (not in the shadow pass, whose camera is far away)
     { const C = cameraPosition, E = U.eye.xyz.sub(C), L = length(E), k = clamp(dot(positionWorld.sub(C), E).div(max(L.mul(L), 0.01)), 0, 0.94), off = distance(positionWorld, C.add(E.mul(k))), on = U.eye.w.mul(step(L, 40)), f = varying(min(smoothstep(1.0, 3.4, distance(positionWorld, C)), mix(float(1), smoothstep(0.55, 1.5, off), on)), 'vNear'), h = fract(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715))).mul(52.9829189)); m.opacityNode = m.opacityNode.mul(step(h, f.mul(1.02))); }
-    const nn = N.rgb.mul(2).sub(1), nw = normalize(normalWorld.mul(faceDirection).add(vec3(nn.x.mul(0.45), nn.y.mul(0.35), nn.x.mul(-0.3)))); m.normalNode = toView(nw);
+    const nn = N.rgb.mul(2).sub(1), nw = normalize(normalWorld.mul(faceDirection).add(vec3(nn.x.mul(0.8), nn.y.mul(0.65), nn.x.mul(-0.55)))); m.normalNode = toView(nw);
     // leaves let the sun through: they glow when it stands behind them
-    const v = normalize(positionWorld.sub(cameraPosition)), back = pow(max(dot(v, U.sunDir), 0), 3).mul(0.95).add(max(dot(nw, U.sunDir).negate(), 0).mul(0.3)); m.emissiveNode = T.rgb.mul(vec3(1.25, 1.25, 0.5)).mul(U.sunColor).mul(back).mul(c.x.mul(c.x)).mul(bakedSun(positionWorld.add(U.sunDir.mul(3)))).mul(0.62);
-    return lit(m, c.x.mul(0.6).add(0.4), vec3(0, 1, 0));
+    const v = normalize(positionWorld.sub(cameraPosition)), back = pow(max(dot(v, U.sunDir), 0), 3).mul(0.95).add(max(dot(nw, U.sunDir).negate(), 0).mul(0.3)); m.emissiveNode = T.rgb.mul(vec3(1.25, 1.25, 0.5)).mul(U.sunColor).mul(back).mul(c.x.mul(c.x)).mul(bakedSun(positionWorld.add(U.sunDir.mul(3)))).mul(0.55);
+    return lit(m, c.x.mul(0.8).add(0.2), vec3(0, 1, 0), true);
   };
-  const woodMat = (solo) => { const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92 }), c = attribute('tcol', 'vec4'); m.positionNode = place(c.y, float(0), solo); m.colorNode = texture(bark, uv()).depth(int(round(attribute('layer', 'float')))).rgb.mul(mix(float(0.5), float(1.15), c.x)); return lit(m, c.x, vec3(0, 1, 0)); };
+  const woodMat = (solo) => { const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92 }), c = attribute('tcol', 'vec4'); m.positionNode = place(c.y, float(0), solo); m.colorNode = texture(bark, uv()).depth(int(round(attribute('layer', 'float')))).rgb.mul(mix(float(0.5), float(1.15), c.x)); return lit(m, c.x, vec3(0, 1, 0), true); };
   const LM_ = leafMat(false), WM = woodMat(false), LS = leafMat(true), WS = woodMat(true);
 
   // ---- near and mid meshes per species
@@ -60,8 +60,8 @@ export async function buildFlora(scene, bush, progress = () => {}) {
       const c = t0.xyz.add(vec3(0, fr.y.mul(0.5).mul(t0.w), 0)), d = normalize(cameraPosition.sub(c)).toVar(), r = normalize(cross(vec3(0, 1, 0), d)).toVar(), u = cross(d, r).toVar(), cs = cos(t1.x), sn = sin(t1.x), lx = d.x.mul(cs).sub(d.z.mul(sn)), lz = d.x.mul(sn).add(d.z.mul(cs)), a = atan(lz.negate(), lx), ai = mod(round(a.div(2 * PI).mul(8)).add(8), 8), ei = step(0.34, d.y).add(step(0.82, d.y));
       vu.assign(vec2(ai.add(0.5).add(pl.x.mul(0.985)).div(8), sp.mul(3).add(ei).add(0.5).sub(pl.y.mul(0.985)).div(18))); vR.assign(r); vU.assign(u); vD.assign(d); vH.assign(pl.y.add(0.5)); return c.add(r.mul(pl.x).add(u.mul(pl.y)).mul(fr.x.mul(t0.w))).add(vec3(0, 0, 0));
     })();
-    const T = texture(IA, vu), N = texture(IN, vu).rgb.mul(2).sub(1), nw = normalize(vR.mul(N.x).add(vU.mul(N.y)).add(vD.mul(N.z.mul(0.8))).add(vec3(0, 0.55, 0))); m.normalNode = toView(nw); const tint = mix(vec3(0.86, 0.96, 0.8), vec3(1.16, 1.04, 0.86), fract(t1.y.mul(5).add(0.3)));
-    m.colorNode = T.rgb.mul(tint).mul(1.08); m.opacityNode = clamp(T.a.mul(1.25), 0, 1); m.emissiveNode = T.rgb.mul(vec3(1.2, 1.2, 0.5)).mul(U.sunColor).mul(pow(max(dot(vD.negate(), U.sunDir), 0), 3)).mul(bakedSun(positionWorld.add(vec3(0, 2, 0)))).mul(0.4); lit(m, null, vec3(0, 1, 0)); imp.m = new THREE.Mesh(ig, m); imp.m.frustumCulled = false; imp.m.receiveShadow = true; imp.m.castShadow = false; scene.add(imp.m); }
+    const T = texture(IA, vu).bias(-0.6), N = texture(IN, vu).rgb.mul(2).sub(1), nw = normalize(vR.mul(N.x).add(vU.mul(N.y)).add(vD.mul(N.z.mul(0.8))).add(vec3(0, 0.55, 0))); m.normalNode = toView(nw); const tint = mix(vec3(0.60, 0.80, 0.62), vec3(0.95, 0.92, 0.72), fract(t1.y.mul(5).add(0.3)));
+    m.colorNode = T.rgb.mul(tint).mul(mix(float(0.55), float(1.05), vH)); m.opacityNode = clamp(T.a.mul(1.25), 0, 1); m.emissiveNode = T.rgb.mul(vec3(1.2, 1.2, 0.5)).mul(U.sunColor).mul(pow(max(dot(vD.negate(), U.sunDir), 0), 3)).mul(bakedSun(positionWorld.add(vec3(0, 2, 0)))).mul(0.4); lit(m, null, vec3(0, 1, 0), true); imp.m = new THREE.Mesh(ig, m); imp.m.frustumCulled = false; imp.m.receiveShadow = true; imp.m.castShadow = false; scene.add(imp.m); }
 
   let lx = 1e9, lz = 1e9, dirty = true;
   function update(x, z, r0 = 34, r1 = 100) {

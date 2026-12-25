@@ -20,6 +20,9 @@ MATS = {
   'white': ('#dcdad4', 0, None, .5, 0, 0, 0), 'wood': ('worn_planks', 1.2, '#8b6a48', .75, 0, 0, 0), 'terra': ('#9a5434', 0, None, .85, 0, 0, 0), 'khus': ('#9b7b45', 0, None, .95, 0, 0, 0), 'leaf': ('#3c5a22', 0, None, .7, 0, 0, 0),
   'tile': ('#c9c2b2', 0, None, .3, 0, 0, 0), 'tube': ('#fff4dc', 0, None, .4, 1, 0, 0), 'counter': ('#7a4a30', 0, None, .4, .4, 0, 0), 'cglass': ('#7f8f8c', 0, None, .08, .6, 0, 0),
 }
+LAB = sys.argv[5] if len(sys.argv) > 5 else OUT                      # labels.png and cloth.png of blender/labels.mjs
+MATS.update({'label': ('labels.png', 0, None, .35, .6, 0, 0), 'cloth': ('cloth.png', 0, None, .92, .35, 0, 0), 'poster': ('labels.png', 0, None, .8, .05, 0, 0), 'jute': ('#a98a5c', 0, None, .95, .4, 0, 0), 'grain': ('#d9b36a', 0, None, .9, .5, 0, 0), 'crock': ('#e9e4d8', 0, None, .3, .4, 0, 0)})
+MATS['counter'] = ('worn_planks', 1.0, '#7a4a30', .5, .4, 0, 0)
 GOODS = ['#c8352b', '#e2b42a', '#2a62ad', '#2f8a46', '#e8e2d2', '#d9682a', '#8a2f6b', '#46a5b8', '#5a3420', '#d8a9a0', '#1f2f52', '#a9c23a']
 CLOTH = ['#a3224a', '#d1922b', '#2b5f8e', '#6b2b7a', '#1f7a5c', '#d9d2c0', '#c4512e', '#7a1f24', '#3f8f9a', '#e0b8a8']
 for i, c in enumerate(GOODS): MATS[f'g{i}'] = (c, 0, None, .45, .7, 0, 0)
@@ -37,7 +40,9 @@ def make(name, spec):
     out = N.new('ShaderNodeOutputMaterial'); em = N.new('ShaderNodeEmission'); L.new(em.outputs[0], out.inputs[0]); sock = {}
     rgb = lambda c: (N.new('ShaderNodeRGB'), c)
     bev = N.new('ShaderNodeBevel'); bev.samples = 4; bev.inputs['Radius'].default_value = .012
-    if rep:
+    if col.endswith('.png'):
+        t = N.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(f'{LAB}/{col}', check_existing=True); uvn = N.new('ShaderNodeUVMap'); uvn.uv_map = 'UVMap'; L.new(uvn.outputs[0], t.inputs[0]); c = t.outputs[0]; nrm = bev.outputs[0]
+    elif rep:
         tc = N.new('ShaderNodeTexCoord'); mp = N.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (1 / rep,) * 3; L.new(tc.outputs['Object'], mp.inputs[0])
         def tex(kind):
             t = N.new('ShaderNodeTexImage'); t.image = image(col, kind); t.projection = 'BOX'; t.projection_blend = .1; L.new(mp.outputs[0], t.inputs[0]); return t
@@ -78,6 +83,16 @@ def set_pass(p):
         else: L.new(d['em'].outputs[0], d['out'].inputs[0]); L.new(d[p], d['em'].inputs[0])
 
 # ------------------------------------------------------------------ building blocks
+def cell(n, cols, rows, pad=.004): x, y = n % cols, n // cols; return x / cols + pad, 1 - (y + 1) / rows + pad, (x + 1) / cols - pad, 1 - y / rows - pad
+def rect(uv): u0, v0, u1, v1 = uv; return [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
+def printed(b, x0, x1, y, z0, z1, k, mat='label', dy=.0015):          # a flat print facing the street: packet k (0-47), poster k (48-63) or cloth k (0-31)
+    b.quad([(x0, y - dy, z0), (x1, y - dy, z0), (x1, y - dy, z1), (x0, y - dy, z1)], mat, rect(cell(k, 8, 4 if mat == 'cloth' else 8)))
+def drape(b, x0, x1, y, z0, z1, k, folds=5, amp=.018, sag=0):          # hanging cloth with folds
+    n = folds * 6; u0, v0, u1, v1 = cell(k, 8, 4); ph = R.uniform(0, 6)
+    P = lambda i, z: (x0 + (x1 - x0) * i / n, y - amp * (1 + math.sin(i / 6 * math.tau + ph + z * 1.3)) * (.35 + .65 * (z1 - z) / (z1 - z0 + 1e-6)), z - sag * math.sin(i / n * math.pi))
+    zs = [z0 + (z1 - z0) * j / 6 for j in range(7)]
+    for i in range(n):
+        for j in range(6): b.quad([P(i, zs[j]), P(i + 1, zs[j]), P(i + 1, zs[j + 1]), P(i, zs[j + 1])], 'cloth', rect((u0 + (u1 - u0) * i / n, v0 + (v1 - v0) * j / 6, u0 + (u1 - u0) * (i + 1) / n, v0 + (v1 - v0) * (j + 1) / 6)))
 class Panel:
     def __init__(s, name): s.name = name; s.lo = MeshB(); s.hi = MeshB(); s.ac = []
     def box(s, *a, hi=False, lo=False, skip='B'):
@@ -153,19 +168,22 @@ class Panel:
         for k in range(n):
             z = z0 + h * k; s.box(x0, x1, d - .28, d, z - .012, z + .012, 'wood', hi=True); x = x0 + .02
             while x < x1 - .05:
-                w = R.uniform(.045, .13); r = R.randint(1, 4); hh = R.uniform(.45, .85) * h; m = f'{pal}{R.randrange(12 if pal == "g" else 10)}'; run = min(r, int((x1 - x) / w))
+                w = R.uniform(.075, .15); r = R.randint(1, 4); hh = min(R.uniform(.55, .9) * h, w * R.uniform(1.1, 1.9)); lab = R.randrange(48); side = f'g{R.randrange(12)}'; run = min(r, int((x1 - x) / w)); kind = R.random(); high = max(1, int(h * .92 / hh)) if hh < h * .5 else 1
                 for _ in range(max(run, 0)):
                     if R.random() < dense:
-                        if items == 'bottle': s.hi.tube((x + w / 2, d - .2, z + .012), (x + w / 2, d - .2, z + hh * .75), w * .42, m, 10); s.hi.tube((x + w / 2, d - .2, z + hh * .75), (x + w / 2, d - .2, z + hh), w * .16, 'white', 8)
-                        else: s.hi.box(x + .003, x + w - .003, d - .24, d - .02, z + .012, z + hh, m); s.hi.box(x + .01, x + w - .01, d - .243, d - .24, z + hh * .35, z + hh * .62, 'g4' if m != 'g4' else 'g0')
+                        e = R.uniform(0, .02)
+                        if items == 'bottle' or kind < .16: s.hi.tube((x + w / 2, d - .16 - e, z + .012), (x + w / 2, d - .16 - e, z + hh * .75), w * .4, side, 14); s.hi.tube((x + w / 2, d - .16 - e, z + hh * .75), (x + w / 2, d - .16 - e, z + hh), w * .17, 'white', 10); printed(s.hi, x + w * .16, x + w * .84, d - .16 - e - w * .4, z + hh * .16, z + hh * .6, lab)
+                        elif kind < .26: s.hi.tube((x + w / 2, d - .16 - e, z + .012), (x + w / 2, d - .16 - e, z + hh * .85), w * .46, 'crock', 14); s.hi.tube((x + w / 2, d - .16 - e, z + hh * .85), (x + w / 2, d - .16 - e, z + hh * .95), w * .48, side, 14); printed(s.hi, x + w * .12, x + w * .88, d - .16 - e - w * .46, z + hh * .2, z + hh * .7, lab)
+                        else:
+                            for q in range(high): z_ = z + .012 + q * hh; s.hi.box(x + .003, x + w - .003, d - .22 - e, d - .02, z_, z_ + hh - .004, side); printed(s.hi, x + .003, x + w - .003, d - .22 - e, z_, z_ + hh - .004, lab)
                     x += w
-                x += R.choice((0, 0, .02))
+                x += R.choice((0, 0, .02, .05))
     def sachets(s, x0, x1, z1, y=-.02, rows=5):
         x = x0
         while x < x1:
-            m = f'g{R.randrange(12)}'
-            for k in range(R.randint(3, rows + 1)): s.hi.box(x, x + .055, y - .004, y + .002, z1 - .085 * (k + 1), z1 - .085 * k - .008, m)
-            x += .062
+            k0 = R.randrange(48); w = .075
+            for k in range(R.randint(3, rows + 1)): printed(s.hi, x, x + w, y - R.uniform(0, .012), z1 - .1 * (k + 1), z1 - .1 * k - .006, k0)
+            x += w + .006
     def rollbox(s, x0=-1.5, x1=1.5, z=2.72): s.box(x0, x1, -.1, .1, z, z + .3, 'shutter')
     def slats(s, x0, x1, z0, z1, d=.05, mat='shutter'):
         s.quad([(x0, d, z0), (x1, d, z0), (x1, d, z1), (x0, d, z1)], mat, hi=False); z = z0
@@ -202,7 +220,7 @@ def balcony(p):
     for sx in (-1.52, 1.52):
         p.box(sx - .02, sx + .02, -.98, 0, .93, .98, 'paint')
         for k in range(5): y = -.82 + k * .18; p.box(sx - .01, sx + .01, y, y + .022, .02, .95, 'paint', skip='BTD')
-    for k, (x, w, h) in enumerate(((-.05, .42, .62), (.45, .3, .75), (.85, .5, .5), (-.62, .36, .7))): p.box(x - w / 2, x + w / 2, -.9, -.89, 1.78 - h, 1.78, f'l{(k * 3 + 1) % 10}', skip='')
+    for k, (x, w, h) in enumerate(((-.05, .42, .62), (.45, .3, .75), (.85, .5, .5), (-.62, .36, .7))): p.lo.box(x - w / 2, x + w / 2, -.9, -.89, 1.78 - h, 1.78, f'l{(k * 3 + 1) % 10}', skip=''); drape(p.hi, x - w / 2, x + w / 2, -.89, 1.78 - h, 1.78, (k * 9 + 4) % 32, 3, .02)
     p.hi.tube((-1.55, -.895, 1.78), (1.55, -.895, 1.78), .006, 'white', 6); p.chajja(-1.5, 1.5, 2.62, .7)
 @panel
 def balcony_solid(p):
@@ -241,7 +259,7 @@ SH = (-1.5, 1.5, 0, 2.7)
 def shut_plain(p): p.wall([SH], .1); p.slats(-1.5, 1.5, .02, 2.7, .08); p.rollbox(); [p.box(x - .05, x + .05, 0, .05, .1, .22, 'steel', hi=True) for x in (-1.2, 1.2)]
 @panel
 def shut_paint(p):
-    p.wall([SH], .1); p.slats(-1.5, 1.5, .02, 2.7, .08); p.rollbox(); p.box(-1.05, 1.05, .035, .056, 1.0, 2.05, 'g4', hi=True); p.box(-.95, .95, .03, .036, 1.55, 1.92, 'g0', hi=True); p.box(-.7, .7, .03, .036, 1.15, 1.35, 'g2', hi=True)
+    p.wall([SH], .1); p.slats(-1.5, 1.5, .02, 2.7, .08); p.rollbox(); [printed(p.hi, *q, 'poster') for q in ((-1.25, -.35, .03, 1.0, 1.9, 59), (-.3, .5, .03, 1.05, 1.85, 48), (.55, 1.2, .03, 1.1, 1.75, 62))]
 @panel
 def shut_rust(p): p.wall([SH], .1); p.slats(-1.5, 1.5, .02, 2.7, .08, 'rustshut'); p.rollbox()
 @panel
@@ -249,32 +267,31 @@ def shut_half(p):
     p.wall([(*SH, .9)]); p.shelves(-1.5, 1.5, .02, 1.75, .88, 4, .8); p.slats(-1.5, 1.5, 1.7, 2.7, .08); p.rollbox(); p.box(-1.1, 1.2, .25, .7, .02, .95, 'counter'); p.tubelight(0, 1.62, .5)
 @panel
 def kirana(p):
-    p.wall([(*SH, .95)]); p.shelves(-1.5, 1.5, .02, 2.7, .93, 7, .97); p.box(-1.45, .7, .2, .62, .02, .98, 'counter')
+    p.wall([(*SH, .95)]); p.shelves(-1.5, 1.5, .02, 2.7, .93, 7, .97); p.box(-1.45, .7, .2, .62, .02, .98, 'counter'); [printed(p.hi, -1.42 + k * .3, -1.14 + k * .3, .198, .1 + .42 * (k % 2), .38 + .42 * (k % 2), (k * 7) % 48) for k in range(7)]; [(p.hi.sphere((1.0 + (k % 2) * .34, -.12 - .1 * (k // 2), .2 + .02 * k), .19, .16, .24, 'jute', 14, 10), p.hi.sphere((1.0 + (k % 2) * .34, -.14 - .1 * (k // 2), .4 + .02 * k), .13, .12, .05, 'grain', 12, 6)) for k in range(2)]
     for k in range(5): x = -1.28 + k * .42; p.hi.tube((x, .4, .98), (x, .4, 1.3), .11, 'cglass', 14); p.hi.tube((x, .4, 1.3), (x, .4, 1.35), .1, f'g{(k * 5) % 12}', 14)
     for k in range(3): x = .95 + (k % 2) * .28; p.box(x - .2, x + .2, .1 - .25 * (k // 2), .5 - .25 * (k // 2), .02 + (.42 if k == 2 else 0), .5 + (.4 if k == 2 else 0), 'khus' if k != 1 else 'g4', skip='')
     p.sachets(-1.45, 1.45, 2.68, .02, 6); p.rollbox(); p.tubelight(-.4, 2.5, .6)
 @panel
 def medical(p):
-    p.wall([(*SH, .9)]); p.shelves(-1.5, 1.5, .02, 2.7, .88, 8, 1, 'roomW', 'g', 'box'); p.box(-1.5, .9, .1, .55, .02, 1.05, 'cglass'); p.box(-1.5, .9, .08, .57, 1.05, 1.09, 'white', skip='')
+    p.wall([(*SH, .9)]); p.shelves(-1.5, 1.5, .02, 2.7, .88, 8, 1, 'roomW', 'g', 'box'); p.box(-1.5, .9, .1, .55, .02, 1.05, 'cglass'); p.box(-1.5, .9, .08, .57, 1.05, 1.09, 'white', skip=''); [printed(p.hi, -1.44 + i * .195, -1.27 + i * .195, .097, .12 + j * .3, .12 + j * .3 + R.uniform(.15, .24), R.randrange(48)) for i in range(12) for j in range(3)]; [p.box(-1.5, .9, .085, .1, .08 + j * .3, .1 + j * .3, 'steel', hi=True) for j in range(4)]
     p.box(-.18, .18, -.03, -.01, 2.3, 2.66, 'white', hi=True); p.box(-.05, .05, -.04, -.03, 2.34, 2.62, 'g3', hi=True); p.box(-.14, .14, -.04, -.03, 2.43, 2.53, 'g3', hi=True); p.rollbox(); p.tubelight(-.7, 2.6, .4); p.tubelight(.7, 2.6, .4)
 @panel
 def cloth(p):
     p.wall([(*SH, 1.0)]); p.quad([(-1.5, .98, .02), (1.5, .98, .02), (1.5, .98, 2.7), (-1.5, .98, 2.7)], 'roomW')
     for j in range(7):      # folded cloth on shelves behind
-        for i in range(16): x = -1.46 + i * .185; [p.hi.box(x, x + .17, .7, .96, .75 + j * .28 + q * .045, .75 + j * .28 + q * .045 + .04, f'c{R.randrange(10)}') for q in range(5)]
+        for i in range(16): x = -1.46 + i * .185; [(p.hi.box(x, x + .17, .7 + R.uniform(0, .03), .96, .75 + j * .28 + q * .045, .75 + j * .28 + q * .045 + .04, f'c{R.randrange(10)}'), printed(p.hi, x, x + .17, .7, .752 + j * .28 + q * .045, .788 + j * .28 + q * .045, R.randrange(32), 'cloth')) for q in range(5)]
     for k in range(7):      # sarees hanging along the front
-        x = -1.42 + k * .43; m = f'c{(k * 3) % 10}'; n = f'c{(k * 7 + 2) % 10}'; p.box(x, x + .3, .02, .05, 1.0 + (k % 2) * .25, 2.62, m, skip='')
-        for q in range(6): p.hi.box(x + q * .05, x + q * .05 + .022, .008, .03, 1.0 + (k % 2) * .25, 2.62, m)
-        p.hi.box(x, x + .3, .0, .012, 1.0 + (k % 2) * .25, 1.16 + (k % 2) * .25, n)
+        x = -1.42 + k * .43; zb = 1.0 + (k % 2) * .25; p.lo.box(x, x + .3, .02, .05, zb, 2.62, f'c{(k * 3) % 10}', skip=''); drape(p.hi, x, x + .3, .03, zb, 2.62, (k * 5 + 1) % 32, 4, .022)
+    for k in range(3): p.hi.sphere((-1.1 + k * 1.05, .3, .75), .1, .1, .13, 'crock', 16, 12); drape(p.hi, -1.3 + k * 1.05, -.9 + k * 1.05, .22, .56, .72, (k * 11 + 6) % 32, 3, .02)
     p.box(-1.4, 1.4, .3, .8, .02, .55, 'white', skip=''); p.rollbox(); p.tubelight(0, 2.55, .5, 2)
 @panel
 def mobile(p):
-    p.wall([(*SH, .6)]); p.shelves(-1.5, 1.5, .9, 2.7, .58, 6, .9, 'roomW'); p.box(-1.5, .75, .08, .5, .02, 1.0, 'cglass'); p.box(-1.5, .75, .06, .52, 1.0, 1.03, 'white', skip=''); p.box(.85, 1.45, .2, .24, .05, 2.6, 'g2'); p.box(.9, 1.4, .18, .2, .9, 2.0, 'g4', hi=True); p.box(1.0, 1.3, .17, .18, 1.1, 1.8, 'black', hi=True)
+    p.wall([(*SH, .6)]); p.shelves(-1.5, 1.5, .9, 2.7, .58, 6, .9, 'roomW'); p.box(-1.5, .75, .08, .5, .02, 1.0, 'cglass'); [printed(p.hi, -1.46 + i * .22, -1.27 + i * .22, .077, .1 + j * .28, .32 + j * .28, R.randrange(48)) for i in range(10) for j in range(2)]; p.box(-1.5, .75, .06, .52, 1.0, 1.03, 'white', skip=''); p.box(.85, 1.45, .2, .24, .05, 2.6, 'g2'); printed(p.hi, .87, 1.43, .195, 1.9, 2.46, 50, 'poster'); p.box(.95, 1.35, .18, .2, .5, 1.8, 'black', hi=True); p.box(.98, 1.32, .175, .18, .56, 1.74, 'g7', hi=True)
     for k in range(11): p.hi.box(-1.4 + k * .19, -1.28 + k * .19, .12, .16, .7, .93, 'black')
     p.rollbox(); p.tubelight(-.6, 2.6, .3, 1.4)
 @panel
 def chai(p):
-    p.wall([(*SH, .95)]); p.quad([(-1.5, .93, .02), (1.5, .93, .02), (1.5, .93, 2.7), (-1.5, .93, 2.7)], 'room'); p.box(-1.45, .6, -.1, .45, .02, .85, 'steel', skip=''); p.hi.box(-1.4, .55, -.12, -.1, .1, .8, 'g0')
+    p.wall([(*SH, .95)]); p.quad([(-1.5, .93, .02), (1.5, .93, .02), (1.5, .93, 2.7), (-1.5, .93, 2.7)], 'room'); p.box(-1.45, .6, -.1, .45, .02, .85, 'steel', skip=''); printed(p.hi, -1.4, -.75, -.102, .12, .77, 54, 'poster'); printed(p.hi, -.72, -.07, -.102, .12, .77, 61, 'poster'); printed(p.hi, -.04, .57, -.102, .14, .75, 53, 'poster')
     for x, r, h in ((-1.1, .17, .22), (-.65, .14, .28), (-.2, .19, .16)): p.hi.tube((x, .15, .87), (x, .15, .87 + h), r, 'steel', 18); p.hi.sphere((x, .15, .87 + h), r, r, .05, 'steel', 14, 6)
     for k in range(9): p.hi.tube((-.02 + (k % 5) * .1, .02 + (k // 5) * .12, .86), (-.02 + (k % 5) * .1, .02 + (k // 5) * .12, .95), .032, 'cglass', 10)
     p.shelves(-1.5, 1.5, 1.5, 2.6, .92, 3, .8); p.box(.72, 1.42, .3, .33, 1.05, 2.3, 'g4', hi=True); [p.box(.78, 1.36, .28, .3, 2.1 - k * .13, 2.16 - k * .13, 'g0' if k % 2 else 'g10', hi=True) for k in range(8)]; p.rollbox(); p.tubelight(-.4, 2.5, .5)
@@ -295,7 +312,7 @@ def sweets(p):
 def glassfront(p):
     p.wall([(*SH, .5)]); p.quad([(-1.5, .48, .02), (1.5, .48, .02), (1.5, .48, 2.7), (-1.5, .48, 2.7)], 'roomW'); p.box(-1.5, .55, .1, .12, .05, 2.7, 'glassL', hi=True); p.box(-1.5, 1.5, .06, .12, 0, .1, 'aluD', hi=True)
     for x in (-1.5, -.5, .5, 1.45): p.box(x, x + .05, .06, .13, 0, 2.7, 'aluD', hi=True)
-    p.box(-1.35, -.65, .09, .1, 1.2, 2.3, 'g1', hi=True); p.box(-1.28, -.72, .085, .09, 1.5, 2.2, 'g0', hi=True); p.box(-.35, .35, .09, .1, 1.35, 2.1, 'g2', hi=True); p.box(-.25, .25, .085, .09, 1.6, 2.0, 'g4', hi=True); p.box(.75, .79, .02, .08, .9, 1.5, 'steel', hi=True); p.box(-1.55, 1.55, -.5, 0, 0, .12, 'tile'); p.tubelight(0, 2.6, .3, 2)
+    printed(p.hi, -1.38, -.62, .09, 1.3, 2.06, 50, 'poster'); printed(p.hi, -.36, .36, .09, 1.35, 2.07, 54, 'poster'); printed(p.hi, -1.3, -.8, .09, .6, 1.1, 51, 'poster'); p.box(.75, .79, .02, .08, .9, 1.5, 'steel', hi=True); p.box(-1.55, 1.55, -.5, 0, 0, .12, 'tile'); p.tubelight(0, 2.6, .3, 2)
 @panel
 def salon(p):
     p.wall([(*SH, .85)]); p.quad([(-1.5, .83, .02), (1.5, .83, .02), (1.5, .83, 2.7), (-1.5, .83, 2.7)], 'roomW'); p.box(-1.3, 1.3, .78, .82, 1.05, 2.1, 'cglass', hi=True); p.box(-1.35, 1.35, .5, .82, .85, .95, 'white', skip='')
@@ -313,8 +330,8 @@ def gov_arcade(p):
 def office(p): p.wall([(-1.45, 1.45, .85, 2.45)]); p.glass(-1.45, 1.45, .85, 2.45, .12, 'aluD', 4, 'curtB', 1); p.box(-1.6, 1.6, -.45, 0, 2.55, 2.65, 'conc'); p.box(-1.6, 1.6, -.06, 0, .7, .85, 'conc'); p.aircon(-.9, .1)
 @panel
 def brickwall(p):
-    p.wall(); p.box(-1.6, 1.6, -.03, 0, 0, .45, 'conc2', hi=True); p.pipe(-1.2, mat='iron', r=.04); p.box(.3, 1.0, -.012, 0, 1.0, 2.0, 'g4', hi=True); p.box(.36, .94, -.016, -.01, 1.45, 1.92, 'g5', hi=True); p.box(.4, .9, -.016, -.01, 1.1, 1.3, 'g2', hi=True)
-    p.box(-.75, -.15, -.012, 0, 1.2, 1.95, 'g1', hi=True); p.box(-.7, -.2, -.016, -.01, 1.5, 1.88, 'g8', hi=True)
+    p.wall(); p.box(-1.6, 1.6, -.03, 0, 0, .45, 'conc2', hi=True); p.pipe(-1.2, mat='iron', r=.04); [printed(p.hi, *q, 'poster') for q in ((.25, .85, -.008, 1.25, 1.85, 49), (.88, 1.42, -.006, 1.3, 1.84, 52), (.3, .84, -.01, .66, 1.2, 57), (.9, 1.4, -.004, .7, 1.22, 53))]
+    [printed(p.hi, *q, 'poster') for q in ((-.8, -.2, -.008, 1.3, 1.9, 55), (-.86, -.3, -.012, .75, 1.3, 61))]
 
 @panel
 def win_twin(p):
@@ -323,12 +340,12 @@ def win_twin(p):
     p.chajja(-1.4, 1.4, 2.35)
 assert len(PANELS) == COLS * ROWS, len(PANELS)
 # ------------------------------------------------------------------ the atlas: every detailed module side by side on one wall, photographed from the front
-def cell(i): return ((i % COLS) * S + S / 2, (ROWS - 1 - i // COLS) * S)
+def spot(i): return ((i % COLS) * S + S / 2, (ROWS - 1 - i // COLS) * S)
 hi_objs = []
 ac_src = None
 gl = f'{CACHE}/ac/exterior_aircon_unit_1k.gltf'
 for i, p in enumerate(PANELS):
-    ox, oz = cell(i); o = p.hi.build('hi_' + p.name, mats); o.location = (ox, 0, oz); hi_objs.append(o)
+    ox, oz = spot(i); o = p.hi.build('hi_' + p.name, mats); o.location = (ox, 0, oz); hi_objs.append(o)
     for x, z in p.ac:      # a detailed outdoor unit: louvred fan guard on a white case
         m = MeshB(); w, h, d = .82, .56, .3; m.box(-w / 2, w / 2, -d - .1, -.1, 0, h, 'white'); m.tube((-.13, -d - .102, .28), (-.13, -d - .1, .28), .235, 'black', 40)
         for k in range(9): r = .03 + k * .026; [m.tube((-.13 + r * math.cos(t), -d - .108, .28 + r * math.sin(t)), (-.13 + r * math.cos(t + .2618), -d - .108, .28 + r * math.sin(t + .2618)), .0035, 'white', 5) for t in [q * .2618 for q in range(24)]]
@@ -342,12 +359,12 @@ def render(name, res, spp):
     cycles(sc, spp, int(512 * COLS * res), int(512 * ROWS * res), denoise=name == 'sky', bounces=3); sc.cycles.pixel_filter_type = 'BLACKMAN_HARRIS'; sc.cycles.filter_width = 1.2
     sc.render.image_settings.file_format = 'PNG'; sc.render.image_settings.color_mode = 'RGB'; sc.render.image_settings.color_depth = '8'
     sc.view_settings.view_transform = 'Standard' if name == 'color' else 'Raw'; sc.render.filepath = f'{OUT}/kit_{name}.png'; bpy.ops.render.render(write_still=True)
-if ONLY in ('all', 'atlas'):
+if ONLY in ('all', 'atlas', 'rest'):
     WN.nodes['Background'].inputs[0].default_value = (0, 0, 0, 1)
-    for p in ('color', 'normal', 'masks'): set_pass(p); render(p, SCALE, 8 if SCALE < 1 else 12)
+    for p in () if ONLY == 'rest' else ('color', 'normal', 'masks'): set_pass(p); render(p, SCALE, 8 if SCALE < 1 else 12)
     # light from the open sky only (nothing from below): dark under sunshades, inside shops, behind balconies
     set_pass('sky'); tc = WN.nodes.new('ShaderNodeTexCoord'); sx = WN.nodes.new('ShaderNodeSeparateXYZ'); WN.links.new(tc.outputs['Generated'], sx.inputs[0]); mr = WN.nodes.new('ShaderNodeMapRange'); mr.inputs[1].default_value = -.35; mr.inputs[2].default_value = .45; mr.inputs[3].default_value = .25; mr.inputs[4].default_value = 1.6; WN.links.new(sx.outputs[2], mr.inputs[0]); WN.links.new(mr.outputs[0], WN.nodes['Background'].inputs[1]); WN.nodes['Background'].inputs[0].default_value = (1, 1, 1, 1)
-    render('sky', SCALE * .5, 24 if SCALE < 1 else 40)
+    render('sky', SCALE * .5, 24)
 # ------------------------------------------------------------------ the light meshes, uv = straight projection onto the atlas
 KM = bpy.data.materials.new('kit'); lows = []; tris = {}
 for i, p in enumerate(PANELS):
@@ -358,6 +375,6 @@ for i, p in enumerate(PANELS):
             x = min(1.592, max(-1.592, q[0])); z = min(3.192, max(.008, q[2])); uv.append(((cx + (x + 1.6) / S) / COLS, 1 - (cy + 1 - z / S) / ROWS))
         p.lo.uv[f_i] = uv
     p.lo.m = ['kit'] * len(p.lo.m); o = p.lo.build('k%02d_%s' % (i, p.name), {'kit': KM}); lows.append(o); tris[p.name] = sum(len(f) - 2 for f in p.lo.f)
-if ONLY in ('all', 'mesh'):
+if ONLY in ('all', 'mesh', 'rest'):
     export_glb(f'{OUT}/kit_raw.glb', lows, export_materials='NONE', export_normals=True, export_texcoords=True); json.dump([p.name for p in PANELS], open(f'{OUT}/kit_names.json', 'w'))
 print('tris', tris)

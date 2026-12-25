@@ -11,7 +11,7 @@ export const paintOf = (c) => PAINTS[(((c.paint | 0) * 7 + (c.shape | 0) * 5 + 3
 
 function lacquer(src) {
   const m = new THREE.MeshPhysicalNodeMaterial(); for (const k of ['name', 'color', 'map', 'roughness', 'metalness', 'roughnessMap', 'metalnessMap', 'normalMap', 'emissive', 'emissiveMap', 'emissiveIntensity', 'side', 'envMapIntensity']) if (src[k] !== undefined) m[k] = src[k] && src[k].isColor ? src[k].clone() : src[k];
-  m.clearcoat = 0.85; m.clearcoatRoughness = 0.06; m.roughness = 0.42; m.metalness = 0.12; m.colorNode = vec4(repaint(materialColor.rgb, attribute('paint', 'vec3')), 1); return lit(m, null, vec3(0, 1, 0));
+  m.clearcoat = 0.85; m.clearcoatRoughness = 0.06; m.roughness = 0.42; m.metalness = 0.12; m.colorNode = vec4(repaint(materialColor.rgb, attribute('paint', 'vec3')), 1); return lit(m, null, vec3(0, 1, 0), true);
 }
 // lamps after dark: a glow on each head and tail lamp that always faces the camera, and the pool of light on the road ahead
 let LAMPS = null;

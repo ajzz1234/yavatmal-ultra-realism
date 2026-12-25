@@ -5,6 +5,29 @@ Everything keeps the exact place of the game's collision boxes."""
 import sys, os, json, math, time; import numpy as np
 B, KIT, OUT = sys.argv[1:4]; os.makedirs(OUT, exist_ok=True); T0 = time.time(); log = lambda *a: print(f'[{time.time() - T0:5.1f}]', *a, flush=True)
 D = json.load(open(f'{B}/faces.json')); MAP = json.load(open(f'{B}/map.json')); SOL = json.load(open(f'{B}/solids.json')); TAGS, F = D['tags'], D['faces']; NAMES = json.load(open(f'{KIT}/kit_names.json')); PI = {n: i for i, n in enumerate(NAMES)}; rng = np.random.default_rng(29)
+# The blocks that stood for hawkers, tables and people in the game's builder are left out here; the places go into city.json, where
+# blender/clutter.py (stalls) and the character system (people) fill them. [kind, x, y, z, yaw, colour]  /  [sitting, x, y, z, yaw]
+SPOTS, FOLK, RT_ = [], [], np.array(MAP['route']).reshape(-1, 3)[:, :2]
+if os.path.exists(f'{B}/facesrc.json'):
+    sr = json.load(open(f'{B}/facesrc.json')); ln = [k.split(':') for k in sr['keys']]; GONE = {('gens', None), ('assis', None), ('debout', None), ('chariot', None)}; LINES = {'stall': {789, *range(795, 812), 1104, 1105, 1106, 1107, 1109, 1110} - {794}, 'buildKhauGalli': {848, 849, 850, 851, 852, 862, 863, 866, 867, 870, 871, 872, 875}, 'buildTown': {1469, 1470, 1471, 1548, 1549, 1550}, 'buildPremacha': {989, 990, 991, 992, 993, 994, 1003}}
+    drop = [(a, None) in GONE or int(b) in LINES.get(a, ()) for a, b in ln]; n0 = len(F); F = [f for f, k in zip(F, sr['src']) if not drop[k]]; cnt_ = {}; CO = ['#a8231a', '#1c5fa8', '#14703f', '#b8480f', '#d9b13b', '#e6e0d0', '#6d1c5c', '#2f6c9c']
+    for no, x, z, a, y, fn, li, *up in json.load(open(f'{B}/frames.json')):
+        li = int(li or 0); k = cnt_.get((fn, li), 0); cnt_[fn, li] = k + 1; pt = lambda lx, lz, X=x, Z=z, A=a: (X + lx * math.cos(A) + lz * math.sin(A), Z - lx * math.sin(A) + lz * math.cos(A)); put_ = lambda kind, X, Y, Z, A, c=0: SPOTS.append([kind, round(X, 3), Y, round(Z, 3), round(math.atan2(math.sin(A), math.cos(A)), 4), CO[c % 8]]); one = lambda sit, lx, lz, Y, A: FOLK.append([sit, *(lambda q: (round(q[0], 2), Y, round(q[1], 2)))(pt(lx, lz)), round(math.atan2(math.sin(A), math.cos(A)), 3)])
+        if li in (1194, 1195, 1196): put_('tea', x, .02, z, a, k + li - 1194); one(0, -.3, -.02, .02, a); one(0, .8, 1.5, .02, a + math.pi - .3); one(0, 1.3, 1.6, .02, a + math.pi + .5)
+        elif fn == 'stall' and li == 785 and k % 2: put_('eat_' + 'steam snack tawa steam glass tawa snack chai tawa snack chai glass tawa steam tawa tawa snack snack snack tawa tawa snack snack tawa glass glass'.split()[k // 2], x, .34, z, a, k // 2 * 3)
+        elif fn == 'gens': FOLK.append([0, round(x, 2), .02, round(z, 2), round(math.atan2(math.sin(a), math.cos(a)), 3)])
+        elif fn == 'chariot': put_('cart_b' if k == 1 else 'cart_a', x, .02, z, a)
+        elif li == 847: put_('snackcart', x, .02, z, a, 0)
+        elif li == 861:
+            t = a + k * .7; put_('tableset', x, .02, z, t)
+            for c in range(4):
+                if (k * 4 + c) % 7 != 3: b = c * math.pi / 2 + k * .7; one(1, math.sin(b) * .85, math.cos(b) * .85, .02, a + b + math.pi)
+        elif li == 1468 or li == 1547:          # turned to face the road
+            i = int(np.argmin(np.hypot(RT_[:, 0] - x, RT_[:, 1] - z))); f = math.atan2(RT_[i, 0] - x, RT_[i, 1] - z); fx, fz = math.sin(f), math.cos(f); wh = lambda lx, lz: FOLK.append([0, round(x + lx * fz + lz * fx, 2), .17, round(z - lx * fx + lz * fz, 2), round(math.remainder(f if lz < 0 else f + math.pi + lx * .3, math.tau), 3)])
+            if li == 1468: put_('vendor_a' if k % 2 else 'vendor_b', x, .17, z, f, (0, 3, 1, 5, 2, 4)[k % 6]); wh(.6, -.35)
+            else: put_('tarp_' + ('veg', 'cloth', 'ware')[(k // 2 + k % 2 * 2) % 3], x, .17, z, f, (7, 0, 2, 4, 5)[(k * 3) % 5]); wh(.3, -.45); (k % 3 == 0) and wh(-.7, 1.7)
+        elif fn == 'buildPremacha' and li == 920: put_('premacha', x, 0, z, a, 1); [one(1, lx, lz, 0, a) for lx, lz in ((3.1, 2.62), (4.0, 2.62), (6.1, 3.22), (.85, 1.05))]; one(0, 3.4, .55, 0, a)
+    log('blocks left out', n0 - len(F), 'stalls', len(SPOTS), 'people', len(FOLK))
 TILE = 128.0; LS = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../aaa/assets/tex/layers.json')))['size']
 srgb = lambda c: np.where(np.asarray(c) <= .0031308, np.asarray(c) * 12.92, 1.055 * np.maximum(np.asarray(c), 1e-9) ** (1 / 2.4) - .055)
 hexc = lambda h: np.array([int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)])
@@ -276,7 +299,7 @@ for (t, *_), L in leafbox.items():
     P = np.concatenate(L); lo, hi = P.min(0), P.max(0); c = (lo + hi) / 2; e = hi - lo
     if e[1] < .15 or lo[1] > 12: continue
     bush.append([round(float(c[0]), 2), round(float(max(lo[1], 0)), 2), round(float(c[2]), 2), round(float(max(e[0], e[2])), 2), round(float(e[1]), 2)])
-man['bush'] = bush; import gzip
+man['bush'] = bush; man['spots'] = SPOTS; man['folk'] = FOLK; import gzip
 raw = b''.join(out); open(f'{OUT}/city.bin.gz', 'wb').write(gzip.compress(raw, 9)); json.dump(man, open(f'{OUT}/city.json', 'w'), separators=(',', ':')); np.save(f'{B}/bays.npy', BY)
 sv = sum(t['n'] for t in man['static']); si = sum(t['ni'] for t in man['static']) // 3; log(f"tiles {len(TI)}, static {sv} verts {si} tris; bays {len(BY)}; pole templates {man['poleT']['n'] // 3} tris; rails {len(rails)}; signs {len(man['signs_game']['list'])}+{len(man['signs_shop']['list'])}; bushes {len(bush)}; raw {off_ / 1e6:.1f} MB, gz {os.path.getsize(OUT + '/city.bin.gz') / 1e6:.2f} MB, json {os.path.getsize(OUT + '/city.json') / 1e3:.0f} KB")
 import collections; c = collections.Counter(int(v) for v in BY[:, 6]); print({NAMES[k]: v for k, v in c.most_common()})

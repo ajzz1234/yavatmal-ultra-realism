@@ -44,7 +44,7 @@ export function createOriginalActorRenderer(scene, camera, world = () => null) {
   function drawActor(a, ctx) {
     if (!people.man) return; if (ctx) roam = ctx; const isHero = /^(heros|jet|jetfeu)$/.test(a.look), look = isHero ? 'heros' : a.look, k = isHero ? hero : a, n = a.anim || {}, st = k.st || (k.st = { fire: 0, cool: 0 }), w = roam && roam.weapons; let mode = n.mode || 'repos', weapon = null, aiming = false, up = 0, kick = 0, pitch = 0, climb = false;
     if (mode === 'repos' || mode === 'marche' || mode === 'course') mode = 'free'; st.fire = Math.max(0, st.fire - dt);
-    const o = { key: k, look, seed: isHero ? 0.31 : a.tirage, x: a.x, y: (a.y || 0) + (a.sport ? 0 : a.alt || 0), z: a.z, th: a.th, roll: a.penche || 0, t: n.t || 0, side: n.bras, variant: n.var, scale: isHero ? 1 : 1 + ((a.tirage ?? 0.5) - 0.5) * 0.06, always: isHero, tint: isHero ? null : undefined, jet: a.look !== 'heros' && isHero, vy: a.vy };
+    const o = { key: k, look, seed: isHero ? 0.31 : a.tirage, x: a.x, y: (a.y || 0) + (a.sport ? 0 : a.alt || 0), z: a.z, th: a.th, roll: a.penche || 0, t: n.t || 0, side: n.bras, variant: n.var, scale: isHero ? 1 : 1 + ((a.tirage ?? 0.5) - 0.5) * 0.06, always: isHero, tint: isHero ? null : undefined, jet: a.look !== 'heros' && isHero, vy: a.vy, chair: !!(a.spot && a.spot.sit) };
     if (isHero && roam) {
       climb = !!(roam.grimpe || roam.escalade); const act = w ? w.active : 'fist', j = roam.j; if (roam.mode === 'pied') { weapon = act === 'gun' || act === 'knife' || act === 'rpg' ? act : roam.bat ? 'bat' : null; if (n.mode === 'bat') weapon = 'bat'; }
       if (n.mode === 'gun' || n.mode === 'rpg') { mode = 'free'; st.fire = 1.3; kick = Math.max(0, 1 - (n.t || 0) * 2.4); weapon = n.mode; const tr = roam.gun && roam.gun.traits; if (tr && tr.length) { const q = tr[tr.length - 1]; st.pitch = Math.atan2(q.y1 - q.y0, Math.hypot(q.x1 - q.x0, q.z1 - q.z0)) || 0; } } pitch = Math.max(-0.7, Math.min(0.7, st.pitch || 0)); aiming = st.fire > 0 || weapon === 'rpg';
@@ -66,6 +66,8 @@ export function createOriginalActorRenderer(scene, camera, world = () => null) {
     if (o.jet && people.socket(k, 'back', M)) put('jetpack', M);
   }
 
+  // somebody who stays where they are (life.js), and the same person when the game takes them over
+  const still = (c) => { people.person({ key: c, look: c.look, seed: c.tirage, x: c.x, y: c.y, z: c.z, th: c.th, speed: 0, mode: c.sit ? 'assis' : 'free', chair: c.sit > 0, scale: 1 + (c.tirage - 0.5) * 0.06, noik: true }); }, same = (a, c) => { const s = people.state.get(c); if (s) people.state.set(a, s); };
   // passers-by of the road: e.k names each one for good
   function walker(e, x, y, z, th, speed) { const n = ((e.perso % 8) + 8) % 8, k = key('p' + e.k), ph = !speed && (e.seed * 31 % 1) < 0.4; const row = people.person({ key: k, look: 'civil' + n, seed: e.seed, x, y, z, th, speed, scale: 1 + (e.seed - 0.5) * 0.07, weapon: ph ? 'phone' : null, lookAt: eye, lookFar: 5 }); if (row >= 0 && ph) carry(k, 'phone'); }
   const RP = new Float64Array(42);
@@ -77,5 +79,5 @@ export function createOriginalActorRenderer(scene, camera, world = () => null) {
   function riders(kind, id, x, y, z, th, roll) { const r = riderOf(id), o = { x, y, z, th, roll, mode: 'moto', speed: 0 }; people.person({ ...o, key: key('r' + id), look: r.look, seed: r.s, ride: RIDE[kind] || RIDE.moto, lean: 0.1 }); if (r.back) people.person({ ...o, key: key('b' + id), look: r.back, seed: (r.s * 5.3) % 1, ride: BACK[kind] || BACK.moto, lean: 0.05 }); }
 
   stage = { people };
-  return { people, board, step, stepping, resetFrame, commit, drawActor, walker, thrown, riders, riderOf, RIDE, hero, socket: people.socket, registerLook() {}, set eye(v) { eye = v; } };
+  return { people, still, same, board, step, stepping, resetFrame, commit, drawActor, walker, thrown, riders, riderOf, RIDE, hero, socket: people.socket, registerLook() {}, set eye(v) { eye = v; } };
 }

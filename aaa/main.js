@@ -4,6 +4,8 @@ import { THREE, U, Q, TOUCH, dress, addRuin, clearRuins } from './core.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { buildWorld } from './world.js';
 import { buildFlora } from './flora.js';
+import { buildClutter } from './clutter.js';
+import { buildLife } from './life.js';
 import { buildSky, WEATHER } from './sky.js';
 import { buildPost } from './post.js';
 import { buildProps, PROP_LIST, nearestS } from './props.js';
@@ -18,28 +20,29 @@ let state = 'load', paused = false, lastInput = 0;
 
 // ---- how much is drawn. lvl: post-processing (post.js); R: modelled facades; r0, r1: full and light trees; sh: shadow map reach; props, detail, view: metres
 const TIERS = {
-  Low:    { lvl: 0, dpr: 0.9, R: 34, r0: 16, r1: 48, sh: 42, props: 60, detail: 150, view: 620, leaf: false, every: 3 },
-  Medium: { lvl: 1, dpr: 1.0, R: 50, r0: 24, r1: 72, sh: 52, props: 85, detail: 230, view: 950, leaf: false, every: 2 },
-  High:   { lvl: 1, dpr: 1.5, R: 70, r0: 34, r1: 100, sh: 62, props: 120, detail: 330, view: 1500, leaf: true, every: 1 },
-  Ultra:  { lvl: 3, dpr: 1.75, R: 85, r0: 42, r1: 125, sh: 70, props: 150, detail: 420, view: 1700, leaf: true, every: 1 },
+  Low:    { lvl: 0, folk: 12, folkR: 40, grass: 17, heap: 28, dens: 0.5, dpr: 0.9, R: 34, r0: 13, r1: 48, sh: 42, props: 60, detail: 150, view: 620, leaf: false, every: 3 },
+  Medium: { lvl: 1, folk: 22, folkR: 52, grass: 27, heap: 44, dens: 0.75, dpr: 1.0, R: 50, r0: 24, r1: 72, sh: 52, props: 85, detail: 230, view: 950, leaf: false, every: 2 },
+  High:   { lvl: 2, folk: 40, folkR: 75, grass: 44, heap: 70, dens: 1, dpr: 1.5, R: 70, r0: 34, r1: 100, sh: 62, props: 120, detail: 330, view: 1500, leaf: true, every: 1 },
+  Ultra:  { lvl: 3, folk: 60, folkR: 95, grass: 58, heap: 90, dens: 1, dpr: 1.75, R: 85, r0: 42, r1: 125, sh: 70, props: 150, detail: 420, view: 1700, leaf: true, every: 1 },
 };
-const ORDER = Object.keys(TIERS); let auto = true, tier = TIERS[Q.get('gfx')] ? Q.get('gfx') : store.get('gfx', 'Auto'); if (TIERS[tier]) auto = false; else tier = TOUCH ? 'Low' : 'High'; let T = TIERS[tier];
+const ORDER = Object.keys(TIERS); const crowdSize = { max: 24, R: 60 }; let CL = null, life = null, lifeX = 0, lifeZ = 0; let auto = true, tier = TIERS[Q.get('gfx')] ? Q.get('gfx') : store.get('gfx', 'Auto'); if (TIERS[tier]) auto = false; else tier = TOUCH ? 'Low' : 'High'; let T = TIERS[tier]; crowdSize.max = T.folk; crowdSize.R = T.folkR;
 
 // ---- renderer. WebGL2 by default: the path every phone and computer has, and the one that is tested; ?webgpu=1 tries WebGPU
 const renderer = new THREE.WebGPURenderer({ antialias: false, forceWebGL: Q.get('webgpu') !== '1', powerPreference: 'high-performance' });
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, 0.15, 3600); { const add = scene.add; scene.add = function (...o) { for (const x of o) if (x && x.traverse && (x.isMesh || x.isGroup)) dress(x); return add.apply(this, o); }; }
 const canvas = renderer.domElement; canvas.id = 'view'; canvas.tabIndex = -1; body.prepend(canvas); const controls = new OrbitControls(camera, canvas); controls.enabled = false; controls.enableDamping = true; controls.dampingFactor = 0.07; controls.maxPolarAngle = 1.53; controls.maxDistance = 420; canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 let W, F, S, P, props, game, jobs, ville, gl; const prog = { v: 0, add(x) { this.v = Math.min(1, this.v + x); $('load').querySelector('.bar i').style.transform = `scaleX(${this.v})`; } };
-const DYN = { k: 1, acc: 0, n: 0, wait: 2, bad: 9 }; let sized = '';
+const DYN = { k: 1, acc: 0, n: 0, wait: 2, bad: 9, lean: false }, LEAN = { folk: 5, folkR: 26, grass: 8, heap: 15, dens: 0.3, R: 28, r0: 9, r1: 36, sh: 34, props: 46, detail: 120 };      // lean: the lightest setting at the lowest resolution is still too slow, so fewer things stand around
+let sized = '';
 function size() { const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, T.dpr) * DYN.k, id = w + 'x' + h + '@' + d.toFixed(3); if (id === sized) return; sized = id; camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setPixelRatio(d); renderer.setSize(w, h); }
 addEventListener('resize', size);
-function setTier(name) { tier = name; T = TIERS[name]; P.rebuild(T.lvl); F.shadows(T.leaf); F.refresh(); S.sun.shadow.autoUpdate = T.every === 1; size(); mark(); }
+function setTier(name) { tier = name; T = name === 'Low' && DYN.lean ? { ...TIERS.Low, ...LEAN } : TIERS[name]; crowdSize.max = T.folk; crowdSize.R = T.folkR; P.rebuild(T.lvl); W.finish(T.lvl > 0); F.shadows(T.leaf); F.refresh(); S.sun.shadow.autoUpdate = T.every === 1; size(); mark(); }
 // the frame time decides: first the resolution goes down in steps, then the tier; the resolution comes back when there is room
 function adapt(dt) {
   if (Q.has('fix') || !dt || document.hidden) return; DYN.wait -= dt; if (DYN.wait > 0) return; DYN.acc += dt; if (++DYN.n < 40) return; const ms = DYN.acc / DYN.n * 1000; DYN.acc = DYN.n = 0; DYN.ms = ms;
-  if (ms > 21.5) { if (DYN.k > 0.62) { DYN.bad = DYN.k; DYN.k = Math.max(0.6, DYN.k * (ms > 34 ? 0.72 : 0.86)); DYN.wait = 0.8; size(); } else if (auto && ORDER.indexOf(tier) > 0 && ms > 25) { setTier(ORDER[ORDER.indexOf(tier) - 1]); DYN.k = 0.85; DYN.bad = 9; DYN.wait = 1.5; size(); } }
+  if (ms > 21.5) { if (DYN.k > 0.62) { DYN.bad = DYN.k; DYN.k = Math.max(0.6, DYN.k * (ms > 34 ? 0.72 : 0.86)); DYN.wait = 0.8; size(); } else if (auto && ORDER.indexOf(tier) > 0 && ms > 25) { setTier(ORDER[ORDER.indexOf(tier) - 1]); DYN.k = 0.85; DYN.bad = 9; DYN.wait = 1.5; size(); } else if (tier === 'Low' && !DYN.lean && ms > 25) { DYN.lean = true; setTier('Low'); DYN.wait = 1.5; } }
   else if (ms < 17.4 && DYN.k < 1) { const n = Math.min(1, DYN.k * 1.1); if (n < DYN.bad - 0.01) { DYN.k = n; DYN.wait = 2.5; size(); } else { DYN.bad += 0.02; DYN.wait = 6; } }
 }
 
@@ -134,11 +137,12 @@ function frame() {
   if (state === 'title') film(dt); else if (state === 'tour') { if (fly && fly.k < 1) { fly.k = Math.min(1, fly.k + dt * 0.55); const e = fly.k * fly.k * (3 - 2 * fly.k); camera.position.lerpVectors(fly.p0, fly.p1, e); controls.target.lerpVectors(fly.t0, fly.t1, e); } controls.update(); if (camera.position.y < 0.5) camera.position.y = 0.5; if (game.ready) game.attract(dt, nearestS(controls.target.x, controls.target.z)); }
   else if (state === 'game' && !paused) { game.step(dt); hud(dt); }
   P.speed.value += ((state === 'game' ? game.getSpeedBlur() : 0) - P.speed.value) * Math.min(1, dt * 8); draw(dt);
-  if (Q.has('fps')) { fpsN++; const t = performance.now(); if (t - fpsT > 500) { $('fps').textContent = `${Math.round(fpsN * 1000 / (t - fpsT))} fps · ${tier} · ×${DYN.k.toFixed(2)} · ${renderer.info.render.drawCalls} draws · ${(renderer.info.render.triangles / 1e6).toFixed(2)} M`; fpsN = 0; fpsT = t; } }
+  if (Q.has('fps')) { fpsN++; const t = performance.now(); if (t - fpsT > 500) { $('fps').textContent = `${Math.round(fpsN * 1000 / (t - fpsT))} fps · ${tier}${DYN.lean && tier === 'Low' ? ' lean' : ''} · ×${DYN.k.toFixed(2)} · ${renderer.info.render.drawCalls} draws · ${(renderer.info.render.triangles / 1e6).toFixed(2)} M`; fpsN = 0; fpsT = t; } }
 }
 function draw(dt) {
-  { const m = state === 'game' ? game.mode : '', j = m && game.roam.j; if (m && m !== 'heli' && game.camera !== 'Explore') U.eye.value.set(last.x, m === 'car' ? 1 : (j ? j.y : 0) + 1.2, last.z, 1); else U.eye.value.w = 0; }
-  camera.updateMatrixWorld(); const c = camera.position, high = clamp((c.y - 9) / 40, 0, 1), up = 1 + high * 2.4; focus.copy(c); W.update(c.x, c.z, { R: T.R * (1 - high * 0.5), detail: T.detail * (1 + high), view: T.view * (1 + high * 0.8) }); F.update(c.x, c.z, T.r0, T.r1 * (1 + high * 0.5)); if (props) props.cull(c.x, c.z, T.props * (1 + high * 0.6));
+  { const m = state === 'game' ? game.mode : '', j = m && game.roam.j; if (m && m !== 'heli' && game.camera !== 'Explore') U.eye.value.set(last.x, m === 'car' ? 1 : (j ? j.y : 0) + 1.2, last.z, 1), U.eyeR.value = m === 'pied' ? 1.25 : m === 'tank' ? 4.4 : m === 'moto' ? 1.7 : 3; else U.eye.value.w = 0; }
+  camera.updateMatrixWorld(); const c = camera.position, high = clamp((c.y - 9) / 40, 0, 1), up = 1 + high * 2.4; focus.copy(c); W.update(c.x, c.z, { R: T.R * (1 - high * 0.5), detail: T.detail * (1 + high), view: T.view * (1 + high * 0.8) }); if (CL) CL.update(c.x, c.z, { grass: T.grass * (1 - high * 0.4), heap: T.heap, dens: T.dens }); F.update(c.x, c.z, T.r0, T.r1 * (1 + high * 0.5)); if (props) props.cull(c.x, c.z, T.props * (1 + high * 0.6));
+  if (life) { const on = state === 'game' && game.mode !== 'heli'; life.update(Math.min(dt, 0.05), c.x, c.z, on ? { x: last.x, z: last.z, v: Math.hypot(last.x - lifeX, last.z - lifeZ) / Math.max(dt, 0.004) } : null); lifeX = last.x; lifeZ = last.z; }
   if (T.every > 1) S.sun.shadow.needsUpdate = n % T.every === 0; if (T.every === 1 || n % T.every === 0) S.update(T.every * dt, camera, focus, T.sh * up); else { S.rain.position.copy(c); } renderer.info.autoReset = false; renderer.info.reset(); P.render();
 }
 
@@ -147,17 +151,17 @@ async function main() {
   prog.add(0.04); await renderer.init(); if (Q.has('fps')) { const f = document.createElement('div'); f.id = 'fps'; body.append(f); }
   { const c = document.createElement('canvas'); c.width = c.height = 16; gl = c.getContext('webgl2', { antialias: false }); if (!gl) throw new Error('This browser has no WebGL 2, which the game needs. Try an up-to-date Chrome, Edge, Safari or Firefox.'); }
   const pv = new Promise((r) => setTimeout(() => { ville = new Ville(gl, { shadowSize: 256 }); prog.add(0.12); r(); }, 30));
-  [W, S] = await Promise.all([buildWorld(scene, (v) => prog.add(v * 0.36)), buildSky(scene, renderer), pv]); F = await buildFlora(scene, W.bush, (v) => prog.add(v * 0.2)); P = buildPost(renderer, scene, camera); P.rebuild(T.lvl); F.shadows(T.leaf); S.sun.shadow.autoUpdate = T.every === 1; S.onBolt(thunder); await S.set(sky); prog.add(0.12); size(); town();
+  [W, S] = await Promise.all([buildWorld(scene, (v) => prog.add(v * 0.36), T.lvl > 0), buildSky(scene, renderer), pv]); F = await buildFlora(scene, W.bush, (v) => prog.add(v * 0.2)); buildClutter(scene, W).then((v) => { CL = v; }, (e) => console.warn('clutter', e.message)); P = buildPost(renderer, scene, camera); P.rebuild(T.lvl); F.shadows(T.leaf); S.sun.shadow.autoUpdate = T.every === 1; S.onBolt(thunder); await S.set(sky); prog.add(0.12); size(); town();
   game = createGameBridge(scene, camera, controls, canvas, {
-    getSharedVille: () => ({ ville, gl, ville3d: { applyDestroyZone: (x, z, r) => addRuin(x, z, r), breakables: W.breakables } }), getProps: () => PROP_LIST, getWorldBreakables: () => ({ trees: F.items, palms: null, ville: W.breakables }), minimap, onPause: () => menu(true), dressAll: () => dress(scene),
+    getSharedVille: () => ({ ville, gl, ville3d: { applyDestroyZone: (x, z, r) => addRuin(x, z, r), breakables: W.breakables } }), getProps: () => PROP_LIST, getFolk: () => W.man.folk || [], crowdSize, getWorldBreakables: () => ({ trees: F.items, palms: null, ville: W.breakables }), minimap, onPause: () => menu(true), dressAll: () => dress(scene),
     onToggle: (on) => { if (!on) { clearRuins(); body.classList.remove('drive', 'heli'); F.refresh(); if (props) props.dirty(); P.hurt.value = 0; } },
   });
   jobs = buildJobs(scene, game, ui); big = bigMap($('bigmap'), () => ({ me: state === 'game' ? me() : null, goals: jobs.goals, pick: (x, z) => { const w = jobs.way; jobs.way = w && Math.hypot(w.x - x, w.z - z) < 14 ? null : { x, z }; } }));
   film(0); draw(0.016); prog.add(0.05); await compile(false); draw(0.016); prog.add(1); mark(); go(Q.get('state') === 'tour' ? 'tour' : 'title'); renderer.setAnimationLoop(frame); requestAnimationFrame(() => requestAnimationFrame(() => $('load').classList.add('done')));
   window.__t = { shown: performance.now() };
   // the people, vehicles, street scenes and sounds arrive behind the title
-  props = await buildProps(scene, TOUCH ? 0.7 : 1).catch((e) => { console.warn('props', e); return null; }); window.__t.props = performance.now(); await game.prepare(); window.__touch = game.useTouch(ACT); window.__t.game = performance.now(); await compile(true); window.__t.ready = performance.now();
+  props = await buildProps(scene, TOUCH ? 0.7 : 1, W.man.spots).catch((e) => { console.warn('props', e); return null; }); buildLife(scene, TOUCH).then((v) => { life = v; }, (e) => console.warn('life', e.message)); window.__t.props = performance.now(); await game.prepare(); window.__touch = game.useTouch(ACT); window.__t.game = performance.now(); await compile(true); window.__t.ready = performance.now();
   for (const b of document.querySelectorAll('#title button')) b.disabled = false; window.__ready = true; if (Q.get('play') === '1') play(false); if (Q.get('play') === 'smash') play(true);
 }
-Object.assign(window, { __a: { THREE, scene, camera, renderer, U, TIERS, DYN, setTier, setSky, play, menu, showTab, toTitle, addRuin, get W() { return W; }, get F() { return F; }, get S() { return S; }, get P() { return P; }, get props() { return props; }, get game() { return game; }, get jobs() { return jobs; }, get state() { return state; }, get tier() { return tier; }, controls, goView, ACT, draw, frame } });
+Object.assign(window, { __a: { THREE, scene, camera, renderer, U, TIERS, DYN, setTier, setSky, play, menu, showTab, toTitle, addRuin, get W() { return W; }, get F() { return F; }, get CL() { return CL; }, get life() { return life; }, get S() { return S; }, get P() { return P; }, get props() { return props; }, get game() { return game; }, get jobs() { return jobs; }, get state() { return state; }, get tier() { return tier; }, controls, goView, ACT, draw, frame } });
 main().catch((e) => { console.error(e); const l = $('load'); l.classList.add('fail'); l.querySelector('.say').textContent = `The game could not start: ${e.message}`; });

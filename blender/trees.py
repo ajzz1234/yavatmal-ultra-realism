@@ -9,8 +9,8 @@ from scipy.sparse.csgraph import connected_components
 CACHE, OUT, SP = sys.argv[1:4]; OUT += '/' + SP; os.makedirs(OUT, exist_ok=True); T0 = time.time(); log = lambda *a: print(f'[{SP} {time.time() - T0:5.1f}]', *a, flush=True)
 CARD, IMP = 384, 160
 #            source, target height, leaf radius as share of crown width, near cells, mid cells, near wood tris, mid wood tris
-CFG = {'neem': ('tree_small_02', 9.5, .125, 330, 75, 2600, 420), 'rain': ('jacaranda_tree', 12.5, .085, 420, 95, 3200, 520), 'peepal': ('island_tree_01', 10.5, .11, 380, 85, 3000, 480),
-       'banyan': ('island_tree_02', 9.0, .11, 380, 85, 3000, 480), 'bush': ('searsia_lucida', 2.2, .21, 60, 14, 500, 80), 'palm': (None, 11, 0, 0, 0, 0, 0)}
+CFG = {'neem': ('tree_small_02', 9.5, .125, 780, 190, 2600, 420), 'rain': ('jacaranda_tree', 12.5, .085, 860, 210, 3200, 520), 'peepal': ('island_tree_01', 10.5, .11, 820, 200, 3000, 480),
+       'banyan': ('island_tree_02', 9.0, .11, 820, 200, 3000, 480), 'bush': ('searsia_lucida', 2.2, .21, 130, 34, 500, 80), 'palm': (None, 11, 0, 0, 0, 0, 0)}
 src, HT, LR, CELLS0, CELLS1, W0, W1 = CFG[SP]; rng = np.random.default_rng(7); random.seed(7); sc = reset()
 
 def make_mesh(name, co, tri, uv, mat):

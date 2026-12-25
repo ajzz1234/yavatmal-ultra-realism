@@ -15,15 +15,17 @@ const F = []; let frameNo = 0, tag = 'ground';
 const B = V.Builder.prototype, face0 = B.face, frame0 = B.frame;
 const TAGS = ['buildGround', 'buildHouse', 'buildEchelles', 'buildAcademie', 'buildKhauGalli', 'buildPremacha', 'buildWalls', 'buildMaidan', 'buildWest', 'buildShivtirth', 'buildTown', 'buildStreets'];
 Error.stackTraceLimit = 14;
-B.frame = function (x, z, a, y) { frameNo++; return frame0.call(this, x, z, a, y); };
+const FR = [], SRC = [], SRCK = {}; B.frame = function (x, z, a, y) { frameNo++; const q = (new Error().stack.split('\n').slice(2, 4).map((l) => (l.match(/at (\S+) .*ville\.js:(\d+)/) || l.match(/()ville\.js:(\d+)/) || []).slice(1, 3))); FR.push([frameNo, x, z, a || 0, y || 0, ...q[0], ...(q[1] || [])]); return frame0.call(this, x, z, a, y); };
 B.face = function (P, N, col, mat, UV, w = 0, h = 0, seed = 0, tris = null) {
   const s = new Error().stack; let g = 0; for (let i = 0; i < TAGS.length; i++) if (s.includes(TAGS[i] + ' ') || s.includes(TAGS[i] + '(')) { g = i; if (i !== 0) break; }
+  const at = s.split('\n').slice(2).map((l) => l.match(/at (?:Object\.)?(\S+) .*ville\.js:(\d+)/)).find((q) => q && !/^(Builder|Frame|frame|F|G|B)\b/.test(q[1]) && !/^(box|cyl|ball|tube|sign|poly|quad|face|pt|cone)$/.test(q[1])), key = at ? at[1] + ':' + at[2] : '?'; if (!(key in SRCK)) SRCK[key] = Object.keys(SRCK).length; SRC.push(SRCK[key]);
   F.push({ g, f: frameNo, P: P.map((p) => [...p]), N: Array.isArray(N[0]) ? N.map((n) => [...n]) : [...N], c: [...col], m: mat, UV: UV ? UV.map((u) => [...u]) : null, w, h, s: seed, t: tris ? [...tris] : null });
   return face0.call(this, P, N, col, mat, UV, w, h, seed, tris);
 };
 const t0 = Date.now(), ville = new V.Ville(gl, { shadowSize: 16 });
 const r = (v) => Math.round(v * 1e4) / 1e4;
 fs.writeFileSync(path.join(out, 'faces.json'), JSON.stringify({ tags: TAGS, faces: F.map((q) => [q.g, q.f, q.m, q.c.map(r), r(q.w), r(q.h), r(q.s), q.P.map((p) => p.map(r)), Array.isArray(q.N[0]) ? q.N.map((n) => n.map(r)) : q.N.map(r), q.UV ? q.UV.map((u) => u.map((v) => Math.round(v * 1e6) / 1e6)) : 0, q.t || 0]) }));
+fs.writeFileSync(path.join(out, 'frames.json'), JSON.stringify(FR)); fs.writeFileSync(path.join(out, 'facesrc.json'), JSON.stringify({ keys: Object.keys(SRCK), src: SRC }));      // which line of the builder made what: blender/city.py swaps the blocky stalls, carts and figures for modelled ones
 fs.writeFileSync(path.join(out, 'map.json'), JSON.stringify(MAP));
 fs.writeFileSync(path.join(out, 'solids.json'), JSON.stringify(ville.solids.map((s) => s.map((v) => (typeof v === 'number' ? r(v) : v)))));
 fs.writeFileSync(path.join(out, 'places.json'), JSON.stringify({ armoury: V.ARMOURY, pois: V.POIS, premacha: V.PREMACHA, galli: V.GALLI, echelles: V.ECHELLES, fusees: V.FUSEES, benches: V.BENCHES }));

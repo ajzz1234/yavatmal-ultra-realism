@@ -3,7 +3,7 @@
 import sys, os, json, math, urllib.request, concurrent.futures as cf; import numpy as np, bpy; from PIL import Image
 C, OUT = sys.argv[1:3]; os.makedirs(C, exist_ok=True)
 #        name      source                     sun azimuth (game: x west, z north), M percentile, ground bounce, elevation of the light (a little staged)
-SK = {'clear': ('kloofendal_48d_partly_cloudy_puresky', (-.80, -.60), 99.7, (.30, .25, .19), 35), 'sunset': ('table_mountain_2_puresky', (.88, -.47), 99.6, (.30, .23, .17), 10.5), 'night': ('qwantani_moon_noon_puresky', (-.45, .89), 99.8, (.12, .12, .12), 42),
+SK = {'clear': ('kloofendal_48d_partly_cloudy_puresky', (-.80, -.60), 99.7, (.30, .25, .19), 35), 'sunset': ('table_mountain_1_puresky', (.88, -.47), 99.6, (.30, .23, .17), 12.84), 'night': ('qwantani_moon_noon_puresky', (-.45, .89), 99.8, (.12, .12, .12), 42),
       'monsoon': ('kloofendal_overcast_puresky', (.5, -.86), 99.9, (.16, .15, .13), 45), 'storm': ('kloppenheim_07_puresky', (.7, -.71), 99.9, (.12, .115, .11), 40)}
 def get(k):
     p = f'{C}/{k}.hdr'
