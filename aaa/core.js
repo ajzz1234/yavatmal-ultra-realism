@@ -74,24 +74,67 @@ export function townFog() {
 
 // ---- files
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-export async function pixels(url, w, h) { const im = new Image(); im.decoding = 'async'; im.src = url; await im.decode(); w ||= im.naturalWidth; h ||= im.naturalHeight; const c = canvas(w, h), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, w, h); return g.getImageData(0, 0, w, h); }
+// Files come with a few more tries (a phone drops a connection now and then). Pictures are never unpacked with img.decode(): under load Chrome refuses good files with it, "The source image
+// cannot be decoded" (Chromium issue 40792189). They go through createImageBitmap, a few at a time, and are given back as soon as the graphics chip has them. On phones the large ones come
+// from smaller files (blender/small.py).
+const nap = (ms) => new Promise((k) => setTimeout(k, ms)), short = (u) => String(u).replace(/^.*\/assets\//, '').replace(/[?#].*$/, '');
+export const files = { pics: 0, big: 0, again: [], last: '' };      // what the loading screen says when something goes wrong
+const net = self.fetch.bind(self);
+// (the loaders of the models and the sounds use fetch by themselves: a dropped connection is tried again for them too)
+self.fetch = async (u, o) => { const q = u instanceof Request ? u : { url: String(u), method: (o && o.method) || 'GET' }; for (let i = 0; ; i++) try { return await net(u, o); } catch (e) { if (i >= 3 || !(e instanceof TypeError) || q.method !== 'GET' || !new URL(q.url, location.href).pathname.match(/\.(glb|gltf|bin|webp|png|jpe?g|mp3|ogg|json|env|gz)$/)) throw e; files.again.push(short(q.url)); await nap(350 * 2 ** i); } };
+export async function grab(url, as = 'arrayBuffer') {
+  files.last = short(url);
+  for (let i = 0; ; i++) {
+    try { const r = await net(url, i ? { cache: 'reload' } : undefined); if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { gone: r.status === 404 }); return await r[as](); }
+    catch (e) { if (i >= 4 || e.gone) throw new Error(`${short(url)} did not download (${e.message})`); files.again.push(short(url)); await nap(350 * 2 ** i); }
+  }
+}
+const unpack = typeof self.createImageBitmap === 'function' ? self.createImageBitmap.bind(self) : null, RAW = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }, line = []; let busy = 0;
+async function turn(job) { if (busy >= (TOUCH ? 2 : 6)) await new Promise((k) => line.push(k)); else busy++; try { return await job(); } finally { const next = line.shift(); if (next) next(); else busy--; } }
+async function patient(job, name) { for (let i = 0; ; i++) try { return await job(); } catch (e) { if (i >= 3) throw e; files.again.push(name); await nap(120 * (i + 1) ** 2); } }
+// the vehicles' and props' own files bring pictures too (GLTFLoader): the same queue, the same patience
+if (unpack) self.createImageBitmap = (src, ...o) => (src instanceof Blob ? turn(() => patient(() => unpack(src, ...o), 'model picture')) : unpack(src, ...o));
+const byTag = (blob, w, h) => new Promise((ok, no) => { const u = URL.createObjectURL(blob), im = new Image(), end = (f) => { URL.revokeObjectURL(u); f(); }; im.onerror = () => end(() => no(new Error('cannot be unpacked'))); im.onload = () => { const c = canvas(w || im.naturalWidth, h || im.naturalHeight), g = c.getContext('2d'); if (!g) return end(() => no(new Error('no memory for it'))); g.drawImage(im, 0, 0, c.width, c.height); end(() => ok(c)); }; im.src = u; });
+const SMALL = /(world\/(ground|cover)|tex\/(clutter_a|grass_a|signs_game|signs_shop|kit_n|kit_m|leaf_n|imp_a|imp_n)|people\/heros_[cn]|sky\/(clear|sunset|storm|night|monsoon))\.webp$/;
+async function picture(url, w, h) {
+  if (TOUCH && SMALL.test(url)) { url = url.replace(/\.webp$/, '_s.webp'); }
+  const blob = await grab(url, 'blob'), name = short(url);
+  return turn(async () => {
+    let b = null, why; if (unpack) try { b = await patient(() => unpack(blob, RAW), name); } catch (e) { why = e; }
+    if (!b) try { b = await byTag(blob); } catch (e) { throw new Error(`${name}: ${(why || e).message}`); }
+    files.pics++; files.big = Math.max(files.big, b.width * b.height);
+    if (w && h && (b.width !== w || b.height !== h)) { let c = null; if (unpack) try { c = await unpack(b, { ...RAW, resizeWidth: w, resizeHeight: h, resizeQuality: 'high' }); } catch {} if (!c) { c = canvas(w, h); c.getContext('2d').drawImage(b, 0, 0, w, h); } free(b); b = c; }
+    return b;
+  });
+}
+const free = (b) => { if (b.close) b.close(); else if (b.getContext) b.width = b.height = 0; };
+export async function pixels(url, w, h) { const b = await picture(url); w ||= b.width; h ||= b.height; const c = canvas(w, h), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(b, 0, 0, w, h); const d = g.getImageData(0, 0, w, h); free(b); free(c); return d; }
+const skin = (src, srgb, aniso) => { const t = new THREE.Texture(src); t.flipY = false; t.premultiplyAlpha = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = aniso; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.onUpdate = () => { t.onUpdate = null; free(src); }; t.needsUpdate = true; return t; };
 export async function tex2D(url, { srgb = false, aniso = 4, repeat = false, cap = 0 } = {}) {
-  const im = new Image(); im.src = url; await im.decode(); let src = im;
-  if (cap && im.naturalWidth > cap) { const k = cap / im.naturalWidth; src = canvas(cap, Math.round(im.naturalHeight * k)); src.getContext('2d').drawImage(im, 0, 0, src.width, src.height); }
-  const t = new THREE.Texture(src); t.flipY = false; t.premultiplyAlpha = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = aniso; if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; return t;
+  let src = await picture(url); if (cap && src.width > cap) { const c = canvas(cap, Math.round(src.height * cap / src.width)); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); free(src); src = c; }
+  const t = skin(src, srgb, aniso); if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 // images with alpha as raw data: a canvas or an <img> upload may multiply the colour by the alpha
-export async function texRaw(url, { srgb = false, aniso = 4, w, h } = {}) { const b = await createImageBitmap(await (await fetch(url)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...(w ? { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' } : {}) }); const t = new THREE.Texture(b); t.flipY = false; t.premultiplyAlpha = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = aniso; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; return t; }
+export async function texRaw(url, { srgb = false, aniso = 4, w, h } = {}) { return skin(await picture(url, w, h), srgb, aniso); }
 export async function texArray(urls, size, { srgb = false, aniso = 4 } = {}) {
   const data = new Uint8Array(size * size * 4 * urls.length); await Promise.all(urls.map(async (u, i) => data.set((await pixels(u, size, size)).data, i * size * size * 4)));
   const t = new THREE.DataArrayTexture(data, size, size, urls.length); t.format = THREE.RGBAFormat; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = aniso; t.needsUpdate = true; return t;
 }
 export async function bin(url) {
-  const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); let b = await r.arrayBuffer(); const h = new Uint8Array(b, 0, 2);
+  let b = await grab(url); const h = new Uint8Array(b, 0, 2);
   if (h[0] === 0x1f && h[1] === 0x8b) { if (typeof DecompressionStream !== 'undefined') b = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); else { const { gunzipSync } = await import('three/addons/libs/fflate.module.js'); const u = gunzipSync(new Uint8Array(b)); b = u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength); } }
   return b;
 }
-export const json = async (u) => (await fetch(u)).json();
+export const json = (u) => grab(u, 'json');
+// the loading screen when something went wrong: what happened, the facts that explain it, and a button; one picture of it is enough to find the cause
+const keepLean = { get on() { try { return sessionStorage.getItem('lean') === '1'; } catch { return false; } }, set() { try { sessionStorage.setItem('lean', '1'); } catch {} } }; export const startLean = keepLean.on;
+export function trouble(e, say) {
+  const l = document.getElementById('load'), q = l && l.querySelector('.say'); if (!q) return; const v = (navigator.userAgent.match(/(?:SamsungBrowser|CriOS|FxiOS|Firefox|Chrome|Version)\/\d+/) || ['browser?'])[0].replace('/', ' '), a = (navigator.userAgent.match(/Android \d+|iPhone OS \d+/) || [''])[0], w = new Map(files.again.map((n) => [n, files.again.filter((x) => x === n).length]));
+  l.classList.remove('done'); l.classList.add('fail'); q.textContent = say || `The game could not start: ${e.message}`; const d = document.createElement('small'), b = document.createElement('button');
+  d.textContent = [v, a, navigator.deviceMemory && `${navigator.deviceMemory} GB`, `${files.pics} pictures in, largest ${(files.big / 1e6).toFixed(1)} MP`, files.last && `last ${files.last}`, w.size && 'tried again: ' + [...w].map(([n, k]) => `${n} ×${k}`).join(', ')].filter(Boolean).join(' · '); b.type = 'button'; b.textContent = 'Try again'; b.onclick = () => location.reload(); q.append(d, b);
+}
+// the graphics chip gave up (almost always: no memory left): say so, and come back with fewer things standing around
+export function guard(el) { el.addEventListener('webglcontextlost', (e) => { e.preventDefault(); keepLean.set(); console.error('graphics context lost'); trouble(null, 'The phone took the graphics memory back, so the game had to stop. Try again starts it with a lighter setting.'); }); }
 export const undelta = (a, n) => { for (let i = n; i < a.length; i++) a[i] += a[i - n]; return a; };
 // a mesh of write_pack() (blender/common.py) as plain floats
 export function unpackMesh(b, m) {

@@ -1,7 +1,7 @@
 // Yavatmal Survival: the page round the match. Loads the town of the Blender edition without its traffic, crowds and jobs, shows who is in the
 // room, reads mouse, keys and fingers, moves the camera, and writes what the player needs to know on the screen.
 import '../aaa/fix.js';
-import { THREE, U, Q, TOUCH, dress } from '../aaa/core.js';
+import { THREE, U, Q, TOUCH, dress, trouble, guard, startLean } from '../aaa/core.js';
 import { Fn, uv, vec3, vec4, float, uniform, smoothstep, mix, mx_noise_float, time as clockT, positionWorld, positionLocal, cameraPosition, length } from 'three/tsl';
 import { buildWorld } from '../aaa/world.js';
 import { buildFlora } from '../aaa/flora.js';
@@ -23,9 +23,9 @@ let state = 'load', T, W, F, S, P, arena, people, vfx, match, wall, sky = 'Golde
 
 // ---- how much is drawn, as in the main game but with a shorter reach: the fight stays round the maidan
 const TIERS = { Low: { lvl: 0, grass: 17, heap: 28, dens: 0.5, dpr: .9, R: 34, r0: 13, r1: 48, sh: 38, detail: 140, view: 520, leaf: false, every: 3 }, Medium: { lvl: 1, grass: 27, heap: 44, dens: 0.75, dpr: 1, R: 50, r0: 24, r1: 72, sh: 46, detail: 210, view: 760, leaf: false, every: 2 }, High: { lvl: 2, grass: 44, heap: 70, dens: 1, dpr: 1.5, R: 66, r0: 32, r1: 95, sh: 56, detail: 300, view: 1200, leaf: true, every: 1 }, Ultra: { lvl: 3, grass: 58, heap: 90, dens: 1, dpr: 1.75, R: 80, r0: 40, r1: 120, sh: 62, detail: 380, view: 1500, leaf: true, every: 1 } }, ORDER = Object.keys(TIERS); let CL = null;
-let tier = TIERS[Q.get('gfx')] ? Q.get('gfx') : store.get('gfx', 'Auto'), auto = !TIERS[tier]; if (auto) tier = TOUCH ? 'Low' : 'High'; T = TIERS[tier]; const DYN = { k: 1, acc: 0, n: 0, wait: 3, bad: 9, lean: false }; let sized = '';
+let tier = TIERS[Q.get('gfx')] ? Q.get('gfx') : store.get('gfx', 'Auto'), auto = !TIERS[tier]; if (auto) tier = TOUCH ? 'Low' : 'High'; T = TIERS[tier]; const DYN = { k: 1, acc: 0, n: 0, wait: 3, bad: 9, lean: startLean }; if (DYN.lean && tier === 'Low') { T = { ...T, grass: 8, heap: 15, dens: 0.3, R: 28, r0: 9, r1: 36, sh: 32, detail: 115 }; DYN.k = .8; } let sized = '';
 const renderer = new THREE.WebGPURenderer({ antialias: false, forceWebGL: Q.get('webgpu') !== '1', powerPreference: 'high-performance' }); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, .12, 3000); { const add = scene.add; scene.add = function (...o) { for (const x of o) if (x && x.traverse && (x.isMesh || x.isGroup)) dress(x); return add.apply(this, o); }; } const canvas = renderer.domElement; canvas.id = 'view'; body.prepend(canvas); canvas.addEventListener('contextmenu', (e) => e.preventDefault()); body.classList.toggle('touch', TOUCH);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, .12, 3000); { const add = scene.add; scene.add = function (...o) { for (const x of o) if (x && x.traverse && (x.isMesh || x.isGroup)) dress(x); return add.apply(this, o); }; } const canvas = renderer.domElement; guard(canvas); canvas.id = 'view'; body.prepend(canvas); canvas.addEventListener('contextmenu', (e) => e.preventDefault()); body.classList.toggle('touch', TOUCH);
 const prog = { v: 0, add(x) { this.v = Math.min(1, this.v + x); $('load').querySelector('.bar i').style.transform = `scaleX(${this.v})`; } };
 function size() { const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, T.dpr) * DYN.k, id = w + 'x' + h + '@' + d.toFixed(3); if (id === sized) return; sized = id; camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setPixelRatio(d); renderer.setSize(w, h); } addEventListener('resize', size);
 function setTier(n) { tier = n; T = n === 'Low' && DYN.lean ? { ...TIERS.Low, grass: 8, heap: 15, dens: 0.3, R: 28, r0: 9, r1: 36, sh: 32, detail: 115 } : TIERS[n]; P.rebuild(T.lvl); W.finish(T.lvl > 0); F.shadows(T.leaf); F.refresh(); S.sun.shadow.autoUpdate = T.every === 1; size(); }
@@ -180,4 +180,4 @@ async function main() {
   const c = location.hash.slice(1).toUpperCase(); if (/^[A-Z]{4}$/.test(c)) { $('codein').value = c; if (store.get('name', '')) enter('code', c); else { note(`Type your name, then join room ${c}.`); $('name').focus(); } }
 }
 window.__s = { DYN, get tier() { return tier; }, draw, THREE, scene, camera, renderer, U, net, sound, ui, ACT, step, begin, setTier, get match() { return match; }, get arena() { return arena; }, get people() { return people; }, get vfx() { return vfx; }, get state() { return state; }, get S() { return S; }, get P() { return P; }, cam, pickSky, turn };
-main().catch((e) => { console.error(e); const l = $('load'); l.classList.add('fail'); l.querySelector('.say').textContent = `The game could not start: ${e.message}`; });
+main().catch((e) => { console.error(e); renderer.setAnimationLoop(null); trouble(e); });
