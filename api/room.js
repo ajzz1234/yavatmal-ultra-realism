@@ -53,8 +53,8 @@ function hear(ws, raw) {
   if (!p) { if (m.t === 'join' && !ws.asked) { ws.asked = true; join(ws, m).catch((e) => { console.error(e); ws.close(1011); }); } return; }
   const lead = room.seats.filter((q) => q && q.ws).sort((a, b) => a.n - b.n)[0];
   if (m.t === 'bye') { leave(room, p); ws.seat = null; return ws.close(1000); }
-  if (m.t === 'take') { if (!room.playing || typeof m.i !== 'string' || room.taken.has(m.i) || room.taken.size > 600) return; room.taken.add(m.i.slice(0, 12)); return all(room, { t: 'took', i: m.i.slice(0, 12), s: p.seat }); }      // whoever asks first has it
-  if (m.t === 'go') { if (p !== lead || room.playing || count(room) < 2) return; room.playing = true; room.at = now; room.taken.clear(); room.start = { ...m, s: p.seat, players: room.seats.filter((q) => q && q.ws).map((q) => q.seat) }; return all(room, room.start); }
+  if (m.t === 'take') { if (!room.playing || typeof m.i !== 'string' || room.taken.has(m.i) || room.taken.size > 600) return; room.taken.add(m.i.slice(0, 12)); return all(room, { t: 'took', i: m.i.slice(0, 12), s: p.seat, ...(Number.isInteger(m.b) ? { b: m.b } : {}) }); }      // whoever asks first has it
+  if (m.t === 'go') { if (p !== lead || room.playing) return; room.playing = true; room.at = now; room.taken.clear(); room.start = { ...m, s: p.seat, players: room.seats.filter((q) => q && q.ws).map((q) => q.seat) }; return all(room, room.start); }
   if (m.t === 'end') { if (p !== lead) return; room.playing = false; room.start = null; publish(room); return all(room, { t: 'end', s: p.seat }, p); }
   if (m.t === 'me') { p.name = text(m.name, 14) || p.name; p.look = text(m.look, 10) || p.look; return all(room, { t: 'in', ...card(p) }, p); }
   m.s = p.seat; const to = Number.isInteger(m.to) ? room.seats[m.to] : null; if (to) send(to.ws, m); else if (m.to === undefined) all(room, m, p);

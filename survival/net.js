@@ -31,7 +31,7 @@ export function createNet(on) {
   function hear(s) {
     if (s === '.') { const d = performance.now() - pinged; N.ping = N.ping ? N.ping * 0.7 + d * 0.3 : d; return; } if (s[0] === '[') return on.move(JSON.parse(s)); const m = JSON.parse(s), p = N.players.get(m.s);
     if (m.t === 'in') { const had = N.players.has(m.seat); N.players.set(m.seat, m); return on.people(had ? null : m, null); } if (m.t === 'out') { N.players.delete(m.s); return on.people(null, p || { seat: m.s }); }
-    if (m.t === 'lost') { if (p) p.here = false; return on.people(null, null); } if (m.t === 'back') { if (p) p.here = true; return on.people(null, null); } on.message(m);
+    if (m.t === 'lost') { if (p) p.here = false; on.lost(m.s); return on.people(null, null); } if (m.t === 'back') { if (p) p.here = true; return on.people(null, null); } on.message(m);
   }
   Object.defineProperties(N, { lead: { get: lead }, isLead: { get: () => N.seat >= 0 && lead() === N.seat } });
   return Object.assign(N, {

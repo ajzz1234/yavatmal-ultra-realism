@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#0f0d0c">
 <title>Yavatmal Survival</title>
-<meta name="description" content="Online survival for up to four players in the real streets round Samata Maidan, Yavatmal. Find weapons, stay in the ring, be the last one standing.">
+<meta name="description" content="Survival for one to four players in the real streets round Samata Maidan, Yavatmal. Find weapons, stay in the ring, be the last one standing.">
 <script>if (!/(\/|\.html)$/.test(location.pathname)) location.replace(location.pathname + '/' + location.search + location.hash);</script>
 <base href="../showcase/">
 <link rel="preload" as="image" href="../aaa/assets/img/key.webp">
@@ -17,18 +17,19 @@
 <div id="fade"></div>
 
 <main id="lobby">
-  <header><h1 lang="mr">शेवटचा कोण?</h1><p>Up to four players. One walks away.</p></header>
+  <header><h1 lang="mr">शेवटचा कोण?</h1><p>One to four players. One walks away.</p></header>
   <section id="enter">
     <div class="who"><label for="name">Your name</label><input id="name" maxlength="14" autocomplete="nickname" spellcheck="false" enterkeyhint="done"><div class="look"><button data-do="prev" aria-label="Previous look">‹</button><span>Your look</span><button data-do="next" aria-label="Next look">›</button></div></div>
-    <button class="main" data-do="quick">Quick match</button>
+    <button class="main" data-do="bots">Play now</button>
+    <button data-do="quick">Play online</button>
     <button data-do="new">Make a room for friends</button>
     <form id="code"><input id="codein" maxlength="4" placeholder="Room code" aria-label="Room code" autocomplete="off" autocapitalize="characters" spellcheck="false"><button>Join</button></form>
-    <button data-do="bots">Practise with bots</button>
     <a href="../aaa/">Back to Yavatmal</a>
   </section>
   <section id="room">
     <div class="codebox"><span>Room</span><b id="roomcode"></b><button data-do="share" id="share">Send the link</button></div>
     <ol id="folk"></ol>
+    <button id="fill" data-do="fill"></button>
     <p id="wait"></p>
     <button class="main" data-do="start" id="start">Start the match</button>
     <button data-do="leave">Leave the room</button>

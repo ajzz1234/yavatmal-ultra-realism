@@ -27,6 +27,7 @@ import { createWrecks, createParts, bendGroup, scrapGeometry } from './wrecks.js
 import { createSmash } from './smash.js';
 import { energyMat } from './vfx_mat.js';
 import { buildTank } from './tank.js';
+import { pad, createTouch } from './touch.js';
 
 export function createGameBridge(scene, camera, controls, domCanvas, options = {}) {
   const { onToggle = () => {}, getSharedVille = null, getProps = null, getWorldBreakables = null, minimap = () => {}, onReady = () => {}, dressAll = () => {}, onPause = null } = options;
@@ -138,7 +139,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   const crashCam = () => { const c = crashCamRef, e = camera.matrixWorld.elements, o = world.origin || {}; c.pos[0] = e[12] - (o.x || 0); c.pos[1] = e[13]; c.pos[2] = e[14] - (o.z || 0); for (let i = 0; i < 3; i++) { c.r[i] = e[i]; c.u[i] = e[4 + i]; c.f[i] = -e[8 + i]; } c.tanY = Math.tan(camera.fov * Math.PI / 360); c.tanX = c.tanY * camera.aspect; return c; };
   let crashFrameWarned = false;
   // touch driving (car mode)
-  const touchPts = new Map(); let touchNos = false;
+  let touch = null;
   function crushNearbyVehicles(ex, ez, rad, triggerBlast = false) {
     if (!world) return;
     const r2 = rad * rad;
@@ -653,18 +654,9 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     addEventListener('blur', () => keys.clear());
     domCanvas.addEventListener('pointerdown', (e) => {
       if (active && !sound.started) { sound.start(); sound.started = true; }
-      if (active && carMode && e.pointerType === 'touch') { touchPts.set(e.pointerId, { x: e.clientX, x0: e.clientX }); e.preventDefault(); }
     });
-    addEventListener('pointermove', (e) => { const q = touchPts.get(e.pointerId); if (q) q.x = e.clientX; });
-    const endTouch = (e) => touchPts.delete(e.pointerId);
-    addEventListener('pointerup', endTouch); addEventListener('pointercancel', endTouch);
-    // NOS button for touch (car mode)
-    if (!document.getElementById('touch-nos')) {
-      const b = document.createElement('button'); b.id = 'touch-nos'; b.textContent = 'NOS';
-      b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); touchNos = true; });
-      for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => { touchNos = false; });
-      document.body.appendChild(b);
-    }
+    // the throttle button of the bikes, cars and the tank counts as pushing the stick forwards
+    { const read = roam.entrees.bind(roam); roam.entrees = () => { const e = read(); if (pad.gas && ['moto', 'auto', 'tank'].includes(roam.mode)) e.av = 1; return e; }; }
 
     await ensureVisualAssets();
     window.__gameRoam = roam;
@@ -694,7 +686,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     active = false;
     hideRoadLife();
     brk.reset();      // back to the showcase: every prop stands where it was
-    wrecks.clear(); debrisIM.count = 0; touchPts.clear(); touchNos = false; carCam.heading = null;
+    wrecks.clear(); debrisIM.count = 0; if (touch) touch.release(); carCam.heading = null;
     carMode = false;
     controls.enabled = true;
     document.body.classList.remove('libre', 'carmode');
@@ -751,7 +743,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     if (!active) await start();
     if (!roam) return;
     if (carMode) { exitCarMode(null); return; }
-    carMode = true;
+    carMode = true; if (touch) touch.release();
     roam.actif = false;
     roam.hud.classList.remove('on');
     if (roam.invite) roam.invite.classList.remove('on');
@@ -767,7 +759,8 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   }
 
   async function exitCarMode(vehicule = null) {
-    carMode = false; if (crash) crash.fadePhase = crash.fade = 0; fadeOut(); { const f = document.getElementById('fin'); if (f) f.classList.remove('on'); }
+    if (carMode && crash && crash.playerDyn) { try { crash.replace(); } catch (e) { console.warn('replace', e); } crash.playerDyn = false; }      // getting out in the middle of a crash: roam.entrer() refuses while the wreck still tumbles
+    carMode = false; if (touch) touch.release(); if (crash) crash.fadePhase = crash.fade = 0; fadeOut(); { const f = document.getElementById('fin'); if (f) f.classList.remove('on'); }
     document.body.classList.remove('carmode');
     document.body.classList.add('libre');
     const sb = document.getElementById('smash-btn');
@@ -924,17 +917,10 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
 
     // 1. Step REAL original game simulation (120Hz Car Smash Mode OR Free Roam!)
     if (carMode) {
-      let steer = (keys.has('d') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('a') || keys.has('ArrowLeft') ? 1 : 0);
-      let gas = (keys.has('w') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('s') || keys.has('ArrowDown') ? 1 : 0);
-      let brake = keys.has(' ') ? 1 : 0;
-      // touch, as in the original: hold one finger to drive, slide it sideways to steer, two fingers to brake
-      if (touchPts.size) {
-        const first = touchPts.values().next().value;
-        steer += Math.max(-1, Math.min(1, (first.x - first.x0) / Math.max(60, innerWidth * 0.13)));
-        steer = Math.max(-1, Math.min(1, steer));
-        if (touchPts.size >= 2) { brake = 1; gas = 0; } else if (!brake) gas = Math.max(gas, 1);
-      }
-      const input = { steer, gas, brake, nos: keys.has('Shift') || keys.has('n') || touchNos };
+      // to the right on the screen is towards smaller d: the original's picture was a mirror image, and it turned the sign round here too
+      const steer = (keys.has('d') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('a') || keys.has('ArrowLeft') ? 1 : 0) + pad.steer;
+      const brake = keys.has(' ') || keys.has('s') || keys.has('ArrowDown') || pad.brake ? 1 : 0, gas = !brake && (keys.has('w') || keys.has('ArrowUp') || pad.gas) ? 1 : 0;
+      const input = { steer: -Math.max(-1, Math.min(1, steer)), gas, brake, nos: keys.has('Shift') || keys.has('n') || pad.nos };
       // crash slow motion: the game clock slows around a crash (crash.scaleDt), as in the original
       const simDt = crash && crash.scaleDt ? crash.scaleDt(cdt) : cdt;
       let left = simDt;
@@ -1073,7 +1059,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
         if (loss && v.v) v.v *= 1 - loss;
       }
       roam.son(cdt);
-      roam.ecran();
+      roam.ecran(); if (touch) touch.frame();
       drawMinimap();
 
       // 2. Sync Three.js WebGPU camera across ALL 8 Original Camera Modes!
@@ -1447,6 +1433,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     prepare, attract, get ready() { return ready; }, get mode() { return !active ? 'title' : carMode ? 'car' : roam ? roam.mode : ''; }, get roam() { return roam; }, get world() { return world; }, get camera() { return CAM_MODES[camModeIdx]; }, exitCarMode,
     // the engine stops only for the pause menu
     keys, get sound() { return sound; }, get smash() { return smashScore; }, spawnExplosion, vfx,
+    useTouch(act) { touch = createTouch({ canvas: domCanvas, game: this, act }); return touch; },
     unlock() { if (sound && !sound.started) { sound.start(); sound.started = true; } },
     start, stop, step, cycleCam, setCamMode, nextRadio, enterSmashMode,
     toggle: () => (active ? stop() : start()),
