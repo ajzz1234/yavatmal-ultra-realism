@@ -4,9 +4,14 @@ import * as THREE from 'three/webgpu';
 import { varying, Fn, vec2, vec3, vec4, float, uniform, uniformArray, texture, mix, smoothstep, clamp, max, min, abs, dot, pow, exp, distance, length, normalize, step, sin, fract,
   positionWorld, normalWorld, cameraPosition, cameraViewMatrix, fog, Loop, int, If, diffuseColor, materialEmissive } from 'three/tsl';
 
+import { V } from './files.js';
+
 export const Q = new URLSearchParams(location.search);
 export const TOUCH = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
-export const asset = (p) => new URL('./assets/' + p, import.meta.url).href;
+// every file is asked for by the mark of its content (files.js, blender/stamp.py): what a browser kept from an earlier version can never be mixed with this one. On phones the large
+// pictures have smaller copies (blender/small.py)
+const SMALL = /^(world\/(ground|cover)|tex\/(clutter_a|grass_a|signs_game|signs_shop|kit_n|kit_m|leaf_n|imp_a|imp_n)|people\/heros_[cn]|sky\/(clear|sunset|storm|night|monsoon))\.webp$/, HOME = new URL('./assets/', import.meta.url).href;
+export const asset = (p) => { if (TOUCH && SMALL.test(p)) p = p.replace('.webp', '_s.webp'); return HOME + p + (V[p] ? '?v=' + V[p] : ''); };
 const blank = () => { const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); t.needsUpdate = true; return t; };
 
 export const U = {
@@ -80,12 +85,15 @@ const canvas = (w, h) => { const c = document.createElement('canvas'); c.width =
 const nap = (ms) => new Promise((k) => setTimeout(k, ms)), short = (u) => String(u).replace(/^.*\/assets\//, '').replace(/[?#].*$/, '');
 export const files = { pics: 0, big: 0, again: [], last: '' };      // what the loading screen says when something goes wrong
 const net = self.fetch.bind(self);
-// (the loaders of the models and the sounds use fetch by themselves: a dropped connection is tried again for them too)
-self.fetch = async (u, o) => { const q = u instanceof Request ? u : { url: String(u), method: (o && o.method) || 'GET' }; for (let i = 0; ; i++) try { return await net(u, o); } catch (e) { if (i >= 3 || !(e instanceof TypeError) || q.method !== 'GET' || !new URL(q.url, location.href).pathname.match(/\.(glb|gltf|bin|webp|png|jpe?g|mp3|ogg|json|env|gz)$/)) throw e; files.again.push(short(q.url)); await nap(350 * 2 ** i); } };
+// (the loaders of the models and the sounds use fetch by themselves: a dropped connection is tried again for them too, and they get the marked address as well)
+self.fetch = async (u, o) => {
+  const at = new URL(u instanceof Request ? u.url : String(u), location.href).href; if (at.startsWith(HOME) && !at.includes('?')) { const v = V[at.slice(HOME.length)]; if (v) u = u instanceof Request ? new Request(at + '?v=' + v, u) : at + '?v=' + v; }
+  const q = u instanceof Request ? u : { url: String(u), method: (o && o.method) || 'GET' }; for (let i = 0; ; i++) try { return await net(u, o); } catch (e) { if (i >= 3 || !(e instanceof TypeError) || q.method !== 'GET' || !new URL(q.url, location.href).pathname.match(/\.(glb|gltf|bin|webp|png|jpe?g|mp3|ogg|json|env|gz)$/)) throw e; files.again.push(short(q.url)); await nap(350 * 2 ** i); }
+};
 export async function grab(url, as = 'arrayBuffer') {
-  files.last = short(url);
+  files.last = short(url); const size = +(/[?]v=[0-9a-f]+-([0-9]+)$/.exec(url) || [])[1] || 0;
   for (let i = 0; ; i++) {
-    try { const r = await net(url, i ? { cache: 'reload' } : undefined); if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { gone: r.status === 404 }); return await r[as](); }
+    try { const r = await net(url, i ? { cache: 'reload' } : undefined); if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { gone: r.status === 404 }); const d = await r[as](), n = as === 'blob' ? d.size : as === 'arrayBuffer' ? d.byteLength : 0; if (n && size && n !== size) throw new Error(`${n} of ${size} bytes`); return d; }
     catch (e) { if (i >= 4 || e.gone) throw new Error(`${short(url)} did not download (${e.message})`); files.again.push(short(url)); await nap(350 * 2 ** i); }
   }
 }
@@ -95,9 +103,7 @@ async function patient(job, name) { for (let i = 0; ; i++) try { return await jo
 // the vehicles' and props' own files bring pictures too (GLTFLoader): the same queue, the same patience
 if (unpack) self.createImageBitmap = (src, ...o) => (src instanceof Blob ? turn(() => patient(() => unpack(src, ...o), 'model picture')) : unpack(src, ...o));
 const byTag = (blob, w, h) => new Promise((ok, no) => { const u = URL.createObjectURL(blob), im = new Image(), end = (f) => { URL.revokeObjectURL(u); f(); }; im.onerror = () => end(() => no(new Error('cannot be unpacked'))); im.onload = () => { const c = canvas(w || im.naturalWidth, h || im.naturalHeight), g = c.getContext('2d'); if (!g) return end(() => no(new Error('no memory for it'))); g.drawImage(im, 0, 0, c.width, c.height); end(() => ok(c)); }; im.src = u; });
-const SMALL = /(world\/(ground|cover)|tex\/(clutter_a|grass_a|signs_game|signs_shop|kit_n|kit_m|leaf_n|imp_a|imp_n)|people\/heros_[cn]|sky\/(clear|sunset|storm|night|monsoon))\.webp$/;
 async function picture(url, w, h) {
-  if (TOUCH && SMALL.test(url)) { url = url.replace(/\.webp$/, '_s.webp'); }
   const blob = await grab(url, 'blob'), name = short(url);
   return turn(async () => {
     let b = null, why; if (unpack) try { b = await patient(() => unpack(blob, RAW), name); } catch (e) { why = e; }
