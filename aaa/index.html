@@ -69,6 +69,19 @@
   </div>
 </section>
 
+<script>
+// A browser that brings back an old tab may mix scripts it kept with new ones. If the start fails, every script and index is fetched anew, once, and the game begins again by itself.
+(function () {
+  var l = document.getElementById('load'), busy = false;
+  function again() {
+    try { if (busy || l.dataset.why || sessionStorage.getItem('healed')) return; sessionStorage.setItem('healed', '1'); } catch (e) { return; } busy = true; l.classList.add('fail'); l.querySelector('.say').textContent = 'Getting the newest files, one moment…';
+    var u = performance.getEntriesByType('resource').map(function (e) { return e.name; }).filter(function (n) { return n.indexOf(location.origin) === 0 && /\.(js|json|css)(\?|$)/.test(n); }); u.push(location.href.split('#')[0]);
+    Promise.all(u.map(function (n) { return fetch(n, { cache: 'reload' }).catch(function () {}); })).then(function () { location.reload(); });
+  }
+  new MutationObserver(function () { if (!busy && l.classList.contains('fail')) again(); }).observe(l, { attributes: true, attributeFilter: ['class'] });
+  addEventListener('error', function (e) { if (!window.__up && ((e.target && e.target.tagName === 'SCRIPT') || /module|import|export|SyntaxError/i.test(e.message || ''))) again(); }, true);
+})();
+</script>
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.webgpu.js",

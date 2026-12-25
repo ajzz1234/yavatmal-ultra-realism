@@ -4,7 +4,8 @@ import * as THREE from 'three/webgpu';
 import { varying, Fn, vec2, vec3, vec4, float, uniform, uniformArray, texture, mix, smoothstep, clamp, max, min, abs, dot, pow, exp, distance, length, normalize, step, sin, fract,
   positionWorld, normalWorld, cameraPosition, cameraViewMatrix, fog, Loop, int, If, diffuseColor, materialEmissive } from 'three/tsl';
 
-import { V } from './files.js';
+import { V, BUILD } from './files.js';
+export { BUILD };
 
 export const Q = new URLSearchParams(location.search);
 export const TOUCH = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
@@ -136,11 +137,12 @@ export const json = (u) => grab(u, 'json');
 const keepLean = { get on() { try { return sessionStorage.getItem('lean') === '1'; } catch { return false; } }, set() { try { sessionStorage.setItem('lean', '1'); } catch {} } }; export const startLean = keepLean.on;
 export function trouble(e, say) {
   const l = document.getElementById('load'), q = l && l.querySelector('.say'); if (!q) return; const v = (navigator.userAgent.match(/(?:SamsungBrowser|CriOS|FxiOS|Firefox|Chrome|Version)\/\d+/) || ['browser?'])[0].replace('/', ' '), a = (navigator.userAgent.match(/Android \d+|iPhone OS \d+/) || [''])[0], w = new Map(files.again.map((n) => [n, files.again.filter((x) => x === n).length]));
-  l.classList.remove('done'); l.classList.add('fail'); q.textContent = say || `The game could not start: ${e.message}`; const d = document.createElement('small'), b = document.createElement('button');
-  d.textContent = [v, a, navigator.deviceMemory && `${navigator.deviceMemory} GB`, `${files.pics} pictures in, largest ${(files.big / 1e6).toFixed(1)} MP`, files.last && `last ${files.last}`, w.size && 'tried again: ' + [...w].map(([n, k]) => `${n} ×${k}`).join(', ')].filter(Boolean).join(' · '); b.type = 'button'; b.textContent = 'Try again'; b.onclick = () => location.reload(); q.append(d, b);
+  if (say) l.dataset.why = 'lost'; l.classList.remove('done'); l.classList.add('fail'); q.textContent = say || `The game could not start: ${e.message}`; const d = document.createElement('small'), b = document.createElement('button');
+  d.textContent = [v, a, navigator.deviceMemory && `${navigator.deviceMemory} GB`, `${files.pics} pictures in, largest ${(files.big / 1e6).toFixed(1)} MP`, files.last && `last ${files.last}`, w.size && 'tried again: ' + [...w].map(([n, k]) => `${n} ×${k}`).join(', ')].concat(`version ${BUILD}`).filter(Boolean).join(' · '); b.type = 'button'; b.textContent = 'Try again'; b.onclick = () => { try { sessionStorage.removeItem('healed'); } catch {} location.reload(); }; q.append(d, b);
 }
 // the graphics chip gave up (almost always: no memory left): say so, and come back with fewer things standing around
 export function guard(el) { el.addEventListener('webglcontextlost', (e) => { e.preventDefault(); keepLean.set(); console.error('graphics context lost'); trouble(null, 'The phone took the graphics memory back, so the game had to stop. Try again starts it with a lighter setting.'); }); }
+export function up() { window.__up = true; try { sessionStorage.removeItem('healed'); } catch {} }      // the game stands: the next trouble may repair itself again
 export const undelta = (a, n) => { for (let i = n; i < a.length; i++) a[i] += a[i - n]; return a; };
 // a mesh of write_pack() (blender/common.py) as plain floats
 export function unpackMesh(b, m) {

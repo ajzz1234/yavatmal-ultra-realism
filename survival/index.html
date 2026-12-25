@@ -55,6 +55,19 @@
 <div id="pause"><h2>Paused</h2><p>The match goes on without you.</p><button class="main" data-do="resume">Back to the match</button><label>Look speed <input id="speed" type="range" min="0.3" max="2.5" step="0.05"></label><button data-do="mute" id="mute">Sound off</button><button data-do="leave">Leave the match</button>
   <dl><div><dt>W A S D</dt><dd>Move</dd></div><div><dt>Mouse</dt><dd>Fire. Right button aims</dd></div><div><dt>Shift, Space</dt><dd>Run, jump</dd></div><div><dt>R</dt><dd>Reload</dd></div><div><dt>1–4, wheel</dt><dd>Change weapon</dd></div><div><dt>E</dt><dd>Swap with what lies there</dd></div></dl></div>
 
+<script>
+// A browser that brings back an old tab may mix scripts it kept with new ones. If the start fails, every script and index is fetched anew, once, and the game begins again by itself.
+(function () {
+  var l = document.getElementById('load'), busy = false;
+  function again() {
+    try { if (busy || l.dataset.why || sessionStorage.getItem('healed')) return; sessionStorage.setItem('healed', '1'); } catch (e) { return; } busy = true; l.classList.add('fail'); l.querySelector('.say').textContent = 'Getting the newest files, one moment…';
+    var u = performance.getEntriesByType('resource').map(function (e) { return e.name; }).filter(function (n) { return n.indexOf(location.origin) === 0 && /\.(js|json|css)(\?|$)/.test(n); }); u.push(location.href.split('#')[0]);
+    Promise.all(u.map(function (n) { return fetch(n, { cache: 'reload' }).catch(function () {}); })).then(function () { location.reload(); });
+  }
+  new MutationObserver(function () { if (!busy && l.classList.contains('fail')) again(); }).observe(l, { attributes: true, attributeFilter: ['class'] });
+  addEventListener('error', function (e) { if (!window.__up && ((e.target && e.target.tagName === 'SCRIPT') || /module|import|export|SyntaxError/i.test(e.message || ''))) again(); }, true);
+})();
+</script>
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.webgpu.js",

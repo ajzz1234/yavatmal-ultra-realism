@@ -1,6 +1,6 @@
 // Yavatmal, Blender edition: loads the town built by blender/, runs the game of src/ and showcase/ in it, and draws the menus.
 import './fix.js';
-import { THREE, U, Q, TOUCH, dress, addRuin, clearRuins, trouble, guard, startLean } from './core.js';
+import { THREE, U, Q, TOUCH, dress, addRuin, clearRuins, trouble, guard, startLean, up, BUILD } from './core.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { buildWorld } from './world.js';
 import { buildFlora } from './flora.js';
@@ -138,7 +138,7 @@ function frame() {
   if (state === 'title') film(dt); else if (state === 'tour') { if (fly && fly.k < 1) { fly.k = Math.min(1, fly.k + dt * 0.55); const e = fly.k * fly.k * (3 - 2 * fly.k); camera.position.lerpVectors(fly.p0, fly.p1, e); controls.target.lerpVectors(fly.t0, fly.t1, e); } controls.update(); if (camera.position.y < 0.5) camera.position.y = 0.5; if (game.ready) game.attract(dt, nearestS(controls.target.x, controls.target.z)); }
   else if (state === 'game' && !paused) { game.step(dt); hud(dt); }
   P.speed.value += ((state === 'game' ? game.getSpeedBlur() : 0) - P.speed.value) * Math.min(1, dt * 8); draw(dt);
-  if (Q.has('fps')) { fpsN++; const t = performance.now(); if (t - fpsT > 500) { $('fps').textContent = `${Math.round(fpsN * 1000 / (t - fpsT))} fps · ${tier}${DYN.lean && tier === 'Low' ? ' lean' : ''} · ×${DYN.k.toFixed(2)} · ${renderer.info.render.drawCalls} draws · ${(renderer.info.render.triangles / 1e6).toFixed(2)} M`; fpsN = 0; fpsT = t; } }
+  if (Q.has('fps')) { fpsN++; const t = performance.now(); if (t - fpsT > 500) { $('fps').textContent = `${Math.round(fpsN * 1000 / (t - fpsT))} fps · ${tier}${DYN.lean && tier === 'Low' ? ' lean' : ''} · ×${DYN.k.toFixed(2)} · ${renderer.info.render.drawCalls} draws · ${BUILD} · ${(renderer.info.render.triangles / 1e6).toFixed(2)} M`; fpsN = 0; fpsT = t; } }
 }
 function draw(dt) {
   { const m = state === 'game' ? game.mode : '', j = m && game.roam.j; if (m && m !== 'heli' && game.camera !== 'Explore') U.eye.value.set(last.x, m === 'car' ? 1 : (j ? j.y : 0) + 1.2, last.z, 1), U.eyeR.value = m === 'pied' ? 1.25 : m === 'tank' ? 4.4 : m === 'moto' ? 1.7 : 3; else U.eye.value.w = 0; }
@@ -162,7 +162,7 @@ async function main() {
   window.__t = { shown: performance.now() };
   // the people, vehicles, street scenes and sounds arrive behind the title
   props = await buildProps(scene, TOUCH ? 0.7 : 1, W.man.spots).catch((e) => { console.warn('props', e); return null; }); buildLife(scene, TOUCH).then((v) => { life = v; }, (e) => console.warn('life', e.message)); window.__t.props = performance.now(); await game.prepare(); window.__touch = game.useTouch(ACT); window.__t.game = performance.now(); await compile(true); window.__t.ready = performance.now();
-  for (const b of document.querySelectorAll('#title button')) b.disabled = false; window.__ready = true; if (Q.get('play') === '1') play(false); if (Q.get('play') === 'smash') play(true);
+  for (const b of document.querySelectorAll('#title button')) b.disabled = false; window.__ready = true; up(); if (Q.get('play') === '1') play(false); if (Q.get('play') === 'smash') play(true);
 }
 Object.assign(window, { __a: { THREE, scene, camera, renderer, U, TIERS, DYN, setTier, setSky, play, menu, showTab, toTitle, addRuin, get W() { return W; }, get F() { return F; }, get CL() { return CL; }, get life() { return life; }, get S() { return S; }, get P() { return P; }, get props() { return props; }, get game() { return game; }, get jobs() { return jobs; }, get state() { return state; }, get tier() { return tier; }, controls, goView, ACT, draw, frame } });
 main().catch((e) => { console.error(e); renderer.setAnimationLoop(null); trouble(e); });

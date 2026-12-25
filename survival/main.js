@@ -1,7 +1,7 @@
 // Yavatmal Survival: the page round the match. Loads the town of the Blender edition without its traffic, crowds and jobs, shows who is in the
 // room, reads mouse, keys and fingers, moves the camera, and writes what the player needs to know on the screen.
 import '../aaa/fix.js';
-import { THREE, U, Q, TOUCH, dress, trouble, guard, startLean } from '../aaa/core.js';
+import { THREE, U, Q, TOUCH, dress, trouble, guard, startLean, up } from '../aaa/core.js';
 import { Fn, uv, vec3, vec4, float, uniform, smoothstep, mix, mx_noise_float, time as clockT, positionWorld, positionLocal, cameraPosition, length } from 'three/tsl';
 import { buildWorld } from '../aaa/world.js';
 import { buildFlora } from '../aaa/flora.js';
@@ -176,7 +176,7 @@ function draw(dt) { const e = state === 'match' && arrow(); if (e && e.alive) U.
 async function main() {
   $('name').value = store.get('name', ''); $('name').placeholder = 'Player'; $('speed').value = sens; $('speed').oninput = (e) => { sens = +e.target.value; store.set('look.speed', sens); }; prog.add(.04); await renderer.init(); if (!renderer.backend) throw new Error('This browser has no WebGL 2, which the game needs.');
   people = createPeople(scene, [look]); [W, S] = await Promise.all([buildWorld(scene, (v) => prog.add(v * .36), T.lvl > 0), buildSky(scene, renderer), people.ready]); [F, arena] = await Promise.all([buildFlora(scene, W.bush, (v) => prog.add(v * .2)), buildArena(scene, (v) => prog.add(v * .12))]); buildClutter(scene, W).then((v) => { CL = v; }, (e) => console.warn('clutter', e.message)); P = buildPost(renderer, scene, camera); P.rebuild(T.lvl); F.shadows(T.leaf); S.sun.shadow.autoUpdate = T.every === 1; await S.set(sky); STAGE.a = Math.atan2(U.sunDir.value.x, U.sunDir.value.z) - 110 * Math.PI / 180; prog.add(.1); size(); town();
-  vfx = createVfxSystem(scene, camera); wall = buildWall(); match = createMatch({ scene, camera, people, vfx, arena, sound, ui, say: (m) => net.send(m), drives }); await match.ready; people.begin(.016, camera); lineup(.016, 0); people.commit(); draw(.016); await P.compile(true); prog.add(1); go('lobby'); renderer.setAnimationLoop(Q.has('hold') ? null : frame); requestAnimationFrame(() => requestAnimationFrame(() => $('load').classList.add('done'))); window.__ready = true;
+  vfx = createVfxSystem(scene, camera); wall = buildWall(); match = createMatch({ scene, camera, people, vfx, arena, sound, ui, say: (m) => net.send(m), drives }); await match.ready; people.begin(.016, camera); lineup(.016, 0); people.commit(); draw(.016); await P.compile(true); prog.add(1); go('lobby'); renderer.setAnimationLoop(Q.has('hold') ? null : frame); requestAnimationFrame(() => requestAnimationFrame(() => $('load').classList.add('done'))); window.__ready = true; up();
   const c = location.hash.slice(1).toUpperCase(); if (/^[A-Z]{4}$/.test(c)) { $('codein').value = c; if (store.get('name', '')) enter('code', c); else { note(`Type your name, then join room ${c}.`); $('name').focus(); } }
 }
 window.__s = { DYN, get tier() { return tier; }, draw, THREE, scene, camera, renderer, U, net, sound, ui, ACT, step, begin, setTier, get match() { return match; }, get arena() { return arena; }, get people() { return people; }, get vfx() { return vfx; }, get state() { return state; }, get S() { return S; }, get P() { return P; }, cam, pickSky, turn };
