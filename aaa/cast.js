@@ -28,6 +28,18 @@ export function createOriginalActorRenderer(scene, camera, world = () => null) {
   const clampDt = (d) => Math.min(0.05, Math.max(0.001, d || 0.016));
   function commit() { people.commit(); for (const im of Object.values(held)) { im.visible = im.count > 0; if (im.count) im.instanceMatrix.needsUpdate = true; } }
 
+  // the height of the ground under a foot of the hero: kerb, stairs, roof
+  const ground = (x, z) => { const y = roam.obst.haut(x, z, 0.05, (roam.j.y || 0) + 0.42), p = roam.gun.proche(x, z, roam.indice); return y + (Math.abs(p.d) < 10.92 ? roam.world.sol(p.s, p.d) : 0); };
+  // feet of the hero that came down since the last question: how fast the hero goes, or 0
+  let trod = 0; const step = () => { const s = people.state.get(hero), n = s ? s.steps : 0, r = n > trod && trod > 0; trod = n; return r ? Math.max(0.6, s.v) : 0; }, stepping = () => !!(people.motion && people.state.get(hero));
+  // getting on and off: the hero swings over from where they stood instead of being in the saddle at once; the same for the seat of a car
+  const last = { m: '', x: 0, y: 0, z: 0, th: 0 }, go = { t: 9, x: 0, y: 0, z: 0, th: 0, dur: 0.55, car: false }, wrap = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2)), seat = (v) => [v.x + Math.cos(v.th) * -0.36, (v.hy || 0) + 0.05, v.z + Math.sin(v.th) * 0.36, v.th];
+  function over(o, hurt) {
+    const m = roam.mode; if (last.m && m !== last.m && m !== 'tank' && last.m !== 'tank' && !hurt) { const d = Math.hypot(last.x - o.x, last.z - o.z); if (d < 5 && d > 0.05) Object.assign(go, { t: 0, x: last.x - o.x, y: last.y - o.y, z: last.z - o.z, th: wrap(last.th - o.th), dur: 0.42 + Math.min(0.2, d * 0.07) }); }
+    Object.assign(last, { m, x: o.x, y: o.y, z: o.z, th: o.th }); if (go.t < go.dur) { go.t += dt; const u = Math.min(1, go.t / go.dur), e = 1 - u * u * (3 - 2 * u); o.x += go.x * e; o.y += go.y * e + Math.sin(Math.PI * u) * 0.2; o.z += go.z * e; o.th += go.th * e; o.noik = true; o.path = null; }
+  }
+  // in a car nobody draws the hero: only the moment of getting in
+  function board() { if (!roam || !people.man || roam.mode !== 'auto') { return; } const [x, y, z, th] = seat(roam.auto), o = { key: hero, look: 'heros', seed: 0.31, x, y, z, th, always: true, tint: null, scale: 1, t: 0, mode: 'assis' }; over(o, false); if (go.t < go.dur) people.person(o); }
   // the people of the game itself: a.anim says what they are doing
   function drawActor(a, ctx) {
     if (!people.man) return; if (ctx) roam = ctx; const isHero = /^(heros|jet|jetfeu)$/.test(a.look), look = isHero ? 'heros' : a.look, k = isHero ? hero : a, n = a.anim || {}, st = k.st || (k.st = { fire: 0, cool: 0 }), w = roam && roam.weapons; let mode = n.mode || 'repos', weapon = null, aiming = false, up = 0, kick = 0, pitch = 0, climb = false;
@@ -36,6 +48,8 @@ export function createOriginalActorRenderer(scene, camera, world = () => null) {
     if (isHero && roam) {
       climb = !!(roam.grimpe || roam.escalade); const act = w ? w.active : 'fist', j = roam.j; if (roam.mode === 'pied') { weapon = act === 'gun' || act === 'knife' || act === 'rpg' ? act : roam.bat ? 'bat' : null; if (n.mode === 'bat') weapon = 'bat'; }
       if (n.mode === 'gun' || n.mode === 'rpg') { mode = 'free'; st.fire = 1.3; kick = Math.max(0, 1 - (n.t || 0) * 2.4); weapon = n.mode; const tr = roam.gun && roam.gun.traits; if (tr && tr.length) { const q = tr[tr.length - 1]; st.pitch = Math.atan2(q.y1 - q.y0, Math.hypot(q.x1 - q.x0, q.z1 - q.z0)) || 0; } } pitch = Math.max(-0.7, Math.min(0.7, st.pitch || 0)); aiming = st.fire > 0 || weapon === 'rpg';
+      if (roam.mode === 'pied') { if (roam.gait && roam.gait.on) o.path = roam.gait.path; o.ground = ground; }
+      if (roam.gait && roam.gait.roll && roam.mode === 'pied' && !n.t && !o.jet) { mode = 'roll'; o.t = roam.gait.roll.t; }
       if (n.mode === 'chute' && j.action && !roam.message) up = Math.max(0, (j.action.t - j.action.dur - 0.25) / 1.75); if (n.mode === 'releve' && j.action) up = (0.85 + j.action.t) / 1.75;
       if (roam.cam && !aiming) { const y = roam.cam.yaw; o.lookAt = [a.x + Math.sin(y) * 8, o.y + 1.6 - Math.sin(roam.cam.pitch || 0) * 2.5, a.z + Math.cos(y) * 8]; o.lookFar = 20; }
       if (o.jet && mode !== 'saut' && (a.y || 0) > (roam.sup || 0) + 0.3 && !n.t) mode = 'saut'; if (mode === 'moto') { o.ride = RX; o.y = a.y || 0; o.lean = 0.08 + 0.5 * (n.allure || 0); }
@@ -46,6 +60,7 @@ export function createOriginalActorRenderer(scene, camera, world = () => null) {
       if (a.etat === 'ko' && a.pv > -20) up = Math.max(0, (a.t - 7.1) / 1.85); if (a.etat === 'releve') up = (0.9 + a.t) / 1.85; o.fight = a.etat === 'poursuit' || a.type === 'dada';
     }
     if (mode === 'chute' || mode === 'releve') { o.up = Math.min(1, up); if (weapon !== 'rifle') weapon = null; }
+    if (isHero && roam) over(o, mode === 'chute' || mode === 'joints');
     Object.assign(o, { mode, weapon, aiming, kick, pitch, climb }); if (people.person(o) < 0) return;
     if (weapon && !climb && mode !== 'moto') carry(k, weapon === 'gun' ? 'pistol' : weapon, weapon === 'bat' || weapon === 'lathi' ? (mode === 'bat' ? 0.12 : null) : null);
     if (o.jet && people.socket(k, 'back', M)) put('jetpack', M);
@@ -62,5 +77,5 @@ export function createOriginalActorRenderer(scene, camera, world = () => null) {
   function riders(kind, id, x, y, z, th, roll) { const r = riderOf(id), o = { x, y, z, th, roll, mode: 'moto', speed: 0 }; people.person({ ...o, key: key('r' + id), look: r.look, seed: r.s, ride: RIDE[kind] || RIDE.moto, lean: 0.1 }); if (r.back) people.person({ ...o, key: key('b' + id), look: r.back, seed: (r.s * 5.3) % 1, ride: BACK[kind] || BACK.moto, lean: 0.05 }); }
 
   stage = { people };
-  return { people, resetFrame, commit, drawActor, walker, thrown, riders, riderOf, RIDE, hero, socket: people.socket, registerLook() {}, set eye(v) { eye = v; } };
+  return { people, board, step, stepping, resetFrame, commit, drawActor, walker, thrown, riders, riderOf, RIDE, hero, socket: people.socket, registerLook() {}, set eye(v) { eye = v; } };
 }

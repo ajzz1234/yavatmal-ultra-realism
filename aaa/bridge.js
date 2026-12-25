@@ -28,6 +28,7 @@ import { createSmash } from './smash.js';
 import { energyMat } from './vfx_mat.js';
 import { buildTank } from './tank.js';
 import { pad, createTouch } from './touch.js';
+import { createGait } from './gait.js';
 
 export function createGameBridge(scene, camera, controls, domCanvas, options = {}) {
   const { onToggle = () => {}, getSharedVille = null, getProps = null, getWorldBreakables = null, minimap = () => {}, onReady = () => {}, dressAll = () => {}, onPause = null } = options;
@@ -139,7 +140,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   const crashCam = () => { const c = crashCamRef, e = camera.matrixWorld.elements, o = world.origin || {}; c.pos[0] = e[12] - (o.x || 0); c.pos[1] = e[13]; c.pos[2] = e[14] - (o.z || 0); for (let i = 0; i < 3; i++) { c.r[i] = e[i]; c.u[i] = e[4 + i]; c.f[i] = -e[8 + i]; } c.tanY = Math.tan(camera.fov * Math.PI / 360); c.tanX = c.tanY * camera.aspect; return c; };
   let crashFrameWarned = false;
   // touch driving (car mode)
-  let touch = null;
+  let gait = null, touch = null;
   function crushNearbyVehicles(ex, ez, rad, triggerBlast = false) {
     if (!world) return;
     const r2 = rad * rad;
@@ -656,7 +657,9 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       if (active && !sound.started) { sound.start(); sound.started = true; }
     });
     // the throttle button of the bikes, cars and the tank counts as pushing the stick forwards
-    { const read = roam.entrees.bind(roam); roam.entrees = () => { const e = read(); if (pad.gas && ['moto', 'auto', 'tank'].includes(roam.mode)) e.av = 1; return e; }; }
+    { const read = roam.entrees.bind(roam); roam.entrees = () => { const e = read(); if (pad.gas && ['moto', 'auto', 'tank'].includes(roam.mode)) e.av = 1; return gait.filter(e); }; gait = createGait(roam); roam.gait = gait;
+      // steps are heard when a foot really comes down, not every so many metres
+      const say = roam.fx.bind(roam); roam.fx = (f, o) => (gait.on && (f === 'pas' || f === 'pas_terre') && o && (o.gain === 0.42 || o.gain === 0.26) && actorRenderer.stepping() ? null : say(f, o)); }
 
     await ensureVisualAssets();
     window.__gameRoam = roam;
@@ -1048,7 +1051,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       for (let s = 0; s < subN; s++) {
         world.step(h, { steer: 0, gas: 0, brake: 0, nos: false });
         if (crash) crash.step(h);
-        roam.step(h);
+        const wx = roam.j.x, wz = roam.j.z; gait.before(h); roam.step(h); if (roam.mode === 'pied') gait.after(h, wx, wz);
       }
       // torn-off parts, engine fires and their fuses go on while the hero is on foot or riding, as in the original's main loop
       if (crash && crash.frame) { crash.scaleDt(cdt); try { crash.frame(cdt, cdt, crashCam()); } catch (e) { if (!crashFrameWarned) { crashFrameWarned = true; console.warn('crash.frame', e); } } if (crashCamRef.shake > 0) { camShake = Math.max(camShake, Math.min(0.5, crashCamRef.shake * 0.6)); crashCamRef.shake = 0; } }
@@ -1109,7 +1112,8 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       // 3. Sync ALL 1-to-1 Original Photogrammetry 3D Characters (Hero + Rider + Police + Army + Dada + 8 Indian Crowds!)
       actorRenderer.resetFrame(cdt);
       const { gens } = roam.scene();
-      for (const g of gens) actorRenderer.drawActor(g, roam);
+      for (const g of gens) actorRenderer.drawActor(g, roam); actorRenderer.board();
+      { const st = roam.mode === 'pied' && actorRenderer.step(); if (st) roam.fx(Math.abs((roam.ou || { d: 99 }).d) < 9 ? 'pas' : 'pas_terre', { gain: Math.min(0.44, 0.13 + st * 0.052), rate: 0.9 + Math.random() * 0.2 }); }
       drawRoadLife();
 
       // 4. Sync Player's Yamaha RX100 & Car (with AAA volumetric FBM fire & dark smoke when damaged!)
@@ -1430,6 +1434,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   }
 
   return {
+    get actors() { return actorRenderer; },
     prepare, attract, get ready() { return ready; }, get mode() { return !active ? 'title' : carMode ? 'car' : roam ? roam.mode : ''; }, get roam() { return roam; }, get world() { return world; }, get camera() { return CAM_MODES[camModeIdx]; }, exitCarMode,
     // the engine stops only for the pause menu
     keys, get sound() { return sound; }, get smash() { return smashScore; }, spawnExplosion, vfx,
