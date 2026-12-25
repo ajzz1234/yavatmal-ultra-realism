@@ -1,12 +1,12 @@
 // Trees and bushes from scanned foliage (blender/trees.py): leaf sprays near, lighter meshes further off, 24-view impostors beyond.
-import { THREE, U, TOUCH, asset, bin, json, unpackMesh, texRaw, tex2D, texArray, pixels, lit, toView, bakedSun, townAO, ruinAt } from './core.js';
+import { THREE, U, TOUCH, RICH, asset, bin, json, unpackMesh, texRaw, tex2D, texArray, pixels, lit, toView, bakedSun, townAO, ruinAt } from './core.js';
 import { Fn, vec2, vec3, vec4, float, attribute, texture, uv, varying, mix, smoothstep, clamp, max, min, abs, dot, pow, sin, cos, fract, floor, normalize, length, step, mod, atan, asin, cross, round, time, int,
   positionLocal, normalLocal, positionWorld, normalWorld, cameraPosition, uniformArray, faceDirection, fwidth, distance, screenCoordinate } from 'three/tsl';
 import { MAP } from '../src/mapdata.js';
 
 const SP = ['neem', 'rain', 'peepal', 'banyan', 'bush', 'palm'], PI = Math.PI;
 export async function buildFlora(scene, bush, progress = () => {}) {
-  const [b, man, LA, LN, IA, IN, bark] = await Promise.all([bin(asset('models/trees.bin')), json(asset('models/trees.json')), texRaw(asset('tex/leaf_a.webp'), { srgb: true, aniso: 4 }), texRaw(asset('tex/leaf_n.webp'), { aniso: 1, ...(TOUCH ? { w: 768, h: 1152 } : {}) }), texRaw(asset('tex/imp_a.webp'), { srgb: true, aniso: 2, ...(TOUCH ? { w: 640, h: 1440 } : {}) }), texRaw(asset('tex/imp_n.webp'), { aniso: 1, ...(TOUCH ? { w: 640, h: 1440 } : {}) }),
+  const [b, man, LA, LN, IA, IN, bark] = await Promise.all([bin(asset('models/trees.bin')), json(asset('models/trees.json')), texRaw(asset('tex/leaf_a.webp'), { srgb: true, aniso: 4 }), texRaw(asset('tex/leaf_n.webp'), { aniso: 1, ...(RICH ? {} : { w: 768, h: 1152 }) }), texRaw(asset('tex/imp_a.webp'), { srgb: true, aniso: 2, ...(RICH ? {} : { w: 640, h: 1440 }) }), texRaw(asset('tex/imp_n.webp'), { aniso: 1, ...(RICH ? {} : { w: 640, h: 1440 }) }),
     pixels(asset('tex/bark.webp'), 512, 512 * 12).then((d) => { const t = new THREE.DataArrayTexture(new Uint8Array(d.data.buffer), 512, 512, 12); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t; })]); progress(0.7);
   // ---- where they stand: every tree of the map, with the scan that suits its kind
   let sd = 4711; const rnd = () => { sd = (sd * 16807) % 2147483647; return (sd - 1) / 2147483646; }, trees = [];

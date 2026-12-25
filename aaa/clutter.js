@@ -1,6 +1,6 @@
 // What lies about in the streets: heaps against the walls (bin bags, cement, crates, tyres), stones, wrappers and tufts of dry grass along
 // the road edges. All from scans (blender/clutter.py), all instanced round the camera; nothing here stands in anybody's way.
-import { THREE, U, TOUCH, asset, bin, json, unpackMesh, texRaw, tex2D, pixels, lit, toView, bakedSun, ruinAt, sink, LM } from './core.js';
+import { THREE, U, TOUCH, RICH, asset, bin, json, unpackMesh, texRaw, tex2D, pixels, lit, toView, bakedSun, ruinAt, sink, LM } from './core.js';
 import { MAP } from '../src/mapdata.js';
 import { Fn, vec2, vec3, vec4, float, attribute, texture, uv, varying, mix, smoothstep, clamp, max, min, dot, pow, sin, cos, fract, floor, normalize, step, mod, time, distance, fwidth, positionLocal, normalLocal, positionWorld, positionView, normalWorld, cameraPosition, faceDirection, dFdx, dFdy, cross, abs } from 'three/tsl';
 
@@ -9,7 +9,7 @@ const HEAP = ['bags', 'rubble', 'cartons', 'tyres', 'cement', 'drum', 'pots', 'r
 const hash = (a, b, c) => { let h = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263) ^ Math.imul(c | 0, 2147483629); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
 export async function buildClutter(scene, W, trees, progress = () => {}) {
-  const [b, man, A, G, road, cover] = await Promise.all([bin(asset('models/clutter.bin.gz')), json(asset('models/clutter.json')), tex2D(asset('tex/clutter_a.webp'), { srgb: true, aniso: TOUCH ? 2 : 6, cap: TOUCH ? 1536 : 0 }), texRaw(asset('tex/grass_a.webp'), { srgb: true, aniso: 2, ...(TOUCH ? { w: 768, h: 768 } : {}) }), pixels(asset('world/ground.webp'), 2048, 2048), pixels(asset('world/cover.webp'), 1024, 1024)]); progress(0.6);
+  const [b, man, A, G, road, cover] = await Promise.all([bin(asset('models/clutter.bin.gz')), json(asset('models/clutter.json')), tex2D(asset('tex/clutter_a.webp'), { srgb: true, aniso: RICH ? 6 : 2, cap: RICH ? 0 : 1536 }), texRaw(asset('tex/grass_a.webp'), { srgb: true, aniso: 2, ...(RICH ? {} : { w: 768, h: 768 }) }), pixels(asset('world/ground.webp'), 2048, 2048), pixels(asset('world/cover.webp'), 1024, 1024)]); progress(0.6);
   const rd = new Int8Array(2048 * 2048), cv = new Uint8Array(1024 * 1024 * 3); for (let i = 0; i < rd.length; i++) rd[i] = road.data[i * 4] - 128; for (let i = 0; i < 1024 * 1024; i++) { cv[i * 3] = cover.data[i * 4]; cv[i * 3 + 1] = cover.data[i * 4 + 1]; cv[i * 3 + 2] = cover.data[i * 4 + 2]; }
   // metres inside the road edge (negative: outside); how much grass, paving, building there is
   // the raised footpaths of the main loop (blender/city.py lays the same slabs, 7.6 to 10.8 m from the middle, closed where a street opens): nothing grows through them, and what lies there lies on top

@@ -80,7 +80,7 @@ export function buildPost(renderer, scene, camera) {
       const star = ray(3, 0.35, 260).mul(exp(r.mul(-5.2))).add(ray(2, 1.2, 420).mul(exp(r.mul(-3.6))).mul(0.8)).add(ray(5, 0.1, 700).mul(exp(r.mul(-7))).mul(0.6)).mul(smoothstep(0.0, 0.06, r));
       const burn = exp(r.mul(r).mul(-330)).mul(26).add(exp(r.mul(r).mul(-60)).mul(1.6)).add(exp(r.mul(-4.2)).mul(0.12)).add(star.mul(1.15)); res.assign(U.sunC.mul(burn).mul(sunAt.z).mul(seen.sample(vec2(0.5)).r)); }); return res;
     })();
-    let hdr = vec4(trail.add(glare), 1); if (q >= 1) { const bl = bloom(hdr, 0.17, 0.7, 1.15); if (TOUCH && bl.setResolutionScale) bl.setResolutionScale(0.35); hdr = hdr.add(bl); }
+    let hdr = vec4(trail.add(glare), 1); if (q >= 1) { const bl = bloom(hdr, 0.17, 0.7, 1.15); if (TOUCH && bl.setResolutionScale) bl.setResolutionScale(q >= 2 ? 0.5 : 0.35); hdr = hdr.add(bl); }
     const ldr = convertToTexture(renderOutput(hdr)), aa = q >= 2 ? smaa(ldr) : fxaa(ldr), px = vec2(1).div(vec2(ldr.size(int(0)))), near4 = ldr.sample(screenUV.add(px.mul(vec2(1, 0)))).rgb.add(ldr.sample(screenUV.sub(px.mul(vec2(1, 0)))).rgb).add(ldr.sample(screenUV.add(px.mul(vec2(0, 1)))).rgb).add(ldr.sample(screenUV.sub(px.mul(vec2(0, 1)))).rgb).mul(0.25);
     const out = aa.rgb.add(clamp(ldr.sample(screenUV).rgb.sub(near4), -0.09, 0.09).mul(q >= 2 ? 0.3 : 0.42)); pipe.outputNode = vec4(grade(out), 1); pipe.needsUpdate = true;
   }

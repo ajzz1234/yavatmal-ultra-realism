@@ -1,7 +1,7 @@
 // The people of Yavatmal: sixteen characters built in Blender (blender/people.py) moved by real motion recordings (blender/motion.py).
 // Every person on screen is one row of a small texture that holds the 36 bones; the graphics card bends the skin, so a whole street costs a few draws.
 // Steps follow the ground really covered (no sliding feet), hands reach what they hold, bodies lean into turns, flinch under blows, fall and get up.
-import { THREE, U, TOUCH, asset, bin, json, tex2D, texRaw, lit, toView } from './core.js';
+import { THREE, U, TOUCH, RICH, asset, bin, json, tex2D, texRaw, lit, toView } from './core.js';
 import { createMotion, TIMES } from './motion.js';
 import { Fn, vec3, vec4, float, int, ivec2, attribute, uv, texture, textureLoad, varying, positionLocal, positionWorld, normalLocal, normalize, cross, dot, mix, max, dFdx, dFdy, inverseSqrt, faceDirection, smoothstep, pow, cameraPosition, positionGeometry, mx_noise_float } from 'three/tsl';
 
@@ -54,7 +54,7 @@ export function createPeople(scene, first = ['heros', ...Array.from({ length: 8 
   function load(n) {
     if (looks[n]) return looks[n].wait; if (!man || !man[n]) return null; const L = looks[n] = { n, ok: false, m: man[n] };
     return (L.wait = (async () => {
-      const big = n === 'heros', cap = TOUCH ? (big ? 1024 : 512) : 2048, [b, c, nm, mk] = await Promise.all([bin(asset(`people/${n}.bin`)), texRaw(asset(`people/${n}_c.webp`), { srgb: true, aniso: big ? 8 : 4, ...(TOUCH ? { w: cap, h: cap } : {}) }), tex2D(asset(`people/${n}_n.webp`), { cap, aniso: 2 }), tex2D(asset(`people/${n}_m.webp`))]), m = L.m;
+      const big = n === 'heros', cap = RICH ? 2048 : big ? 1024 : 512, capN = TOUCH && RICH && !big ? 512 : cap, [b, c, nm, mk] = await Promise.all([bin(asset(`people/${n}.bin`)), texRaw(asset(`people/${n}_c.webp`), { srgb: true, aniso: big ? 8 : 4, ...(RICH ? {} : { w: cap, h: cap }) }), tex2D(asset(`people/${n}_n.webp`), { cap: capN, aniso: 2 }), tex2D(asset(`people/${n}_m.webp`))]), m = L.m;
       L.rest = Array.from({ length: NB }, (_, i) => m.rest.slice(i * 3, i * 3 + 3)); L.J = REST.map((i) => L.rest[i]); L.leg = L.rest[PI.thigh0L][1]; L.hip = [0, L.leg, (L.rest[PI.thigh0L][2] + L.rest[PI.thigh0R][2]) / 2]; L.tip = Array.from({ length: 5 }, (_, i) => m.tips.slice(i * 3, i * 3 + 3));
       L.hand = {}; for (const [s, t] of [['L', 1], ['R', 2]]) { const h = L.rest[PI['hand' + s]], f = unit(sub(L.rest[PI['fingA' + s]], h)), th0 = sub(L.rest[PI['thumb' + s]], h), k = dotv(th0, f), th = unit([th0[0] - f[0] * k, th0[1] - f[1] * k, th0[2] - f[2] * k]); let p = crossv(f, th); if (p[1] > 0) p = p.map((x) => -x); const g = [0, 1, 2].map((i) => h[i] + (L.rest[PI['fingA' + s]][i] - h[i]) * 0.86 + p[i] * 0.028), ax = crossv(f, p); L.hand[s] = { f, th, p, g, ax }; }
       L.mat = material(c, nm, mk, m); L.lod = m.lods.map((g) => mesh(b, g, m, L.mat)); L.ok = true;

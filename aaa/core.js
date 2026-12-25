@@ -9,10 +9,17 @@ export { BUILD };
 
 export const Q = new URLSearchParams(location.search);
 export const TOUCH = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+// Phones with memory to spare get the same pictures as computers (RICH). Should one take the graphics memory back all the same, or close the page in the middle of a game, the next start has
+// the smaller copies: LIGHT says since when, OPEN stands while a game is on the screen and is taken down by every ordinary goodbye.
+const keepLean = { get on() { try { return sessionStorage.getItem('lean') === '1'; } catch { return false; } }, set() { try { sessionStorage.setItem('lean', '1'); } catch {} } }; export const startLean = keepLean.on;
+const note = { get: (k) => { try { return localStorage.getItem('ytl.' + k); } catch { return null; } }, set: (k, v) => { try { if (v === null) localStorage.removeItem('ytl.' + k); else localStorage.setItem('ytl.' + k, v); } catch {} } };
+if (TOUCH && note.get('open') === '1') { note.set('light', Date.now()); note.set('open', null); }
+export const RICH = !TOUCH || (Q.get('rich') !== '0' && (navigator.deviceMemory || 0) >= 6 && !startLean && Date.now() - (+note.get('light') || 0) > 3 * 864e5);
+if (TOUCH && RICH) { note.set('open', '1'); addEventListener('pagehide', () => note.set('open', null)); addEventListener('pageshow', () => note.set('open', '1')); document.addEventListener('visibilitychange', () => note.set('open', document.hidden ? null : '1')); }
 // every file is asked for by the mark of its content (files.js, blender/stamp.py): what a browser kept from an earlier version can never be mixed with this one. On phones the large
 // pictures have smaller copies (blender/small.py)
-const SMALL = /^(world\/(ground|cover)|tex\/(clutter_a|grass_a|signs_game|signs_shop|kit_n|kit_m|leaf_n|imp_a|imp_n)|people\/heros_[cn]|sky\/(clear|sunset|storm|night|monsoon))\.webp$/, HOME = new URL('./assets/', import.meta.url).href;
-export const asset = (p) => { if (TOUCH && SMALL.test(p)) p = p.replace('.webp', '_s.webp'); return HOME + p + (V[p] ? '?v=' + V[p] : ''); };
+const SMALL = /^(world\/(ground|cover)|tex\/(clutter_a|grass_a|signs_game|signs_shop|kit_a|kit_n|kit_m|leaf_n|imp_a|imp_n)|people\/heros_[cn]|sky\/(clear|sunset|storm|night|monsoon))\.webp$/, HOME = new URL('./assets/', import.meta.url).href;
+export const asset = (p) => { if (!RICH && SMALL.test(p)) p = p.replace('.webp', '_s.webp'); return HOME + p + (V[p] ? '?v=' + V[p] : ''); };
 const blank = () => { const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); t.needsUpdate = true; return t; };
 
 export const U = {
@@ -105,14 +112,15 @@ async function patient(job, name) { for (let i = 0; ; i++) try { return await jo
 if (unpack) self.createImageBitmap = (src, ...o) => (src instanceof Blob ? turn(() => patient(() => unpack(src, ...o), 'model picture')) : unpack(src, ...o));
 const byTag = (blob, w, h) => new Promise((ok, no) => { const u = URL.createObjectURL(blob), im = new Image(), end = (f) => { URL.revokeObjectURL(u); f(); }; im.onerror = () => end(() => no(new Error('cannot be unpacked'))); im.onload = () => { const c = canvas(w || im.naturalWidth, h || im.naturalHeight), g = c.getContext('2d'); if (!g) return end(() => no(new Error('no memory for it'))); g.drawImage(im, 0, 0, c.width, c.height); end(() => ok(c)); }; im.src = u; });
 async function picture(url, w, h) {
-  const blob = await grab(url, 'blob'), name = short(url);
-  return turn(async () => {
+  const blob = await grab(url, 'blob'), name = short(url); let small = '';
+  const got = await turn(async () => {
     let b = null, why; if (unpack) try { b = await patient(() => unpack(blob, RAW), name); } catch (e) { why = e; }
-    if (!b) try { b = await byTag(blob); } catch (e) { throw new Error(`${name}: ${(why || e).message}`); }
+    if (!b) try { b = await byTag(blob); } catch (e) { const p = name.replace('.webp', '_s.webp'); if (SMALL.test(name) && V[p]) { files.again.push(p); small = HOME + p + '?v=' + V[p]; return null; } throw new Error(`${name}: ${(why || e).message}`); }
     files.pics++; files.big = Math.max(files.big, b.width * b.height);
     if (w && h && (b.width !== w || b.height !== h)) { let c = null; if (unpack) try { c = await unpack(b, { ...RAW, resizeWidth: w, resizeHeight: h, resizeQuality: 'high' }); } catch {} if (!c) { c = canvas(w, h); c.getContext('2d').drawImage(b, 0, 0, w, h); } free(b); b = c; }
     return b;
   });
+  return got || picture(small, w, h);      // no room for the large one: its smaller copy
 }
 const free = (b) => { if (b.close) b.close(); else if (b.getContext) b.width = b.height = 0; };
 export async function pixels(url, w, h) { const b = await picture(url); w ||= b.width; h ||= b.height; const c = canvas(w, h), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(b, 0, 0, w, h); const d = g.getImageData(0, 0, w, h); free(b); free(c); return d; }
@@ -125,7 +133,7 @@ export async function tex2D(url, { srgb = false, aniso = 4, repeat = false, cap 
 export async function texRaw(url, { srgb = false, aniso = 4, w, h } = {}) { return skin(await picture(url, w, h), srgb, aniso); }
 export async function texArray(urls, size, { srgb = false, aniso = 4 } = {}) {
   const data = new Uint8Array(size * size * 4 * urls.length); await Promise.all(urls.map(async (u, i) => data.set((await pixels(u, size, size)).data, i * size * size * 4)));
-  const t = new THREE.DataArrayTexture(data, size, size, urls.length); t.format = THREE.RGBAFormat; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = aniso; t.needsUpdate = true; return t;
+  const t = new THREE.DataArrayTexture(data, size, size, urls.length); t.format = THREE.RGBAFormat; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = aniso; if (TOUCH) t.onUpdate = () => { t.onUpdate = null; t.image.data = null; }; t.needsUpdate = true; return t;      // (once the graphics chip has them, a phone need not hold them twice)
 }
 export async function bin(url) {
   let b = await grab(url); const h = new Uint8Array(b, 0, 2);
@@ -134,14 +142,13 @@ export async function bin(url) {
 }
 export const json = (u) => grab(u, 'json');
 // the loading screen when something went wrong: what happened, the facts that explain it, and a button; one picture of it is enough to find the cause
-const keepLean = { get on() { try { return sessionStorage.getItem('lean') === '1'; } catch { return false; } }, set() { try { sessionStorage.setItem('lean', '1'); } catch {} } }; export const startLean = keepLean.on;
 export function trouble(e, say) {
   const l = document.getElementById('load'), q = l && l.querySelector('.say'); if (!q) return; const v = (navigator.userAgent.match(/(?:SamsungBrowser|CriOS|FxiOS|Firefox|Chrome|Version)\/\d+/) || ['browser?'])[0].replace('/', ' '), a = (navigator.userAgent.match(/Android \d+|iPhone OS \d+/) || [''])[0], w = new Map(files.again.map((n) => [n, files.again.filter((x) => x === n).length]));
   if (say) l.dataset.why = 'lost'; l.classList.remove('done'); l.classList.add('fail'); q.textContent = say || `The game could not start: ${e.message}`; const d = document.createElement('small'), b = document.createElement('button');
   d.textContent = [v, a, navigator.deviceMemory && `${navigator.deviceMemory} GB`, `${files.pics} pictures in, largest ${(files.big / 1e6).toFixed(1)} MP`, files.last && `last ${files.last}`, w.size && 'tried again: ' + [...w].map(([n, k]) => `${n} ×${k}`).join(', ')].concat(`version ${BUILD}`).filter(Boolean).join(' · '); b.type = 'button'; b.textContent = 'Try again'; b.onclick = () => { try { sessionStorage.removeItem('healed'); } catch {} location.reload(); }; q.append(d, b);
 }
 // the graphics chip gave up (almost always: no memory left): say so, and come back with fewer things standing around
-export function guard(el) { el.addEventListener('webglcontextlost', (e) => { e.preventDefault(); keepLean.set(); console.error('graphics context lost'); trouble(null, 'The phone took the graphics memory back, so the game had to stop. Try again starts it with a lighter setting.'); }); }
+export function guard(el) { el.addEventListener('webglcontextlost', (e) => { e.preventDefault(); console.error('graphics context lost'); if (TOUCH && RICH) { note.set('light', Date.now()); if (!window.__up) { location.reload(); return; } } else keepLean.set(); trouble(null, 'The phone took the graphics memory back, so the game had to stop. Try again starts it with a lighter setting.'); }); }
 export function up() { window.__up = true; try { sessionStorage.removeItem('healed'); } catch {} }      // the game stands: the next trouble may repair itself again
 export const undelta = (a, n) => { for (let i = n; i < a.length; i++) a[i] += a[i - n]; return a; };
 // a mesh of write_pack() (blender/common.py) as plain floats

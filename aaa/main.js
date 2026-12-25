@@ -1,6 +1,7 @@
 // Yavatmal, Blender edition: loads the town built by blender/, runs the game of src/ and showcase/ in it, and draws the menus.
 import './fix.js';
-import { THREE, U, Q, TOUCH, dress, addRuin, clearRuins, trouble, guard, startLean, up, BUILD } from './core.js';
+import { buildFit, firstLoad, firstTier, mixed, sharpness } from './fit.js';
+import { THREE, U, Q, TOUCH, RICH, dress, addRuin, clearRuins, trouble, guard, startLean, up, BUILD } from './core.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { buildWorld } from './world.js';
 import { buildFlora } from './flora.js';
@@ -19,13 +20,13 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 let state = 'load', paused = false, lastInput = 0;
 
 // ---- how much is drawn. lvl: post-processing (post.js); R: modelled facades; r0, r1: full and light trees; sh: shadow map reach; props, detail, view: metres
-const TIERS = {
+const TIERS = sharpness({
   Low:    { lvl: 0, folk: 12, folkR: 40, grass: 17, heap: 28, dens: 0.5, dpr: 0.9, R: 34, r0: 13, r1: 48, sh: 42, props: 60, detail: 150, view: 620, leaf: false, every: 3 },
   Medium: { lvl: 1, folk: 22, folkR: 52, grass: 27, heap: 44, dens: 0.75, dpr: 1.0, R: 50, r0: 24, r1: 72, sh: 52, props: 85, detail: 230, view: 950, leaf: false, every: 2 },
   High:   { lvl: 2, folk: 40, folkR: 75, grass: 44, heap: 70, dens: 1, dpr: 1.5, R: 70, r0: 34, r1: 100, sh: 62, props: 120, detail: 330, view: 1500, leaf: true, every: 1 },
   Ultra:  { lvl: 3, folk: 60, folkR: 95, grass: 58, heap: 90, dens: 1, dpr: 1.75, R: 85, r0: 42, r1: 125, sh: 70, props: 150, detail: 420, view: 1700, leaf: true, every: 1 },
-};
-const ORDER = Object.keys(TIERS); const crowdSize = { max: 24, R: 60 }; let CL = null, life = null, lifeX = 0, lifeZ = 0; let auto = true, tier = TIERS[Q.get('gfx')] ? Q.get('gfx') : store.get('gfx', 'Auto'); if (TIERS[tier]) auto = false; else tier = TOUCH ? 'Low' : 'High'; let T = TIERS[tier]; crowdSize.max = T.folk; crowdSize.R = T.folkR;
+});
+const ORDER = Object.keys(TIERS); const crowdSize = { max: 24, R: 60 }; let CL = null, life = null, lifeX = 0, lifeZ = 0; let auto = true, tier = TIERS[Q.get('gfx')] ? Q.get('gfx') : store.get('gfx', 'Auto'); if (TIERS[tier]) auto = false; else tier = firstTier('ytl.fit'); let T = TIERS[tier]; crowdSize.max = T.folk; crowdSize.R = T.folkR;
 
 // ---- renderer. WebGL2 by default: the path every phone and computer has, and the one that is tested; ?webgpu=1 tries WebGPU
 const renderer = new THREE.WebGPURenderer({ antialias: false, forceWebGL: Q.get('webgpu') !== '1', powerPreference: 'high-performance' });
@@ -34,18 +35,13 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(48, innerW
 const canvas = renderer.domElement; guard(canvas); canvas.id = 'view'; canvas.tabIndex = -1; body.prepend(canvas); const controls = new OrbitControls(camera, canvas); controls.enabled = false; controls.enableDamping = true; controls.dampingFactor = 0.07; controls.maxPolarAngle = 1.53; controls.maxDistance = 420; canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 let W, F, S, P, props, game, jobs, ville, gl; const prog = { v: 0, add(x) { this.v = Math.min(1, this.v + x); $('load').querySelector('.bar i').style.transform = `scaleX(${this.v})`; } };
-const DYN = { k: 1, acc: 0, n: 0, wait: 2, bad: 9, lean: startLean }, LEAN = { folk: 5, folkR: 26, grass: 8, heap: 15, dens: 0.3, R: 28, r0: 9, r1: 36, sh: 34, props: 46, detail: 120 };      // lean: the lightest setting at the lowest resolution is still too slow, so fewer things stand around
-if (DYN.lean && tier === 'Low') { T = { ...T, ...LEAN }; DYN.k = 0.8; crowdSize.max = T.folk; crowdSize.R = T.folkR; }
+const DYN = { hold: 0, k: 1, acc: 0, n: 0, wait: 2, bad: 9, ...firstLoad('ytl.fit') }, LEAN = { folk: 5, folkR: 26, grass: 8, heap: 15, dens: 0.3, R: 28, r0: 9, r1: 36, sh: 34, props: 46, detail: 120 };      // lean: the lightest setting at the lowest resolution is still too slow, so fewer things stand around
+if (!auto) DYN.less = null; T = mixed(TIERS, tier, DYN, LEAN); if (startLean) DYN.k = 0.8; crowdSize.max = T.folk; crowdSize.R = T.folkR;
 let sized = '';
 function size() { const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, T.dpr) * DYN.k, id = w + 'x' + h + '@' + d.toFixed(3); if (id === sized) return; sized = id; camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setPixelRatio(d); renderer.setSize(w, h); }
 addEventListener('resize', size);
-function setTier(name) { tier = name; T = name === 'Low' && DYN.lean ? { ...TIERS.Low, ...LEAN } : TIERS[name]; crowdSize.max = T.folk; crowdSize.R = T.folkR; P.rebuild(T.lvl); W.finish(T.lvl > 0); F.shadows(T.leaf); F.refresh(); S.sun.shadow.autoUpdate = T.every === 1; size(); mark(); }
-// the frame time decides: first the resolution goes down in steps, then the tier; the resolution comes back when there is room
-function adapt(dt) {
-  if (Q.has('fix') || !dt || document.hidden) return; DYN.wait -= dt; if (DYN.wait > 0) return; DYN.acc += dt; if (++DYN.n < 40) return; const ms = DYN.acc / DYN.n * 1000; DYN.acc = DYN.n = 0; DYN.ms = ms;
-  if (ms > 21.5) { if (DYN.k > 0.62) { DYN.bad = DYN.k; DYN.k = Math.max(0.6, DYN.k * (ms > 34 ? 0.72 : 0.86)); DYN.wait = 0.8; size(); } else if (auto && ORDER.indexOf(tier) > 0 && ms > 25) { setTier(ORDER[ORDER.indexOf(tier) - 1]); DYN.k = 0.85; DYN.bad = 9; DYN.wait = 1.5; size(); } else if (tier === 'Low' && !DYN.lean && ms > 25) { DYN.lean = true; setTier('Low'); DYN.wait = 1.5; } }
-  else if (ms < 17.4 && DYN.k < 1) { const n = Math.min(1, DYN.k * 1.1); if (n < DYN.bad - 0.01) { DYN.k = n; DYN.wait = 2.5; size(); } else { DYN.bad += 0.02; DYN.wait = 6; } }
-}
+function setTier(name) { tier = name; T = mixed(TIERS, name, DYN, LEAN); crowdSize.max = T.folk; crowdSize.R = T.folkR; P.rebuild(T.lvl); W.finish(T.lvl > 0); F.shadows(T.leaf); F.refresh(); S.sun.shadow.autoUpdate = T.every === 1; size(); mark(); }
+const fit = buildFit('ytl.fit', { renderer, DYN, ORDER, get tier() { return tier; }, get auto() { return auto; }, set: setTier, size, draw: () => draw(0.016), compile: (all) => P.compile(all) }), adapt = fit.adapt;
 
 // ---- compile without freezing the page: the shaders are linked in the background while the loading screen is up
 const compile = (all) => P.compile(all);
@@ -106,7 +102,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && sta
 
 // ---- settings
 function opts(id, list, now, pick) { const o = $(id); if (!o.children.length) for (const n of list) { const b = document.createElement('button'); b.textContent = n; b.dataset.v = n; b.onclick = () => pick(n); o.append(b); } for (const b of o.children) b.classList.toggle('on', b.dataset.v === now()); }
-function mark() { opts('sky-menu', SKIES, () => sky, setSky); opts('gfx', ['Auto', ...ORDER], () => (auto ? 'Auto' : tier), (n) => { store.set('gfx', n); auto = n === 'Auto'; DYN.k = 1; DYN.bad = 9; setTier(auto ? (TOUCH ? 'Medium' : 'High') : n); mark(); }); $('touch-btn').textContent = body.classList.contains('touch-ui') ? 'Hide' : 'Show'; $('touch-btn').classList.toggle('on', body.classList.contains('touch-ui')); }
+function mark() { opts('sky-menu', SKIES, () => sky, setSky); opts('gfx', ['Auto', ...ORDER], () => (auto ? 'Auto' : tier), (n) => { store.set('gfx', n); auto = n === 'Auto'; DYN.k = 1; DYN.bad = 9; fit.reset(); setTier(auto ? firstTier('ytl.fit', true) : n); mark(); }); $('touch-btn').textContent = body.classList.contains('touch-ui') ? 'Hide' : 'Show'; $('touch-btn').classList.toggle('on', body.classList.contains('touch-ui')); }
 $('touch-btn').onclick = () => { body.classList.toggle('touch-ui'); mark(); };
 const KEYS = [['W A S D', 'Walk, drive, fly'], ['Mouse', 'Look around. Click to hit or shoot'], ['Shift', 'Run. Nitro in a vehicle'], ['Space', 'Jump, climb a wall. Brake or bail out'], ['F', 'Ride, drive, steal, climb a ladder, board'], ['J / K', 'Punch, shoot / kick, rocket'], ['E', 'Shakti Armoury, at the shop'], ['1–5, U', 'Switch weapon'], ['C', 'Sit down or stand up'], ['X', 'Drop the bat or the jetpack'], ['B / G', 'Call the RX100 / get off'], ['V', 'Camera, eight of them'], ['T', 'Weather'], ['R', 'Radio'], ['M', 'Map'], ['Esc', 'Menu']]; const THUMBS = [['Left thumb', 'Walk, drive, fly: put it down anywhere on the left'], ['Right side', 'Drag to look round, two fingers zoom'], ['PUNCH, KICK', 'With a weapon in hand they shoot or strike. Keep the finger down and drag to aim'], ['USE', 'Ride, drive, steal, climb a ladder, open the shop'], ['RUN', 'On and off'], ['JUMP', 'Also climbs a wall'], ['BIKE', 'Calls the RX100'], ['ARMS, DROP', 'Next weapon, put the bat or jetpack down'], ['SIT', 'On steps and benches'], ['GAS, BRAKE', 'Or push the stick up and down'], ['NOS, EXIT', 'Nitro, get out'], ['Top right', 'Camera, weather, menu']];
 $('keys').innerHTML = (TOUCH ? THUMBS : KEYS).map(([k, t]) => `<div><dt>${k}</dt><dd>${t}</dd></div>`).join('');
@@ -134,11 +130,11 @@ function hud(dt) {
 // ---- one frame
 const clock = new THREE.Timer(), focus = new THREE.Vector3(); let n = 0, fpsN = 0, fpsT = 0;
 function frame() {
-  const dt = Math.min((clock.update(), clock.getDelta()), 0.1); n++; if (state === 'load') return; if (paused) { if (n % 6) return; } else adapt(dt);
+  const dt = Math.min((clock.update(), clock.getDelta()), 0.1); n++; if (state === 'load' || performance.now() < DYN.hold) return; if (paused) { if (n % 6) return; } else adapt(dt);
   if (state === 'title') film(dt); else if (state === 'tour') { if (fly && fly.k < 1) { fly.k = Math.min(1, fly.k + dt * 0.55); const e = fly.k * fly.k * (3 - 2 * fly.k); camera.position.lerpVectors(fly.p0, fly.p1, e); controls.target.lerpVectors(fly.t0, fly.t1, e); } controls.update(); if (camera.position.y < 0.5) camera.position.y = 0.5; if (game.ready) game.attract(dt, nearestS(controls.target.x, controls.target.z)); }
   else if (state === 'game' && !paused) { game.step(dt); hud(dt); }
   P.speed.value += ((state === 'game' ? game.getSpeedBlur() : 0) - P.speed.value) * Math.min(1, dt * 8); draw(dt);
-  if (Q.has('fps')) { fpsN++; const t = performance.now(); if (t - fpsT > 500) { $('fps').textContent = `${Math.round(fpsN * 1000 / (t - fpsT))} fps · ${tier}${DYN.lean && tier === 'Low' ? ' lean' : ''} · ×${DYN.k.toFixed(2)} · ${renderer.info.render.drawCalls} draws · ${BUILD} · ${(renderer.info.render.triangles / 1e6).toFixed(2)} M`; fpsN = 0; fpsT = t; } }
+  if (Q.has('fps')) { fpsN++; const t = performance.now(); if (t - fpsT > 500) { $('fps').textContent = `${Math.round(fpsN * 1000 / (t - fpsT))} fps · ${tier}${DYN.less ? '/' + DYN.less : ''}${DYN.lean ? ' lean' : ''} · ×${DYN.k.toFixed(2)} · ${renderer.info.render.drawCalls} draws · ${BUILD} · ${(renderer.info.render.triangles / 1e6).toFixed(2)} M · ${fit.facts()}`; fpsN = 0; fpsT = t; } }
 }
 function draw(dt) {
   { const m = state === 'game' ? game.mode : '', j = m && game.roam.j; if (m && m !== 'heli' && game.camera !== 'Explore') U.eye.value.set(last.x, m === 'car' ? 1 : (j ? j.y : 0) + 1.2, last.z, 1), U.eyeR.value = m === 'pied' ? 1.25 : m === 'tank' ? 4.4 : m === 'moto' ? 1.7 : 3; else U.eye.value.w = 0; }
@@ -158,10 +154,10 @@ async function main() {
     onToggle: (on) => { if (!on) { clearRuins(); body.classList.remove('drive', 'heli'); F.refresh(); if (props) props.dirty(); P.hurt.value = 0; } },
   });
   jobs = buildJobs(scene, game, ui); big = bigMap($('bigmap'), () => ({ me: state === 'game' ? me() : null, goals: jobs.goals, pick: (x, z) => { const w = jobs.way; jobs.way = w && Math.hypot(w.x - x, w.z - z) < 14 ? null : { x, z }; } }));
-  film(0); draw(0.016); prog.add(0.05); await compile(false); draw(0.016); prog.add(1); mark(); go(Q.get('state') === 'tour' ? 'tour' : 'title'); renderer.setAnimationLoop(frame); requestAnimationFrame(() => requestAnimationFrame(() => $('load').classList.add('done')));
+  film(0); draw(0.016); prog.add(0.05); await compile(false); draw(0.016); await fit.settle(); draw(0.016); prog.add(1); mark(); go(Q.get('state') === 'tour' ? 'tour' : 'title'); renderer.setAnimationLoop(frame); requestAnimationFrame(() => requestAnimationFrame(() => $('load').classList.add('done')));
   window.__t = { shown: performance.now() };
   // the people, vehicles, street scenes and sounds arrive behind the title
-  props = await buildProps(scene, TOUCH ? 0.7 : 1, W.man.spots).catch((e) => { console.warn('props', e); return null; }); buildLife(scene, TOUCH).then((v) => { life = v; }, (e) => console.warn('life', e.message)); window.__t.props = performance.now(); await game.prepare(); window.__touch = game.useTouch(ACT); window.__t.game = performance.now(); await compile(true); window.__t.ready = performance.now();
+  props = await buildProps(scene, RICH ? 1 : 0.7, W.man.spots).catch((e) => { console.warn('props', e); return null; }); buildLife(scene, TOUCH).then((v) => { life = v; }, (e) => console.warn('life', e.message)); window.__t.props = performance.now(); await game.prepare(); window.__touch = game.useTouch(ACT); window.__t.game = performance.now(); await compile(true); window.__t.ready = performance.now();
   for (const b of document.querySelectorAll('#title button')) b.disabled = false; window.__ready = true; up(); if (Q.get('play') === '1') play(false); if (Q.get('play') === 'smash') play(true);
 }
 Object.assign(window, { __a: { THREE, scene, camera, renderer, U, TIERS, DYN, setTier, setSky, play, menu, showTab, toTitle, addRuin, get W() { return W; }, get F() { return F; }, get CL() { return CL; }, get life() { return life; }, get S() { return S; }, get P() { return P; }, get props() { return props; }, get game() { return game; }, get jobs() { return jobs; }, get state() { return state; }, get tier() { return tier; }, controls, goView, ACT, draw, frame } });

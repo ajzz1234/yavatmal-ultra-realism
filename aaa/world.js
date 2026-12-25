@@ -1,5 +1,5 @@
 // The town built in Blender (blender/city.py): 148 000 facade bays, roofs, walls, landmarks, signs, poles and wires, on the real map.
-import { THREE, U, TOUCH, asset, bin, json, undelta, unpackMesh, tex2D, texRaw, texArray, pixels, lit, townAO, toView, ruinAt, ruins, sink, skyTex, sunTex, roadTex, coverTex, lampTex, mapUV, LM, light } from './core.js';
+import { THREE, U, TOUCH, RICH, asset, bin, json, undelta, unpackMesh, tex2D, texRaw, texArray, pixels, lit, townAO, toView, ruinAt, ruins, sink, skyTex, sunTex, roadTex, coverTex, lampTex, mapUV, LM, light } from './core.js';
 import { Fn, vec2, vec3, vec4, float, attribute, texture, uv, uniformArray, uniform, varying, mix, smoothstep, clamp, max, min, abs, dot, pow, sin, cos, exp, fract, floor, normalize, length, step, distance, mod, fwidth, select, round, time,
   positionLocal, normalLocal, positionWorld, normalWorld, modelWorldMatrix, cameraPosition, int, mx_noise_float } from 'three/tsl';
 
@@ -9,13 +9,13 @@ const layerMean = (l) => MEAN.element(int(l)), sRGB2 = (c) => c.mul(c).mul(c.mul
 const PAINTS = ['#2f5f8f', '#2f8f8a', '#3f7a4a', '#7a2f2a', '#6a4a30', '#d8c9a4', '#8a8f92', '#6fa8c9', '#c08a32', '#e4e0d4', '#1f4a3a', '#9a5a3a'];
 
 export async function loadTextures(progress = () => {}) {
-  const LS = await json(asset('tex/layers.json')), n2 = (i) => String(i).padStart(2, '0'), S = TOUCH ? 512 : 1024, an = TOUCH ? 2 : 6;
+  const LS = await json(asset('tex/layers.json')), n2 = (i) => String(i).padStart(2, '0'), S = RICH ? 1024 : 512, an = RICH ? 6 : 2;
   MEAN = uniformArray(LS.mean.concat([[1, 1, 1]]).map((m) => new THREE.Vector3(...m)), 'vec3'); SIZE = uniformArray(LS.size.concat([1]), 'float');
   const jobs = [
     texArray(LS.name.map((_, i) => asset(`tex/${n2(i)}_a.webp`)), S, { srgb: true, aniso: an }), texArray(LS.name.map((_, i) => asset(`tex/${n2(i)}_n.webp`)), 512, { aniso: 2 }),
-    texRaw(asset(TOUCH ? 'tex/kit_a_s.webp' : 'tex/kit_a.webp'), { srgb: true, aniso: TOUCH ? 4 : 8 }), texRaw(asset('tex/kit_n.webp'), { aniso: 2, ...(TOUCH ? { w: 2048, h: 1024 } : {}) }), tex2D(asset('tex/kit_m.webp'), { cap: TOUCH ? 1024 : 0 }),
-    tex2D(asset('world/ground.webp'), { cap: TOUCH ? 2048 : 0, aniso: 4 }), tex2D(asset('world/cover.webp'), { cap: TOUCH ? 1024 : 0 }),
-    tex2D(asset('tex/signs_game.webp'), { srgb: true, aniso: 6, cap: TOUCH ? 1024 : 0 }), tex2D(asset('tex/signs_shop.webp'), { srgb: true, aniso: 6, cap: TOUCH ? 1024 : 0 }),
+    texRaw(asset('tex/kit_a.webp'), { srgb: true, aniso: RICH ? 8 : 4 }), texRaw(asset('tex/kit_n.webp'), { aniso: 2, ...(RICH ? {} : { w: 2048, h: 1024 }) }), tex2D(asset('tex/kit_m.webp'), { cap: RICH ? 0 : 1024 }),
+    tex2D(asset('world/ground.webp'), { cap: RICH ? 0 : 2048, aniso: 4 }), tex2D(asset('world/cover.webp'), { cap: RICH ? 0 : 1024 }),
+    tex2D(asset('tex/signs_game.webp'), { srgb: true, aniso: 6, cap: RICH ? 0 : 1024 }), tex2D(asset('tex/signs_shop.webp'), { srgb: true, aniso: 6, cap: RICH ? 0 : 1024 }),
     pixels(asset('world/sky.webp'), 2048, 2048),
   ].map((p) => p.then((v) => (progress(1 / 10), v)));
   const [a, n, ka, kn, km, road, cover, sg, ss, sk] = await Promise.all(jobs); ARR = a; ARN = n; KA = ka; KN = kn; KM = km; roadTex.value = road; coverTex.value = cover;
@@ -40,7 +40,7 @@ function facadeMaterial(near, fine = true) {
   })();
   const pl = positionLocal, uvA = near ? uv() : (() => { const x = attribute('uv', 'vec2'); return vec2(mod(panel, 8).add(x.x.mul(0.994).add(0.003)).div(8), floor(panel.div(8)).add(float(1).sub(x.y).mul(0.994).add(0.003)).div(4)); })();
   const A0 = texture(KA, uvA), N = texture(KN, uvA), M = texture(KM, uvA), wp = positionWorld, side = near ? smoothstep(0.8, 0.55, dot(normalWorld, vec3(sy, 0, cy))) : float(0), deep = wp.x.mul(sy).add(wp.z.mul(cy)).mul(side), along = wp.x.mul(cy).sub(wp.z.mul(sy)).add(deep), wuv = vec2(along, wp.y.add(near ? deep.mul(step(0.5, abs(normalWorld.y))) : 0)).div(3.1).add(seed.mul(7.3));
-  const A = near ? mix(A0, texture(KA, uvA).level(TOUCH ? 4 : 5), side.mul(0.85)) : A0, pick = float(3).sub(step(seed, 0.5).mul(3)).sub(step(0.8, seed).mul(2)).toVar(), P = texture(ARR, wuv).depth(int(pick)), Pn = texture(ARN, wuv).depth(int(pick));
+  const A = near ? mix(A0, texture(KA, uvA).level(RICH ? 5 : 4), side.mul(0.85)) : A0, pick = float(3).sub(step(seed, 0.5).mul(3)).sub(step(0.8, seed).mul(2)).toVar(), P = texture(ARR, wuv).depth(int(pick)), Pn = texture(ARN, wuv).depth(int(pick));
   const st = texture(ARR, vec2(along.mul(0.19).add(seed.mul(3)), wp.y.mul(0.043))).depth(int(1)).r.div(0.52), mask = A.a;
   // lime wash, rain streaks from the top, splashed red dust at the foot
   const soil = vec3(0.30, 0.205, 0.13), foot = smoothstep(1.25, 0.05, wp.y.add(st.sub(1).mul(1.1))).mul(0.62);

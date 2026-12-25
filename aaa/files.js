@@ -1,5 +1,5 @@
 // written by blender/stamp.py: content mark and size of every file in assets/
-export const BUILD = "186e07";
+export const BUILD = "395459";
 export const V = {
 "fonts/LICENSE-Mukta.txt": "5de9205a3b-4861",
 "fonts/LICENSE-Teko.txt": "87373a80b1-4384",
