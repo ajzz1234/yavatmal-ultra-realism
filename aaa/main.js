@@ -6,6 +6,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { buildWorld } from './world.js';
 import { buildFlora } from './flora.js';
 import { buildClutter } from './clutter.js';
+import { buildDust } from './dust.js';
 import { buildLife } from './life.js';
 import { buildSky, WEATHER } from './sky.js';
 import { buildPost } from './post.js';
@@ -26,7 +27,7 @@ const TIERS = sharpness({
   High:   { lvl: 2, folk: 40, folkR: 75, grass: 44, heap: 70, dens: 1, dpr: 1.5, R: 70, r0: 34, r1: 100, sh: 62, props: 120, detail: 330, view: 1500, leaf: true, every: 1 },
   Ultra:  { lvl: 3, folk: 60, folkR: 95, grass: 58, heap: 90, dens: 1, dpr: 1.75, R: 85, r0: 42, r1: 125, sh: 70, props: 150, detail: 420, view: 1700, leaf: true, every: 1 },
 });
-const ORDER = Object.keys(TIERS); const crowdSize = { max: 24, R: 60 }; let CL = null, life = null, lifeX = 0, lifeZ = 0; let auto = true, tier = TIERS[Q.get('gfx')] ? Q.get('gfx') : store.get('gfx', 'Auto'); if (TIERS[tier]) auto = false; else tier = firstTier('ytl.fit'); let T = TIERS[tier]; crowdSize.max = T.folk; crowdSize.R = T.folkR;
+const ORDER = Object.keys(TIERS); const crowdSize = { max: 24, R: 60 }; let CL = null, DUST = null, life = null, lifeX = 0, lifeZ = 0; let auto = true, tier = TIERS[Q.get('gfx')] ? Q.get('gfx') : store.get('gfx', 'Auto'); if (TIERS[tier]) auto = false; else tier = firstTier('ytl.fit'); let T = TIERS[tier]; crowdSize.max = T.folk; crowdSize.R = T.folkR;
 
 // ---- renderer. WebGL2 by default: the path every phone and computer has, and the one that is tested; ?webgpu=1 tries WebGPU
 const renderer = new THREE.WebGPURenderer({ antialias: false, forceWebGL: Q.get('webgpu') !== '1', powerPreference: 'high-performance' });
@@ -138,7 +139,7 @@ function frame() {
 }
 function draw(dt) {
   { const m = state === 'game' ? game.mode : '', j = m && game.roam.j; if (m && m !== 'heli' && game.camera !== 'Explore') U.eye.value.set(last.x, m === 'car' ? 1 : (j ? j.y : 0) + 1.2, last.z, 1), U.eyeR.value = m === 'pied' ? 1.25 : m === 'tank' ? 4.4 : m === 'moto' ? 1.7 : 3; else U.eye.value.w = 0; }
-  camera.updateMatrixWorld(); const c = camera.position, high = clamp((c.y - 9) / 40, 0, 1), up = 1 + high * 2.4; focus.copy(c); W.update(c.x, c.z, { R: T.R * (1 - high * 0.5), detail: T.detail * (1 + high), view: T.view * (1 + high * 0.8) }); if (CL) CL.update(c.x, c.z, { grass: T.grass * (1 - high * 0.4), heap: T.heap, dens: T.dens }); F.update(c.x, c.z, T.r0, T.r1 * (1 + high * 0.5)); if (props) props.cull(c.x, c.z, T.props * (1 + high * 0.6));
+  camera.updateMatrixWorld(); const c = camera.position, high = clamp((c.y - 9) / 40, 0, 1), up = 1 + high * 2.4; focus.copy(c); W.update(c.x, c.z, { R: T.R * (1 - high * 0.5), detail: T.detail * (1 + high), view: T.view * (1 + high * 0.8) }); DUST.step(dt, camera); if (CL) CL.update(c.x, c.z, { grass: T.grass * (1 - high * 0.4), heap: T.heap, dens: T.dens }); F.update(c.x, c.z, T.r0, T.r1 * (1 + high * 0.5)); if (props) props.cull(c.x, c.z, T.props * (1 + high * 0.6));
   if (life) { const on = state === 'game' && game.mode !== 'heli'; life.update(Math.min(dt, 0.05), c.x, c.z, on ? { x: last.x, z: last.z, v: Math.hypot(last.x - lifeX, last.z - lifeZ) / Math.max(dt, 0.004) } : null); lifeX = last.x; lifeZ = last.z; }
   if (T.every > 1) S.sun.shadow.needsUpdate = n % T.every === 0; if (T.every === 1 || n % T.every === 0) S.update(T.every * dt, camera, focus, T.sh * up); else { S.rain.position.copy(c); } renderer.info.autoReset = false; renderer.info.reset(); P.render();
 }
@@ -148,7 +149,7 @@ async function main() {
   prog.add(0.04); await renderer.init(); if (Q.has('fps')) { const f = document.createElement('div'); f.id = 'fps'; body.append(f); }
   { const c = document.createElement('canvas'); c.width = c.height = 16; gl = c.getContext('webgl2', { antialias: false }); if (!gl) throw new Error('This browser has no WebGL 2, which the game needs. Try an up-to-date Chrome, Edge, Safari or Firefox.'); }
   const pv = new Promise((r) => setTimeout(() => { ville = new Ville(gl, { shadowSize: 256 }); prog.add(0.12); r(); }, 30));
-  [W, S] = await Promise.all([buildWorld(scene, (v) => prog.add(v * 0.36), T.lvl > 0), buildSky(scene, renderer), pv]); F = await buildFlora(scene, W.bush, (v) => prog.add(v * 0.2)); buildClutter(scene, W).then((v) => { CL = v; }, (e) => console.warn('clutter', e.message)); P = buildPost(renderer, scene, camera); P.rebuild(T.lvl); F.shadows(T.leaf); S.sun.shadow.autoUpdate = T.every === 1; S.onBolt(thunder); await S.set(sky); prog.add(0.12); size(); town();
+  [W, S] = await Promise.all([buildWorld(scene, (v) => prog.add(v * 0.36), T.lvl > 0), buildSky(scene, renderer), pv]); F = await buildFlora(scene, W.bush, (v) => prog.add(v * 0.2)); DUST = buildDust(scene); buildClutter(scene, W).then((v) => { CL = v; }, (e) => console.warn('clutter', e.message)); P = buildPost(renderer, scene, camera); P.rebuild(T.lvl); F.shadows(T.leaf); S.sun.shadow.autoUpdate = T.every === 1; S.onBolt(thunder); await S.set(sky); prog.add(0.12); size(); town();
   game = createGameBridge(scene, camera, controls, canvas, {
     getSharedVille: () => ({ ville, gl, ville3d: { applyDestroyZone: (x, z, r) => addRuin(x, z, r), breakables: W.breakables } }), getProps: () => PROP_LIST, getFolk: () => W.man.folk || [], crowdSize, getWorldBreakables: () => ({ trees: F.items, palms: null, ville: W.breakables }), minimap, onPause: () => menu(true), dressAll: () => dress(scene),
     onToggle: (on) => { if (!on) { clearRuins(); body.classList.remove('drive', 'heli'); F.refresh(); if (props) props.dirty(); P.hurt.value = 0; } },

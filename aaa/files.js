@@ -1,5 +1,5 @@
 // written by blender/stamp.py: content mark and size of every file in assets/
-export const BUILD = "395459";
+export const BUILD = "075932";
 export const V = {
 "fonts/LICENSE-Mukta.txt": "5de9205a3b-4861",
 "fonts/LICENSE-Teko.txt": "87373a80b1-4384",
@@ -9,6 +9,8 @@ export const V = {
 "fonts/teko-latin-500-normal.woff2": "52cf860d9a-7832",
 "fonts/teko-latin-600-normal.woff2": "29746d8e76-7840",
 "img/key.webp": "8e1fe14c96-139628",
+"models/cars.bin.gz": "3bdd1a9258-2439341",
+"models/cars.json": "5a6d69e348-4426",
 "models/cart_fruit.glb": "9144906829-798304",
 "models/cart_veg.glb": "45cdcaa06e-844472",
 "models/clutter.bin.gz": "d2a67e0e33-1701175",
@@ -159,6 +161,8 @@ export const V = {
 "tex/23_a.webp": "8d463b1efb-365920",
 "tex/23_n.webp": "24eb248faf-344192",
 "tex/bark.webp": "952b65fdbe-417390",
+"tex/car_a.webp": "13df1e575b-80200",
+"tex/car_m.webp": "6121e38312-948",
 "tex/clutter_a.webp": "45fa3301a0-988194",
 "tex/clutter_a_s.webp": "eb7a84a475-396766",
 "tex/grass_a.webp": "5433f9c6eb-484526",
@@ -181,6 +185,7 @@ export const V = {
 "tex/signs_game_s.webp": "85ed21ba34-261760",
 "tex/signs_shop.webp": "01abbc0f93-432918",
 "tex/signs_shop_s.webp": "8e41011101-206012",
+"tex/skyline.webp": "6d408f3d83-127114",
 "world/city.bin.gz": "95615e5d1a-4012308",
 "world/city.json": "96dfcef604-335858",
 "world/cover.webp": "0d978bd03d-198188",

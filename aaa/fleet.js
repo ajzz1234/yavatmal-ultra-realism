@@ -22,9 +22,9 @@ function lampMaterial() {
   const r = length(vU.xy), glow = exp(r.mul(r).mul(-26)).mul(3.2).add(exp(r.mul(-5.2)).mul(0.34)).mul(smoothstep(1, 0.6, r)), pool = smoothstep(1, 0.1, abs(vU.x)).mul(smoothstep(0, 0.16, vU.y)).mul(smoothstep(1, 0.2, vU.y)).mul(0.17);
   m.colorNode = vec4(select(vU.z.lessThan(0.5), vec3(1, 0.9, 0.7).mul(glow), select(vU.z.lessThan(1.5), vec3(1, 0.05, 0.02).mul(glow).mul(0.8), vec3(1, 0.86, 0.62).mul(pool))).mul(vF), 1); return m;
 }
-function lampMesh([w, h, l], count, single) {
-  const p = [], n = [], q = [], ix = [], y = Math.min(0.78, h * 0.42), quad = (x, z, kind, size) => { const b = p.length / 3; for (const [a, c] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { p.push(x, y, z); n.push(0, 0, kind ? -1 : 1); q.push(a, c, kind, size); } ix.push(b, b + 1, b + 2, b, b + 2, b + 3); };
-  for (const s of single ? [0] : [-1, 1]) { quad(s * w * 0.34, l / 2, 0, 0.55); quad(s * w * 0.36, -l / 2, 1, 0.34); }
+export function lampMesh([w, h, l], count, single, at) {
+  const p = [], n = [], q = [], ix = [], quad = (x, z, kind, size, y = Math.min(0.78, h * 0.42)) => { const b = p.length / 3; for (const [a, c] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { p.push(x, y, z); n.push(0, 0, kind ? -1 : 1); q.push(a, c, kind, size); } ix.push(b, b + 1, b + 2, b, b + 2, b + 3); };
+  for (const s of single ? [0] : [-1, 1]) if (at) { quad(s * at[0][0], at[0][2], 0, 0.55, at[0][1]); quad(s * at[1][0], at[1][2], 1, 0.34, at[1][1]); } else { quad(s * w * 0.34, l / 2, 0, 0.55); quad(s * w * 0.36, -l / 2, 1, 0.34); }
   const b = p.length / 3, W = Math.max(1, w); for (const [x, t] of [[-0.6, 0], [0.6, 0], [1.9, 1], [-1.9, 1]]) { p.push(x * W, 0.055, l / 2 + 0.2 + t * 9); n.push(0, 1, 0); q.push(Math.sign(x), t, 2, 1); } ix.push(b, b + 2, b + 1, b, b + 3, b + 2);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('lamp', new THREE.Float32BufferAttribute(q, 4)); g.setIndex(ix); const im = new THREE.InstancedMesh(g, lampMaterial(), count); im.frustumCulled = false; im.castShadow = im.receiveShadow = false; im.renderOrder = 5; im.userData.lamps = true; return im;
 }

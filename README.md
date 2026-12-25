@@ -33,6 +33,7 @@ Everything you see is made by the Python scripts in `blender/` (Blender 5.3 as t
 | `people.py`, `person.py`, `wardrobe.py`, `mh.py`, `people_pack.py` | The hero and the townspeople |
 | `motion.py`, `mocap.py` | Walking, running, fighting, falling, from motion capture |
 | `vehicles.py`, `tank.py`, `weapons.py`, `cover.py` | ST bus, e-rickshaw, tank, weapons, arena cover |
+| `cars.py`, `cars_models.py`, `skyline.py` | The four cars (hatchback, saloon, SUV, old taxi) with cabins, lamps and a driver; the skyline that shines in their paint |
 | `arena.mjs` | The survival arena's walls and walkable ground |
 
 Survival rooms run in `api/room.js`, a WebSocket function on Vercel. GitHub Pages can serve both pages, and the rooms then still run on Vercel. To play with your own room server: `npm install`, `npm run room`, then open `survival/?server=localhost:8790`.

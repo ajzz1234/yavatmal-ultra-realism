@@ -3,10 +3,11 @@
 import { THREE, asset, bin, json, unpackMesh, lit } from '../aaa/core.js';
 import { attribute, vec4, float, normalWorld, positionWorld, mx_noise_float, mix, smoothstep } from 'three/tsl';
 import { makeFleetGLB } from '../aaa/fleet.js';
+import { makeCars } from '../aaa/cars.js';
 
 export const rng = (a) => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const CELL = 6, KEY = (i, j) => i * 4096 + j, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-const VEHICLES = [['auto', 'assets/models/auto.glb', 2.7], ['suv', 'assets/models/suv_white.glb', 4.6], ['taxi', 'assets/models/sedan_taxi.glb', 4.2], ['truck', 'assets/models/truck_flatbed.glb', 7.6], ['bus', 'assets/../../aaa/assets/models/st_bus.glb', 10.4], ['car', 'assets/models/hatch_silver.glb', 3.8]];
+const VEHICLES = [['auto', 'assets/models/auto.glb', 2.7], ['suv', 'suv'], ['taxi', 'taxi'], ['truck', 'assets/models/truck_flatbed.glb', 7.6], ['bus', 'assets/../../aaa/assets/models/st_bus.glb', 10.4], ['car', 'hatch']];
 
 export async function buildArena(scene, progress = () => {}) {
   const [data, cb, cm] = await Promise.all([json(new URL('./arena.json', import.meta.url).href), bin(asset('models/cover.bin')), json(asset('models/cover.json'))]), RAD = data.r, N = RAD * 2, bits = Uint8Array.from(atob(data.free), (c) => c.charCodeAt(0)), open = new Uint8Array(N * N); for (let i = 0; i < N * N; i++) open[i] = bits[i >> 3] >> (i & 7) & 1;
@@ -19,7 +20,8 @@ export async function buildArena(scene, progress = () => {}) {
   const M = new THREE.Matrix4(); for (const kind of Object.keys(cm.meshes)) { const L = items.filter((o) => o.kind === kind); if (!L.length) continue; const im = new THREE.InstancedMesh(unpackMesh(cb, cm.meshes[kind]), mat, L.length); L.forEach((o, i) => im.setMatrixAt(i, M.makeRotationY(o.a).setPosition(o.x, .02, o.z))); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; scene.add(im); } progress(.4);
 
   // ---- vehicles left at the kerb
-  await Promise.all(VEHICLES.map(async ([n, file, length], k) => { const L = spots.filter((q) => q.k === k); if (!L.length) return; try { const f = await makeFleetGLB(scene, { file, length, yaw: 0, vehicle: true, parked: true, lacquer: n === 'suv' || n === 'taxi' || n === 'car' }, L.length), [w, h, l] = f.size; L.forEach((q, i) => { f.set(i, q.x, .035, q.z, q.a, 0); const s = [q.x, q.z, q.a, w / 2 * .92, l / 2 * .97, h * (n === 'suv' || n === 'taxi' || n === 'car' ? .62 : .96), 0]; put(s); if (h < 2 && n !== 'auto') put([q.x, q.z, q.a, w / 2 * .72, l / 2 * .5, h * .97, h * .5]); }); f.commit(); for (const im of f.meshes) { im.frustumCulled = false; im.castShadow = true; } } catch (e) { console.warn('vehicle', n, e.message); } })); progress(.6);
+  const cars = [];
+  await Promise.all(VEHICLES.map(async ([n, file, length], k) => { const L = spots.filter((q) => q.k === k); if (!L.length) return; try { const f = length ? await makeFleetGLB(scene, { file, length, yaw: 0, vehicle: true, parked: true }, L.length) : await makeCars(scene, file, L.length, { parked: true, dirt: 0.9 }), [w, h, l] = f.size; L.forEach((q, i) => { f.set(i, q.x, .035, q.z, q.a, 0); const s = [q.x, q.z, q.a, w / 2 * .92, l / 2 * .97, h * (n === 'suv' || n === 'taxi' || n === 'car' ? .62 : .96), 0]; put(s); if (h < 2 && n !== 'auto') put([q.x, q.z, q.a, w / 2 * .72, l / 2 * .5, h * .97, h * .5]); }); f.commit(); if (f.car) cars.push(f); else for (const im of f.meshes) { im.frustumCulled = false; im.castShadow = true; } } catch (e) { console.warn('vehicle', n, e.message); } })); progress(.6);
 
   // ---- walking: the highest thing underfoot, and being pushed out of what stands in the way
   const local = (s, x, z) => { const c = Math.cos(s[2]), n = Math.sin(s[2]), dx = x - s[0], dz = z - s[1]; return [dx * c - dz * n, dx * n + dz * c, c, n]; };
@@ -64,5 +66,5 @@ export async function buildArena(scene, progress = () => {}) {
     return { loot: out, spawns, ring };
   }
   const zoneAt = (ring, t) => { for (const p of ring) { if (t < p.t0) return { x: p.x0, z: p.z0, r: p.r0, next: p, wait: p.t0 - t, hurt: p.hurt }; if (t < p.t1) { const k = (t - p.t0) / (p.t1 - p.t0); return { x: p.x0 + (p.x1 - p.x0) * k, z: p.z0 + (p.z1 - p.z0) * k, r: p.r0 + (p.r1 - p.r0) * k, next: p, left: p.t1 - t, hurt: p.hurt }; } } const p = ring[ring.length - 1]; return { x: p.x1, z: p.z1, r: 0, next: null, hurt: p.hurt }; };
-  progress(1); return { items, spots, floor, push, ray, clear, flow, downhill, plan, zoneAt, isFree, roomy, RAD };
+  progress(1); return { items, spots, cars, floor, push, ray, clear, flow, downhill, plan, zoneAt, isFree, roomy, RAD };
 }

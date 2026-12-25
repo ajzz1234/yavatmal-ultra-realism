@@ -7,12 +7,13 @@ export function town() {
   if (base) return base; const c = base = document.createElement('canvas'); c.width = CW; c.height = CH; const g = c.getContext('2d'); g.fillStyle = '#1b1d20'; g.fillRect(0, 0, CW, CH); g.lineJoin = g.lineCap = 'round';
   const path = (pts, close) => { g.beginPath(); for (let i = 0; i < pts.length; i += 2) { const [x, y] = toMap(pts[i], pts[i + 1]); i ? g.lineTo(x, y) : g.moveTo(x, y); } if (close) g.closePath(); }, GREEN = { 1: '#3d4a2c', 2: '#33402a', 3: '#2c3a28', 4: '#2f4a52' };
   for (const [t, f] of MAP.areas) { g.fillStyle = GREEN[t] || '#222529'; path(f, true); g.fill(); }
+  g.fillStyle = '#5b4833'; path(MAP.ground, true); g.fill();      // Postal Ground is bare earth
   g.fillStyle = '#2b2e33'; for (const [x, z, a, w, d] of MAP.buildings) { const [px, py] = toMap(x, z); g.save(); g.translate(px, py); g.rotate(a); g.fillRect(-w * K / 2, -d * K / 2, w * K, d * K); g.restore(); }
   for (const [w, , pts] of MAP.roads) { g.strokeStyle = '#6d7076'; g.lineWidth = Math.max(3, w * 0.9) * K; path(pts); g.stroke(); }
   const R = []; for (let i = 0; i < MAP.n; i += 2) R.push(MAP.route[i * 3], MAP.route[i * 3 + 1]); g.strokeStyle = '#a9a69c'; g.lineWidth = 14 * K; path(R, true); g.stroke(); return c;
 }
 export const PLACES = [['Samata Maidan', 0, 0, 'green'], ['Shakti Armoury', -88.2, 376.4, 'gun'], ['City Police', ...MAP.lm.police, 'cop'], ['District Hospital', ...MAP.lm.hospital, 'med'], ['Collector Office', ...MAP.lm.collector, 'gov'], ['ST Bus Stand', ...MAP.lm.busstand, 'bus'], ['Jama Masjid', ...MAP.lm.masjid, 'dot'], ['Balaji Mandir', ...MAP.lm.balaji, 'dot'], ['Shivtirth', ...MAP.lm.shivaji, 'dot'], ['Head Post Office', ...MAP.lm.postoffice, 'gov']].map(([n, x, z, a, b]) => ({ n, x, z, k: b ?? a }));
-const COL = { gun: '#ffb238', cop: '#5aa9ff', med: '#ff6b61', gov: '#d9d4c6', bus: '#d9d4c6', dot: '#b7b2a5', green: '#a6c27a', job: '#ffd23d', way: '#d56bff' };
+const COL = { gun: '#ffb238', cop: '#5aa9ff', med: '#ff6b61', gov: '#d9d4c6', bus: '#d9d4c6', dot: '#b7b2a5', green: '#dcbd8c', job: '#ffd23d', way: '#d56bff' };
 // one mark: a letter or a shape on a dark disc
 const GLYPH = { gun: 'S', cop: 'P', med: 'H', bus: 'B', gov: '•', dot: '•', green: '', job: '★', way: '◆' };
 function mark(g, x, y, k, s) { g.fillStyle = 'rgba(12,12,14,.86)'; g.beginPath(); g.arc(x, y, s, 0, 7); g.fill(); g.fillStyle = COL[k]; g.font = `600 ${s * 1.7}px Teko, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(GLYPH[k] || '•', x, y + s * 0.14); }

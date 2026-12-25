@@ -20,6 +20,7 @@ import { Sound } from '../src/audio.js';
 import { Crash } from '../src/crash.js';
 import { makeFleet } from '../showcase/vehicles.js';
 import { makeFleetGLB, paintOf, PAINTS } from './fleet.js';
+import { makeCars, carsSeenBy, CAR } from './cars.js';
 import { U } from './core.js';
 import { createVfxSystem } from './vfx.js';
 import { createBreakables } from './breakables.js';
@@ -34,7 +35,7 @@ import { createGait } from './gait.js';
 export function createGameBridge(scene, camera, controls, domCanvas, options = {}) {
   const { onToggle = () => {}, getSharedVille = null, getProps = null, getFolk = () => [], crowdSize = null, getWorldBreakables = null, minimap = () => {}, onReady = () => {}, dressAll = () => {}, onPause = null } = options;
   // which model a car of the traffic is drawn with
-  const cle = (c) => { const g = genre(c); return g === 'auto' ? 'auto' : g === 'moto' ? ((c.paint | 0) % 2 ? 'moto' : 'scoot') : g === 'bus' ? 'bus' : g === 'tracteur' ? 'truck' : g === 'bail' ? 'erick' : g === 'moderne' ? 'sedan' : g === 'ambassador' ? 'taxi' : 'car'; };
+  const cle = (c) => { const g = genre(c); return g === 'auto' ? 'auto' : g === 'moto' ? ((c.paint | 0) % 2 ? 'moto' : 'scoot') : g === 'bus' ? 'bus' : g === 'tracteur' ? 'truck' : g === 'bail' ? 'erick' : g === 'moderne' ? 'sedan' : g === 'ambassador' ? 'taxi' : ((c.paint | 0) + (c.shape | 0)) % 4 === 1 ? 'suv' : 'car'; };
   const WHITE = new THREE.Color(0xe9e7e1);
 
   // Rewrite relative fetches AND Image.src from src/ modules (sons/*, persos/*) to repo root (../sons/*, ../persos/*)
@@ -82,6 +83,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   let heldBat = null, heldGun = null, heldRpg = null, armouryBeacon = null;
   const trafficFleets = {};    // live world.traffic synced to glossy GLBs
   const tintOfParked = (k) => PAINTS[(Math.abs(Math.round(k.s * 7)) + 5) % PAINTS.length];
+  const parkedKind = (k) => ['car', 'sedan', 'suv', 'car', 'taxi', 'car', 'sedan'][Math.abs(Math.round(k.s * 3 + k.d)) % 7], parkedFleets = {};
   let parkedCarFleet = null;   // real collidable parked cars from roam.garees (solid + stealable with F!)
   let crashWreckFleet = null;
   const wrecks = createWrecks(scene, { spawn: (...a) => parts.spawn(...a) });      // crashed vehicles drawn with their own model and their damage (dents, crumple, soot)
@@ -132,7 +134,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   }
   let camShake = 0;
   const parts = createParts(scene, () => 0.03); let smash = null, wreckQ = [], mineQ = null;
-  const fleetOf = (k) => (k === 'rx' ? rxMesh : k === 'parked' ? parkedCarFleet : playerCarMeshes[k] || trafficFleets[k]), sizeOf = (k) => { const f = fleetOf(k) || trafficFleets[k]; return f && f.size; };
+  const fleetOf = (k) => (k === 'rx' ? rxMesh : k.startsWith('parked') ? parkedFleets[k.slice(7)] || parkedCarFleet : playerCarMeshes[k] || trafficFleets[k]), sizeOf = (k) => { const f = fleetOf(k) || trafficFleets[k]; return f && f.size; };
   // the original car-mode camera state (src/main.js updateCamera): heading and lateral position that lag behind the car, acceleration kick
   const camAt = {}; let roamNosFov = 1;
   function setFov(deg) { if (Math.abs(camera.fov - deg) > 0.05) { camera.fov = deg; camera.updateProjectionMatrix(); } }
@@ -345,18 +347,18 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     }
     // Exact 1-to-1 player vehicle meshes matching every stealable traffic vehicle type!
     const playerDefs = [
-      ['suv',   'assets/models/suv_white.glb',     4.1, 'sedan'],
+      ['suv',   '', 0, 'sedan'],
       ['auto',  'assets/models/auto.glb',          2.65, 'auto'],
-      ['car',   'assets/models/suv_white.glb',     3.8, 'hatch'],
-      ['sedan', 'assets/models/sedan_silver.glb',  4.3, 'sedan'],
-      ['taxi',  'assets/models/sedan_taxi.glb',    4.0, 'sedan'],
+      ['car',   '', 0, 'hatch'],
+      ['sedan', '', 0, 'sedan'],
+      ['taxi',  '', 0, 'sedan'],
       ['truck', 'assets/models/truck_tanker.glb',  6.8, 'sedan'],
       ['erick', 'assets/../../aaa/assets/models/erickshaw.glb', 2.8, 'auto'],
       ['bus',   'assets/../../aaa/assets/models/st_bus.glb', 10.4, 'sedan'],
     ];
     const _white = new THREE.Color(1, 1, 1);
     const initFleetColors = (fl, n) => {
-      if (!fl) return;
+      if (!fl || fl.car) return;
       for (const m of fl.meshes) {
         for (let ci = 0; ci < n; ci++) m.setColorAt(ci, _white);
         if (m.instanceColor) m.instanceColor.needsUpdate = true;
@@ -364,7 +366,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     };
     for (const [key, file, len, fb] of playerDefs) {
       try {
-        playerCarMeshes[key] = await makeFleetGLB(scene, { file, length: len, yaw: 0, vehicle: true, lacquer: ['suv', 'car', 'sedan', 'taxi'].includes(key), width: key === 'car' ? 1.66 : undefined }, 1); if (playerCarMeshes[key].tint) playerCarMeshes[key].tint(0, WHITE);
+        playerCarMeshes[key] = CAR[key] ? await makeCars(scene, CAR[key], 1, { dirt: 0.35 }) : await makeFleetGLB(scene, { file, length: len, yaw: 0, vehicle: true }, 1); if (playerCarMeshes[key].tint) playerCarMeshes[key].tint(0, WHITE);
       } catch {
         playerCarMeshes[key] = makeFleet(scene, fb, 1);
       }
@@ -372,20 +374,15 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       for (const m of playerCarMeshes[key].meshes) m.visible = false;
     }
     try {
-      crashWreckFleet = await makeFleetGLB(scene, { file: 'assets/models/sedan_silver.glb', length: 4.1, yaw: 0, vehicle: true, lacquer: true }, 24);
-      initFleetColors(crashWreckFleet, 24);
-      for (const m of crashWreckFleet.meshes) m.visible = false;
-    } catch {}
-    try {
-      parkedCarFleet = await makeFleetGLB(scene, { file: 'assets/models/sedan_taxi.glb', length: 4.0, yaw: 0, vehicle: true, parked: true, lacquer: true }, 32);
-      initFleetColors(parkedCarFleet, 32);
-      for (const m of parkedCarFleet.meshes) m.visible = false;
-    } catch {}
+      crashWreckFleet = await makeCars(scene, 'saloon', 24);
+      for (const k of ['car', 'sedan', 'suv', 'taxi']) parkedFleets[k] = await makeCars(scene, CAR[k], 16, { parked: true, dirt: 0.85 }); parkedCarFleet = parkedFleets.car;
+    } catch (e) { console.warn('bridge parked', e); }
     const defs = [
       ['auto', 'assets/models/auto.glb', 2.65, 30],
-      ['car', 'assets/models/suv_white.glb', 3.8, 30],
-      ['sedan', 'assets/models/sedan_silver.glb', 4.3, 24],
-      ['taxi', 'assets/models/sedan_taxi.glb', 4.0, 16],
+      ['car', '', 0, 30],
+      ['suv', '', 0, 16],
+      ['sedan', '', 0, 24],
+      ['taxi', '', 0, 16],
       ['moto', 'assets/models/moto_classic.glb', 2.0, 28],
       ['scoot', 'assets/models/scooter_retro.glb', 1.8, 28],
       ['truck', 'assets/models/truck_tanker.glb', 6.8, 10],
@@ -394,7 +391,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     ];
     for (const [k, file, len, maxN] of defs) {
       try {
-        trafficFleets[k] = await makeFleetGLB(scene, { file, length: len, yaw: 0, vehicle: true, lacquer: ['car', 'sedan', 'taxi'].includes(k), width: k === 'car' ? 1.66 : undefined }, maxN);
+        trafficFleets[k] = CAR[k] ? await makeCars(scene, CAR[k], maxN) : await makeFleetGLB(scene, { file, length: len, yaw: 0, vehicle: true }, maxN);
         initFleetColors(trafficFleets[k], maxN);
         for (const m of trafficFleets[k].meshes) m.visible = false;
       } catch (e) { console.warn('bridge traffic', k, e); }
@@ -473,7 +470,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       };
     }
     crash = new Crash({ gl, world, sound, Q });
-    { const f = crash.bodyOfParked; crash.bodyOfParked = function (k) { const b = f.call(this, k), h = smash && smash.ofParked(k); b._tint = tintOfParked(k); if (smash.any(h)) b.dm = h.dm; return b; }; }      // a parked car that is hit keeps its colour and the dents it already had
+    { const f = crash.bodyOfParked; crash.bodyOfParked = function (k) { const b = f.call(this, k), h = smash && smash.ofParked(k); b._tint = tintOfParked(k); b.kindWas = parkedKind(k); if (smash.any(h)) b.dm = h.dm; return b; }; }      // a parked car that is hit keeps its colour and the dents it already had
     crash.on = true; // ALWAYS enable full crash physics, vehicle HP, fire & explosions!
     score = new Score({ crash, hud: true });
     score.onEvent = (ev) => { if (ev && sound && sound.say) sound.say(ev, ev !== 'choc_leger'); };
@@ -572,8 +569,8 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
 
     // Pass our Three.js WebGPU canvas as `canvas` so roam.souris() (mouse-orbit + click-to-punch/shoot) works natively!
     roam = new Roam({ world, ville, acteurs, rx100, sound, canvas: domCanvas, keys, crash, fixes, sports, weapons, forces });
-    smash = createSmash({ crash, world, vfx, play: (n, gain) => { if (sound && sound.pret) sound.play(n, { gain }); }, sizeOf, keyOf: cle });
-    wrecks.warm({ rx: rxMesh, parked: parkedCarFleet, ...trafficFleets });
+    smash = createSmash({ crash, world, vfx, play: (n, gain) => { if (sound && sound.pret) sound.play(n, { gain }); }, sizeOf, keyOf: cle, parkedKey: (k) => 'parked-' + parkedKind(k) });
+    wrecks.warm({ rx: rxMesh, ...Object.fromEntries(Object.entries(parkedFleets).map(([k, f]) => ['parked-' + k, f])), ...trafficFleets });
     // punches, kicks and the bat also knock over the street furniture in front of the hero
     { const origFrapper = roam.frapper.bind(roam);
       roam.frapper = (type) => { const j = roam.j, before = j && j.action; origFrapper(type); if (roam.mode === 'pied' && j && j.action && j.action !== before) { brk.strike(j.x, j.z, j.th, j.action.type); smash.melee(j, j.action.type, j.action.dur * 0.46); } }; }
@@ -617,12 +614,13 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       if (g === 'moto') return { genre: 'moto', glbKey: 'moto', nom: 'motorcycle' };
       if (g === 'auto') return { genre: 'auto', glbKey: 'auto', nom: 'auto-rickshaw', len: 0.65 };
       if (g === 'bus') return { genre: 'bus', glbKey: 'bus', nom: 'ST bus', len: 1.8 };
-      const k = cle(c), nom = { sedan: 'sedan', taxi: 'taxi', truck: 'water tanker', erick: 'e-rickshaw' }[k] || 'car';
+      const k = cle(c), nom = { suv: 'SUV', sedan: 'sedan', taxi: 'taxi', truck: 'water tanker', erick: 'e-rickshaw' }[k] || 'car';
       return { genre: k === 'truck' ? 'bus' : k === 'erick' ? 'auto' : 'car', glbKey: k, nom, len: k === 'truck' ? 1.4 : k === 'erick' ? 0.65 : 0.9, paint: paintOf(c) };
     };
 
     { const near = roam.vehiculeProche.bind(roam), take = roam.voler.bind(roam);
-      roam.vehiculeProche = () => { const g = roam.garees; if (!g || !g.some((k) => k._crushed)) return near(); roam.garees = g.filter((k) => !k._crushed); try { return near(); } finally { roam.garees = g; } };
+      const NAMES = { car: 'hatchback', sedan: 'sedan', suv: 'SUV', taxi: 'taxi' }, asSeen = (h) => { if (h && h.garee) { const kind = parkedKind(h.garee); h.asp = { genre: 'car', glbKey: kind, nom: NAMES[kind], len: 0.9, paint: tintOfParked(h.garee) }; } return h; };      // a parked car that is taken is the very car that stood there
+      roam.vehiculeProche = () => { const g = roam.garees; if (!g || !g.some((k) => k._crushed)) return asSeen(near()); roam.garees = g.filter((k) => !k._crushed); try { return asSeen(near()); } finally { roam.garees = g; } };
       // a dented car that is taken stays dented
       roam.voler = (h) => { const b = h.garee ? smash.ofParked(h.garee) : smash.ofCar(h.c); take(h); if (b && b.dm.any && h.asp.genre !== 'moto' && roam.auto.crashBody) roam.auto.crashBody.dm = b.dm; }; }
 
@@ -714,7 +712,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     if (heldRpg) heldRpg.visible = false;
     for (const b of batPickups) b.g.visible = false;
     for (const jp of jetpackPickups) jp.g.visible = false;
-    if (parkedCarFleet) for (const m of parkedCarFleet.meshes) m.visible = false;
+    for (const f of Object.values(parkedFleets)) for (const m of f.meshes) m.visible = false;
     for (const f of Object.values(trafficFleets)) if (f) for (const m of f.meshes) m.visible = false;
     kameGroup.visible = false;
     kameLight.intensity = 0;
@@ -980,7 +978,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       }
       // once it is damaged, the player's car is drawn by the wreck renderer (dents, crumple zones, soot) instead of its clean instance
       const pbody = crash && crash.pb, pDamaged = !!(pbody && pbody.dm && (pbody.dm.any || (pbody.suie || 0) > 0.01));
-      playerWreck = pDamaged && playerCarMeshes.suv ? { body: pbody, fleet: playerCarMeshes.suv, key: 'player-suv', paint: WHITE, x: px, y: py, z: pz, yaw: pyaw, pitch: ppitch, roll: proll, th: pb ? tmpAt.th : undefined } : null;
+      playerWreck = pDamaged && playerCarMeshes.suv ? { body: pbody, fleet: playerCarMeshes.suv, key: 'player-suv', paint: WHITE, x: px, y: py, z: pz, yaw: pyaw, pitch: ppitch, roll: proll, th: pb ? tmpAt.th : undefined, turn: (world.p.wheel || 0) % 6.283185, steer: (world.p.steer || 0) * 0.42 } : null;
       for (const [k, fl] of Object.entries(playerCarMeshes)) {
         const show = k === 'suv' && !pDamaged;
         for (const m of fl.meshes) m.visible = show;
@@ -989,7 +987,8 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
           d.position.set(px, py, pz);
           d.rotation.set(ppitch, pyaw, proll, 'YXZ');
           d.updateMatrix();
-          for (const m of fl.meshes) { m.setMatrixAt(0, d.matrix); m.instanceMatrix.needsUpdate = true; }
+          if (fl.car) { carsSeenBy(camera); const P = world.p; fl.place(d.position, d.quaternion, P.wheel || 0, (P.steer || 0) * 0.42, 1, P.brake > 0.05 ? 1 : 0); fl.draw(1); }
+          else for (const m of fl.meshes) { m.setMatrixAt(0, d.matrix); m.instanceMatrix.needsUpdate = true; }
         }
       }
 
@@ -1143,6 +1142,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
         const carCol = isWreck ? new THREE.Color(0.18, 0.16, 0.15) : new THREE.Color(1, 1, 1);
         for (const [k, fl] of Object.entries(playerCarMeshes)) {
           const show = k === activeKey && !smash.any(cb); if (show && fl.tint) fl.tint(0, (roam.auto.look && roam.auto.look.paint) || WHITE);
+          if (fl.car) { if (show) { carsSeenBy(camera); const A = roam.auto; fl.place(cDummy.position, cDummy.quaternion, wheelOf(A, cdt), (A.braquage || 0) * 0.42, roam.mode === 'auto' ? 1 : 0, A.slow ? 1 : 0); fl.draw(1); } else for (const m of fl.meshes) m.visible = false; continue; }
           for (const m of fl.meshes) {
             m.visible = show;
             if (show) {
@@ -1151,7 +1151,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
             }
           }
         }
-        if (smash.any(cb)) { const fl = playerCarMeshes[activeKey], fd = roam.auto; mineQ = { body: cb, fleet: fl, key: 'my-' + activeKey, paint: fl.paintable ? (fd.look && fd.look.paint) || WHITE : null, x: fd.x, y: (fd.hy || 0) + 0.03, z: fd.z, yaw: fd.th, pitch: vo ? vo.pitch || 0 : 0, roll: vo ? vo.roll || 0 : 0, v: fd.v, shed: true }; if (isWreck) cb.suie = Math.min(0.85, (cb.suie || 0) + cdt * 0.4); }
+        if (smash.any(cb)) { const fl = playerCarMeshes[activeKey], fd = roam.auto; mineQ = { body: cb, fleet: fl, key: 'my-' + activeKey, paint: fl.paintable ? (fd.look && fd.look.paint) || WHITE : null, x: fd.x, y: (fd.hy || 0) + 0.03, z: fd.z, yaw: fd.th, pitch: vo ? vo.pitch || 0 : 0, roll: vo ? vo.roll || 0 : 0, v: fd.v, shed: true, turn: wheelOf(fd, cdt), steer: (fd.braquage || 0) * 0.42, crew: roam.mode === 'auto' ? 1 : 0 }; if (isWreck) cb.suie = Math.min(0.85, (cb.suie || 0) + cdt * 0.4); }
         if ((isWreck || (cb && (cb.feu > 0 || cb.hp < 45))) && smokeTimer > 0.07) {
           if (isWreck || (cb && cb.feu > 0)) {
             vfx.spawnFire(roam.auto.x, (roam.auto.hy || 0) + 0.85, roam.auto.z, (Math.random() - 0.5) * 0.9, 2.6, (Math.random() - 0.5) * 0.9, 2.5, 0.65);
@@ -1178,7 +1178,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
         const wy = Math.max(0.03, b.y || 0);
         const wyaw = tmpAt.th + (b.yaw || 0);
         // each wreck keeps the model of what it was (auto, hatchback, sedan, bike, truck; a parked car) and shows its damage
-        let wkey = 'parked', wfleet = parkedCarFleet;
+        let wkey = 'parked-' + (b.kindWas || 'car'), wfleet = parkedFleets[b.kindWas] || parkedCarFleet;
         if (b.ref) { wkey = cle(b.ref); wfleet = trafficFleets[wkey]; if (!b._tint && wfleet && wfleet.paintable) b._tint = paintOf(b.ref); }
         if (!wfleet) { wkey = 'sedan-wreck'; wfleet = crashWreckFleet; }
         if (wfleet) wreckList.push({ body: b, fleet: wfleet, key: wkey, paint: wfleet && wfleet.paintable ? (b._tint || (b.ref ? paintOf(b.ref) : WHITE)) : null, x: wx, y: wy, z: wz, yaw: wyaw, th: tmpAt.th, shed: wkey === 'moto' || wkey === 'scoot' }); if (wkey === 'moto' || wkey === 'scoot') b._two = true;
@@ -1205,11 +1205,14 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     drawMachines(cdt);
     wrecks.frame(wreckQ, crash, cdt); parts.commit();
   }
+  // how far the wheels of the vehicle being driven have turned, and whether it is slowing down
+  function wheelOf(a, dt) { const v = a.v || 0; a.slow = (a.vWas || 0) - v > 3 * dt && v > 0.5 && dt > 0; a.vWas = v; return (a.turned = ((a.turned || 0) + v / 0.32 * dt) % 6.283185); }
   // a burnt-out vehicle: flames for a while, then it only smokes
   function burnOut(c, x, z, cdt) { if (!((c._burnT || 0) > 0)) return; c._burnT -= cdt; if (smokeTimer !== 0) return; if (c._burnT > 9) vfx.spawnFire(x, 0.75, z, (Math.random() - 0.5) * 0.9, 2.5, (Math.random() - 0.5) * 0.9, 2.3, 0.6); vfx.spawnSmoke(x, 1.3, z, (Math.random() - 0.5) * 1.1, 2.8, (Math.random() - 0.5) * 1.1, 2.8, 2.0); }
   function drawTraffic(cdt, bodyRefs) {
+    carsSeenBy(camera);
     // 5. Sync Live Traffic from world.traffic (skip any car already in crash.bodies; smooth 280m horizon + permanent crushed/charred/burning wrecks!)
-    const counts = { auto: 0, car: 0, sedan: 0, taxi: 0, moto: 0, scoot: 0, truck: 0, erick: 0, bus: 0 };
+    const counts = { auto: 0, car: 0, suv: 0, sedan: 0, taxi: 0, moto: 0, scoot: 0, truck: 0, erick: 0, bus: 0 };
     const cx = camera.position.x, cz = camera.position.z;
     const trDummy = new THREE.Object3D(), trCol = new THREE.Color();
     for (const c of world.traffic || []) {
@@ -1223,7 +1226,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       const fl = trafficFleets[key];
       if (!fl || counts[key] >= fl.count) continue;
       const th = tmpAt.th + (c.dir < 0 ? Math.PI : 0);
-      const idx = counts[key]++; if (fl.paintable) fl.tint(idx, paintOf(c));
+      const idx = counts[key]++; if (fl.paintable) fl.tint(idx, paintOf(c)); if (fl.car) { fl.set(idx, x, 0.035, z, th, 0, c.wheel || 0, 0, (c.cur || c.v || 0) < 0.4 || c.brake > 0.2 ? 1 : 0); continue; }
       {
         fl.set(idx, x, 0.035, z, th, 0); if ((key === 'moto' || key === 'scoot') && !c._thrown && (x - cx) ** 2 + (z - cz) ** 2 < 120 * 120) actorRenderer.riders(key, c._rid || (c._rid = ++ridN), x, 0.035, z, th, 0);
         trCol.setRGB(1, 1, 1);
@@ -1232,7 +1235,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     }
     for (const [k, fl] of Object.entries(trafficFleets)) {
       if (!fl) continue;
-      const used = counts[k];
+      const used = counts[k]; if (fl.car) { fl.draw(used); continue; }
       for (const m of fl.meshes) {
         m.visible = used > 0;
         m.count = used;
@@ -1243,31 +1246,21 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
 
   }
   function drawParked(cdt) {
-    const cx = camera.position.x, cz = camera.position.z, trDummy = new THREE.Object3D(), trCol = new THREE.Color();
+    const cx = camera.position.x, cz = camera.position.z;
     // 5b. Sync Real Collidable Parked Cars from roam.garees (100% solid, stealable with F, crushable/burnable by Tank & blasts!)
     if (parkedCarFleet && roam && roam.garees) {
-      let pi = 0;
+      const n = { car: 0, sedan: 0, suv: 0, taxi: 0 };
       for (const k of roam.garees) {
-        if (pi >= parkedCarFleet.count) break;
+        const kind = parkedKind(k), fl = parkedFleets[kind]; if (!fl || n[kind] >= fl.count) continue;
         world.road.at(k.s, tmpAt);
         const px = tmpAt.x + Math.cos(tmpAt.th) * k.d;
         const pz = tmpAt.z - Math.sin(tmpAt.th) * k.d;
         if ((px - cx) ** 2 + (pz - cz) ** 2 > 140 * 140) continue;
         const pth = tmpAt.th + Math.PI, hurt = smash && smash.ofParked(k);
-        if (hurt && hurt.dm.any) { wreckQ.push({ body: hurt, fleet: parkedCarFleet, key: 'parked', paint: tintOfParked(k), x: px, y: 0.035, z: pz, yaw: pth + (hurt.skew || 0) * 0.4, v: 0, shed: true }); if (k._crushed) burnOut(k, px, pz, cdt); continue; }
-        {
-          parkedCarFleet.set(pi, px, 0.035, pz, pth, 0); if (parkedCarFleet.tint) parkedCarFleet.tint(pi, tintOfParked(k));
-          trCol.setRGB(1, 1, 1);
-          for (const m of parkedCarFleet.meshes) m.setColorAt(pi, trCol);
-        }
-        pi++;
+        if (hurt && hurt.dm.any) { wreckQ.push({ body: hurt, fleet: fl, key: 'parked-' + kind, paint: tintOfParked(k), x: px, y: 0.035, z: pz, yaw: pth + (hurt.skew || 0) * 0.4, v: 0, shed: true }); if (k._crushed) burnOut(k, px, pz, cdt); continue; }
+        fl.set(n[kind], px, 0.035, pz, pth, 0, Math.abs(k.s) % 6, ((Math.abs(Math.round(k.s * 5)) % 5) - 2) * 0.09); fl.tint(n[kind]++, tintOfParked(k));
       }
-      for (const m of parkedCarFleet.meshes) {
-        m.visible = pi > 0;
-        m.count = pi;
-        m.instanceMatrix.needsUpdate = true;
-        if (m.instanceColor) m.instanceColor.needsUpdate = true;
-      }
+      for (const [kind, fl] of Object.entries(parkedFleets)) fl.draw(n[kind]);
     }
 
   }
@@ -1439,7 +1432,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     get actors() { return actorRenderer; },
     prepare, attract, get ready() { return ready; }, get mode() { return !active ? 'title' : carMode ? 'car' : roam ? roam.mode : ''; }, get roam() { return roam; }, get world() { return world; }, get camera() { return CAM_MODES[camModeIdx]; }, exitCarMode,
     // the engine stops only for the pause menu
-    keys, get sound() { return sound; }, get smash() { return smashScore; }, spawnExplosion, vfx,
+    keys, get sound() { return sound; }, get smash() { return smashScore; }, get blows() { return smash; }, spawnExplosion, vfx,
     useTouch(act) { touch = createTouch({ canvas: domCanvas, game: this, act }); return touch; },
     unlock() { if (sound && !sound.started) { sound.start(); sound.started = true; } },
     start, stop, step, cycleCam, setCamMode, nextRadio, enterSmashMode,
