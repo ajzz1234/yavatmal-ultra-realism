@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0f0d0c">
+<title>Yavatmal</title>
+<meta name="description" content="An open-world game in the real streets of Yavatmal, Maharashtra. City built with Blender.">
+<script>if (!/(\/|\.html)$/.test(location.pathname)) location.replace(location.pathname + '/' + location.search + location.hash);</script>
+<base href="../showcase/">
+<link rel="preload" as="image" href="../aaa/assets/img/key.webp">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../aaa/assets/fonts/teko-devanagari-600-normal.woff2">
+<link rel="stylesheet" href="../aaa/ui.css">
+</head>
+<body class="loading">
+<div id="load"><div class="art"></div><div class="mark"><h1 lang="mr">यवतमाळ</h1><p>Yavatmal, Maharashtra</p></div><div class="bar"><i></i></div><div class="say"></div></div>
+<div id="fade"></div>
+
+<main id="title">
+  <div class="mark"><h1 lang="mr">यवतमाळ</h1><p>Yavatmal, Maharashtra</p></div>
+  <nav>
+    <button id="go" class="main" disabled><b>Play</b><span>Getting the town ready</span></button>
+    <button data-do="smash" disabled><b>Smash run</b></button>
+    <a href="../survival/"><b>Online survival</b><span>2 to 4 players</span></a>
+    <button data-do="tour"><b>Look around</b></button>
+    <button data-do="settings"><b>Settings</b></button>
+  </nav>
+</main>
+
+<div id="tour"><div class="shots" id="shots"></div><button data-do="title">Back</button></div>
+
+<div id="map"><canvas id="minimap" width="512" height="336"></canvas></div>
+<div id="street-name"></div>
+<div id="task"><b></b><span></span><i></i></div>
+<div id="score"><div id="sc-total">0</div><div id="sc-serie"><span id="sc-pts"></span><span id="sc-mult"></span></div><div id="sc-info"></div><div id="sc-pop"></div></div>
+<div id="speedo"><b id="sp-kmh">0</b><span>km/h</span><i id="nos"><em></em></i></div>
+<div id="smash-score"><b>0</b><span></span></div>
+<div id="radio-toast"><span></span><b></b></div>
+<div id="big"><b></b><span></span></div>
+<div id="fin"></div>
+<div id="hint"></div>
+<div id="quick"><button data-do="cam" aria-label="Camera"><svg viewBox="0 0 24 24"><path d="M4 7h3l2-2h6l2 2h3v12H4zM12 9.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/></svg></button><button data-do="sky" aria-label="Weather"><svg viewBox="0 0 24 24"><path d="M12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10zM11 2h2v3h-2zM11 19h2v3h-2zM2 11h3v2H2zM19 11h3v2h-3z"/></svg></button><button data-do="pause" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 6h16v2H4zM4 11h16v2H4zM4 16h16v2H4z"/></svg></button></div>
+
+<section id="menu" aria-label="Menu">
+  <aside>
+    <h2 lang="mr">यवतमाळ</h2>
+    <nav>
+      <button data-do="resume">Resume</button>
+      <button data-tab="map">Map</button>
+      <button data-tab="jobs">Jobs</button>
+      <button data-tab="settings">Settings</button>
+      <button data-tab="keys">Controls</button>
+      <button data-do="mode" id="mode-btn">Smash run</button>
+      <button data-do="quit" id="quit">Quit to title</button>
+    </nav>
+  </aside>
+  <div class="pane">
+    <div class="tab" data-for="map"><canvas id="bigmap"></canvas><p>Tap to set a waypoint. Drag to move, scroll to zoom.</p></div>
+    <div class="tab" data-for="jobs"><div id="jobs"></div></div>
+    <div class="tab" data-for="settings">
+      <div class="set"><h3>Weather</h3><div class="opts" id="sky-menu"></div></div>
+      <div class="set"><h3>Graphics</h3><div class="opts" id="gfx"></div></div>
+      <div class="set"><h3>Camera</h3><div class="opts" id="cam-menu"></div></div>
+      <div class="set"><h3>Radio</h3><div class="opts" id="radio-menu"></div></div>
+      <div class="set"><h3>Touch buttons</h3><div class="opts"><button id="touch-btn">Show</button></div></div>
+      <p id="credits">Map © OpenStreetMap contributors (ODbL). Surfaces, skies and tree scans: Poly Haven (CC0). Some vehicles and props: mint.gg (CC0). Bodies and cloth: MakeHuman (CC0). Movement: mocap.cs.cmu.edu, created with funding from NSF EIA-0196217. Type: Teko and Mukta (OFL). City, trees, people, bus, e-rickshaw, tank and weapons built and lit in Blender.</p>
+    </div>
+    <div class="tab" data-for="keys"><dl id="keys"></dl></div>
+  </div>
+</section>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.webgpu.js",
+  "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.webgpu.js",
+  "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.tsl.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.185.1/examples/jsm/"
+} }
+</script>
+<script type="module" src="../aaa/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "",
+  "outputDirectory": ".",
+  "regions": [
+    "bom1"
+  ],
+  "fluid": true,
+  "functions": {
+    "api/room.js": {
+      "maxDuration": 300
+    }
+  },
+  "redirects": [
+    {
+      "source": "/",
+      "destination": "/aaa/",
+      "permanent": false
+    },
+    {
+      "source": "/showcase",
+      "destination": "https://ajzz1234.github.io/yavatmal-ultra-realism/showcase/index.html",
+      "permanent": false
+    },
+    {
+      "source": "/showcase/",
+      "destination": "https://ajzz1234.github.io/yavatmal-ultra-realism/showcase/index.html",
+      "permanent": false
+    },
+    {
+      "source": "/showcase/index.html",
+      "destination": "https://ajzz1234.github.io/yavatmal-ultra-realism/showcase/index.html",
+      "permanent": false
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(aaa|survival|showcase|sons|persos|src)/(.*)\\.(webp|glb|bin|gz|env|woff2|mp3|ogg|jpg|png)",
+      "headers": [
+        {
+          "key": "cache-control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
+        }
+      ]
+    }
+  ]
+}

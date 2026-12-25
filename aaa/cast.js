@@ -1,0 +1,66 @@
+// Who is on stage: turns the game's own people (hero, police, soldiers, strongmen, players, passers-by, riders, bodies thrown by a car)
+// into the characters of people3d.js, and puts in their hands what they carry.
+import { THREE, asset, bin, json, unpackMesh, lit } from './core.js';
+import { attribute, float, vec4, normalWorld } from 'three/tsl';
+import { createPeople } from './people3d.js';
+
+// the game asks this class for bodies and textures; the new characters bring their own, so nothing of the old ones is downloaded
+let stage = null;
+export class Acteurs { constructor() { this.pret = false; this.scan = true; this.looks = { jet: 1, jetfeu: 1 }; } async charger() { if (!this.pret) { if (stage) await stage.people.ready; this.pret = true; } } animer() {} monter() {} draw() {} }
+
+const HELD = { bat: 4, lathi: 14, pistol: 16, rifle: 14, rpg: 2, knife: 2, phone: 24, jetpack: 2, shotgun: 6, katta: 6, rocket: 6 };
+export async function loadGear() {
+  const [b, m] = await Promise.all([bin(asset('models/weapons.bin')), json(asset('models/weapons.json'))]), mat = new THREE.MeshStandardNodeMaterial(), c = attribute('tcol', 'vec4'); mat.colorNode = vec4(c.rgb.mul(c.rgb), 1); mat.roughnessNode = c.a; mat.metalnessNode = attribute('layer', 'float').div(100); lit(mat, null, normalWorld);
+  const glow = new THREE.MeshStandardNodeMaterial(); glow.colorNode = mat.colorNode; glow.roughnessNode = c.a; glow.metalnessNode = float(0); glow.emissiveNode = c.rgb.mul(c.rgb).mul(c.b.greaterThan(0.8).select(float(0.9), float(0))); lit(glow, null, normalWorld);
+  return { names: Object.keys(m.meshes), geo: (n) => unpackMesh(b, m.meshes[n]), mat, glow };
+}
+
+export function createOriginalActorRenderer(scene, camera, world = () => null) {
+  const people = createPeople(scene), held = {}, M = new THREE.Matrix4(), T = new THREE.Matrix4(), E = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), Qn = new THREE.Quaternion(), V = new THREE.Vector3(), byKey = new Map(), hero = { hero: 1 }; let time = 0, dt = 0.016, roam = null, eye = null;
+  loadGear().then((G) => { for (const [n, max] of Object.entries(HELD)) { const im = new THREE.InstancedMesh(G.geo(n), n === 'phone' ? G.glow : G.mat, max); im.count = 0; im.frustumCulled = false; im.castShadow = true; im.receiveShadow = true; im.visible = false; scene.add(im); held[n] = im; } }).catch((e) => console.warn('gear', e));
+  const put = (n, m) => { const im = held[n]; if (im && im.count < HELD[n]) im.setMatrixAt(im.count++, m); };
+  // how a thing sits in the hand: a turn about x (tilt) and a shift
+  const GRIP = { bat: [0.5, 0, 0, 0], lathi: [0.45, 0, 0, 0], knife: [0.35, 0, 0, 0], pistol: [0, 0, 0, 0], rifle: [0, 0, 0, 0], shotgun: [0, 0, 0, 0], katta: [0, 0, 0, 0], rpg: [0, 0, 0, 0], phone: [0, 0, 0, 0] };
+  function carry(key, n, tilt = null) { if (!people.socket(key, 'R', M)) return; const g = GRIP[n]; if (n === 'phone') T.set(0, 0, 1, 0.012, 1, 0, 0, 0, 0, 1, 0, 0.045, 0, 0, 0, 1); else T.compose(V.set(g[1], g[2], g[3]), Qn.setFromEuler(E.set(tilt ?? g[0], 0, 0)), one); put(n, M.multiply(T)); }
+  const key = (k) => { let o = byKey.get(k); if (!o) { if (byKey.size > 400) for (const [q, v] of byKey) if (time - v.seen > 20) byKey.delete(q); byKey.set(k, (o = {})); } o.seen = time; return o; };
+
+  function resetFrame(d) { dt = clampDt(d); time += dt; for (const im of Object.values(held)) im.count = 0; people.begin(dt, camera); }
+  const clampDt = (d) => Math.min(0.05, Math.max(0.001, d || 0.016));
+  function commit() { people.commit(); for (const im of Object.values(held)) { im.visible = im.count > 0; if (im.count) im.instanceMatrix.needsUpdate = true; } }
+
+  // the people of the game itself: a.anim says what they are doing
+  function drawActor(a, ctx) {
+    if (!people.man) return; if (ctx) roam = ctx; const isHero = /^(heros|jet|jetfeu)$/.test(a.look), look = isHero ? 'heros' : a.look, k = isHero ? hero : a, n = a.anim || {}, st = k.st || (k.st = { fire: 0, cool: 0 }), w = roam && roam.weapons; let mode = n.mode || 'repos', weapon = null, aiming = false, up = 0, kick = 0, pitch = 0, climb = false;
+    if (mode === 'repos' || mode === 'marche' || mode === 'course') mode = 'free'; st.fire = Math.max(0, st.fire - dt);
+    const o = { key: k, look, seed: isHero ? 0.31 : a.tirage, x: a.x, y: (a.y || 0) + (a.sport ? 0 : a.alt || 0), z: a.z, th: a.th, roll: a.penche || 0, t: n.t || 0, side: n.bras, variant: n.var, scale: isHero ? 1 : 1 + ((a.tirage ?? 0.5) - 0.5) * 0.06, always: isHero, tint: isHero ? null : undefined, jet: a.look !== 'heros' && isHero, vy: a.vy };
+    if (isHero && roam) {
+      climb = !!(roam.grimpe || roam.escalade); const act = w ? w.active : 'fist', j = roam.j; if (roam.mode === 'pied') { weapon = act === 'gun' || act === 'knife' || act === 'rpg' ? act : roam.bat ? 'bat' : null; if (n.mode === 'bat') weapon = 'bat'; }
+      if (n.mode === 'gun' || n.mode === 'rpg') { mode = 'free'; st.fire = 1.3; kick = Math.max(0, 1 - (n.t || 0) * 2.4); weapon = n.mode; const tr = roam.gun && roam.gun.traits; if (tr && tr.length) { const q = tr[tr.length - 1]; st.pitch = Math.atan2(q.y1 - q.y0, Math.hypot(q.x1 - q.x0, q.z1 - q.z0)) || 0; } } pitch = Math.max(-0.7, Math.min(0.7, st.pitch || 0)); aiming = st.fire > 0 || weapon === 'rpg';
+      if (n.mode === 'chute' && j.action && !roam.message) up = Math.max(0, (j.action.t - j.action.dur - 0.25) / 1.75); if (n.mode === 'releve' && j.action) up = (0.85 + j.action.t) / 1.75;
+      if (roam.cam && !aiming) { const y = roam.cam.yaw; o.lookAt = [a.x + Math.sin(y) * 8, o.y + 1.6 - Math.sin(roam.cam.pitch || 0) * 2.5, a.z + Math.cos(y) * 8]; o.lookFar = 20; }
+      if (o.jet && mode !== 'saut' && (a.y || 0) > (roam.sup || 0) + 0.3 && !n.t) mode = 'saut'; if (mode === 'moto') { o.ride = RX; o.y = a.y || 0; o.lean = 0.08 + 0.5 * (n.allure || 0); }
+    } else {
+      const j = roam && roam.j; if (j && !a.sport) { o.lookAt = [j.x, (j.y || 0) + 1.6, j.z]; o.lookFar = a.type === 'civil' ? 4 : 12; }
+      if (a.type === 'police' || a.type === 'army' || a.look === 'police' || a.look === 'army') { if (a.cool > st.cool + 0.6 && a.etat === 'poursuit') st.fire = a.look === 'army' ? 1.6 : 2.4; st.cool = a.cool || 0; aiming = st.fire > 0; kick = aiming ? Math.max(0, 1 - ((a.look === 'army' ? 1.6 : 2.4) - st.fire) * 9) : 0; if (a.look === 'army') weapon = 'rifle'; else { weapon = aiming ? 'gun' : 'lathi'; if (mode === 'poing') mode = 'bat'; } if (j) pitch = Math.atan2((j.y || 0) - (o.y || 0), Math.max(2, Math.hypot(j.x - a.x, j.z - a.z))); }
+      if (a.sport && a.look === 'cricket' && (mode === 'bat' || mode === 'garde')) weapon = a.role === 'batsman' ? 'bat' : null; if (a.type === 'civil' && mode === 'free' && (a.tirage * 53 % 1) < 0.22 && !(a.etat === 'fuit')) weapon = 'phone';
+      if (a.etat === 'ko' && a.pv > -20) up = Math.max(0, (a.t - 7.1) / 1.85); if (a.etat === 'releve') up = (0.9 + a.t) / 1.85; o.fight = a.etat === 'poursuit' || a.type === 'dada';
+    }
+    if (mode === 'chute' || mode === 'releve') { o.up = Math.min(1, up); if (weapon !== 'rifle') weapon = null; }
+    Object.assign(o, { mode, weapon, aiming, kick, pitch, climb }); if (people.person(o) < 0) return;
+    if (weapon && !climb && mode !== 'moto') carry(k, weapon === 'gun' ? 'pistol' : weapon, weapon === 'bat' || weapon === 'lathi' ? (mode === 'bat' ? 0.12 : null) : null);
+    if (o.jet && people.socket(k, 'back', M)) put('jetpack', M);
+  }
+
+  // passers-by of the road: e.k names each one for good
+  function walker(e, x, y, z, th, speed) { const n = ((e.perso % 8) + 8) % 8, k = key('p' + e.k), ph = !speed && (e.seed * 31 % 1) < 0.4; const row = people.person({ key: k, look: 'civil' + n, seed: e.seed, x, y, z, th, speed, scale: 1 + (e.seed - 0.5) * 0.07, weapon: ph ? 'phone' : null, lookAt: eye, lookFar: 5 }); if (row >= 0 && ph) carry(k, 'phone'); }
+  const RP = new Float64Array(42);
+  function thrown(r, x, z, th) { for (let i = 0; i < 14; i++) { RP[i * 3] = r.P[i * 3] - r.d; RP[i * 3 + 1] = r.P[i * 3 + 1] - (r.y || 0); RP[i * 3 + 2] = r.P[i * 3 + 2] - r.s; } people.person({ key: key(r.who || 'p' + r.k), look: r.look || 'civil' + (((r.perso % 8) + 8) % 8), seed: r.seed, x, y: r.y || 0, z, th, speed: 0, mode: 'joints', P: RP, floor: r.y || 0, scale: 1 + (r.seed - 0.5) * 0.07 }); }
+  // on two wheels: rider, and sometimes somebody behind
+  const RIDE = { rx: { seat: 0.93, back: -0.38, hands: [0.25, 0.98, 0.11], feet: [0.17, 0.30, 0.0] }, moto: { seat: 0.92, back: -0.36, hands: [0.25, 0.95, 0.10], feet: [0.17, 0.30, 0.0] }, scoot: { seat: 0.97, back: -0.44, hands: [0.35, 1.15, 0.20], feet: [0.12, 0.31, 0.10] } }, RX = RIDE.rx, BACK = { moto: { seat: 0.93, back: -0.72, hands: [0.13, 1.03, -0.45], feet: [0.21, 0.34, -0.44], free: true }, scoot: { seat: 0.98, back: -0.80, hands: [0.13, 1.08, -0.52], feet: [0.37, 0.30, -0.40], free: true } };
+  const RIDERS = ['civil2', 'civil7', 'civil4', 'civil6', 'civil2', 'civil3', 'civil7', 'civil4'], PILLION = ['civil3', 'civil7', 'civil4', 'civil2'];
+  const riderOf = (id) => { const s = Math.abs(Math.sin(id * 12.9898) * 43758.5453) % 1; return { s, look: RIDERS[Math.floor(s * 8)], back: s * 7.7 % 1 < 0.34 ? PILLION[Math.floor(s * 97) % 4] : null }; };
+  function riders(kind, id, x, y, z, th, roll) { const r = riderOf(id), o = { x, y, z, th, roll, mode: 'moto', speed: 0 }; people.person({ ...o, key: key('r' + id), look: r.look, seed: r.s, ride: RIDE[kind] || RIDE.moto, lean: 0.1 }); if (r.back) people.person({ ...o, key: key('b' + id), look: r.back, seed: (r.s * 5.3) % 1, ride: BACK[kind] || BACK.moto, lean: 0.05 }); }
+
+  stage = { people };
+  return { people, resetFrame, commit, drawActor, walker, thrown, riders, riderOf, RIDE, hero, socket: people.socket, registerLook() {}, set eye(v) { eye = v; } };
+}

@@ -1,0 +1,9 @@
+{
+  "name": "yavatmal",
+  "private": true,
+  "type": "module",
+  "description": "Server side of the online survival mode (api/room.js). The game itself needs no build and no packages.",
+  "scripts": { "room": "ROOM_PORT=8790 node api/room.js" },
+  "dependencies": { "@vercel/functions": "^3.10.0", "ws": "^8.18.0" },
+  "engines": { "node": "22.x" }
+}

@@ -12,6 +12,31 @@ An ultra-realistic Three.js r185 **WebGPU + TSL** open-world edition of **Yavatm
   - Original 16-bone photogrammetry-scanned Tapori Hero, 8 distinct Indian townsfolk, Maharashtra Police, Indian Army, and Dadas.
   - Ride the motorcycle (`F`) with NOS boost (`Shift` / `N`), steal traffic cars (`F`), drive the Army Tank, fly the Natraj rooftop Armed Helicopter, play Cricket & Football in Postal Ground, fly the Jetpack, shop at Shakti Armoury (`E`), and trigger real 3D crashes, gun muzzle flashes, tracers, RPG rockets, and volumetric FBM fireball explosions.
 
+## The new edition, built in Blender
+Two pages, next to the earlier game in `showcase/`, which is unchanged:
+
+| Page | What it is |
+| --- | --- |
+| `aaa/` | The open-world game: free roaming, jobs, Smash run, tour |
+| `survival/` | Online last-one-standing match on Samata Maidan, 2 to 4 players (or against bots). Opens from "Online survival" in the start menu |
+
+Live: https://yavatmal.vercel.app/aaa/ and https://yavatmal.vercel.app/survival/
+
+Everything you see is made by the Python scripts in `blender/` (Blender 5.3 as the `bpy` module) from the game's own OpenStreetMap town, so the picture and the collisions are the same faces.
+
+| Script | Makes |
+| --- | --- |
+| `export_world.mjs`, `city.py`, `light.py` | The town, its roads, and the baked sky light and long shadows |
+| `kit.py`, `kit_mesh.py`, `kit_pack.py` | 32 shop, home and office fronts, rendered in Cycles |
+| `signs.mjs`, `livery.mjs` | Marathi and English shop boards, bus and rickshaw livery |
+| `trees.py`, `trees_pack.py` | Neem, rain tree, peepal, banyan, palm, hedges |
+| `people.py`, `person.py`, `wardrobe.py`, `mh.py`, `people_pack.py` | The hero and the townspeople |
+| `motion.py`, `mocap.py` | Walking, running, fighting, falling, from motion capture |
+| `vehicles.py`, `tank.py`, `weapons.py`, `cover.py` | ST bus, e-rickshaw, tank, weapons, arena cover |
+| `arena.mjs` | The survival arena's walls and walkable ground |
+
+Survival rooms run in `api/room.js`, a WebSocket function on Vercel. GitHub Pages can serve both pages, and the rooms then still run on Vercel. To play with your own room server: `npm install`, `npm run room`, then open `survival/?server=localhost:8790`.
+
 ## Controls
 - **`W A S D` / Arrows**: Move / Drive
 - **`Shift`**: Sprint (on foot) / **NOS Boost** (in vehicle)
@@ -34,4 +59,7 @@ python -m http.server 8767
 - PBR textures, HDRIs & props: Poly Haven (CC0)
 - Vehicles, props & palms: mint.gg (CC0)
 - Scanned townsfolk (`persos/`): Low Sun by Lovis Odin (used with permission for this project only)
+- Bodies, clothes and hair in `aaa/`: MakeHuman assets (CC0)
+- Motion capture in `aaa/`: the data used in this project was obtained from mocap.cs.cmu.edu; the database was created with funding from NSF EIA-0196217
+- Type: Teko and Mukta (SIL Open Font License, see `aaa/assets/fonts/`)
 - Engine: Three.js (MIT)

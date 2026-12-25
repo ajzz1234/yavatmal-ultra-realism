@@ -1,0 +1,158 @@
+// Yavatmal, Blender edition: loads the town built by blender/, runs the game of src/ and showcase/ in it, and draws the menus.
+import './fix.js';
+import { THREE, U, Q, TOUCH, dress, addRuin, clearRuins } from './core.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { buildWorld } from './world.js';
+import { buildFlora } from './flora.js';
+import { buildSky, WEATHER } from './sky.js';
+import { buildPost } from './post.js';
+import { buildProps, PROP_LIST, nearestS } from './props.js';
+import { createGameBridge } from './bridge.js';
+import { buildJobs, JOBS } from './jobs.js';
+import { drawMini, bigMap, town } from './map.js';
+import { Ville, ARMOURY } from '../src/ville.js';
+
+const $ = (id) => document.getElementById(id), body = document.body, store = { get: (k, d) => { try { return localStorage.getItem('ytl.' + k) ?? d; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem('ytl.' + k, v); } catch (e) { /* private window */ } } };
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+let state = 'load', paused = false, lastInput = 0;
+
+// ---- how much is drawn. lvl: post-processing (post.js); R: modelled facades; r0, r1: full and light trees; sh: shadow map reach; props, detail, view: metres
+const TIERS = {
+  Low:    { lvl: 0, dpr: 0.9, R: 34, r0: 16, r1: 48, sh: 42, props: 60, detail: 150, view: 620, leaf: false, every: 3 },
+  Medium: { lvl: 1, dpr: 1.0, R: 50, r0: 24, r1: 72, sh: 52, props: 85, detail: 230, view: 950, leaf: false, every: 2 },
+  High:   { lvl: 1, dpr: 1.5, R: 70, r0: 34, r1: 100, sh: 62, props: 120, detail: 330, view: 1500, leaf: true, every: 1 },
+  Ultra:  { lvl: 3, dpr: 1.75, R: 85, r0: 42, r1: 125, sh: 70, props: 150, detail: 420, view: 1700, leaf: true, every: 1 },
+};
+const ORDER = Object.keys(TIERS); let auto = true, tier = TIERS[Q.get('gfx')] ? Q.get('gfx') : store.get('gfx', 'Auto'); if (TIERS[tier]) auto = false; else tier = TOUCH ? 'Low' : 'High'; let T = TIERS[tier];
+
+// ---- renderer. WebGL2 by default: the path every phone and computer has, and the one that is tested; ?webgpu=1 tries WebGPU
+const renderer = new THREE.WebGPURenderer({ antialias: false, forceWebGL: Q.get('webgpu') !== '1', powerPreference: 'high-performance' });
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, 0.15, 3600); { const add = scene.add; scene.add = function (...o) { for (const x of o) if (x && x.traverse && (x.isMesh || x.isGroup)) dress(x); return add.apply(this, o); }; }
+const canvas = renderer.domElement; canvas.id = 'view'; canvas.tabIndex = -1; body.prepend(canvas); const controls = new OrbitControls(camera, canvas); controls.enabled = false; controls.enableDamping = true; controls.dampingFactor = 0.07; controls.maxPolarAngle = 1.53; controls.maxDistance = 420; canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+let W, F, S, P, props, game, jobs, ville, gl; const prog = { v: 0, add(x) { this.v = Math.min(1, this.v + x); $('load').querySelector('.bar i').style.transform = `scaleX(${this.v})`; } };
+const DYN = { k: 1, acc: 0, n: 0, wait: 2, bad: 9 }; let sized = '';
+function size() { const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, T.dpr) * DYN.k, id = w + 'x' + h + '@' + d.toFixed(3); if (id === sized) return; sized = id; camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setPixelRatio(d); renderer.setSize(w, h); }
+addEventListener('resize', size);
+function setTier(name) { tier = name; T = TIERS[name]; P.rebuild(T.lvl); F.shadows(T.leaf); F.refresh(); S.sun.shadow.autoUpdate = T.every === 1; size(); mark(); }
+// the frame time decides: first the resolution goes down in steps, then the tier; the resolution comes back when there is room
+function adapt(dt) {
+  if (Q.has('fix') || !dt || document.hidden) return; DYN.wait -= dt; if (DYN.wait > 0) return; DYN.acc += dt; if (++DYN.n < 40) return; const ms = DYN.acc / DYN.n * 1000; DYN.acc = DYN.n = 0; DYN.ms = ms;
+  if (ms > 21.5) { if (DYN.k > 0.62) { DYN.bad = DYN.k; DYN.k = Math.max(0.6, DYN.k * (ms > 34 ? 0.72 : 0.86)); DYN.wait = 0.8; size(); } else if (auto && ORDER.indexOf(tier) > 0 && ms > 25) { setTier(ORDER[ORDER.indexOf(tier) - 1]); DYN.k = 0.85; DYN.bad = 9; DYN.wait = 1.5; size(); } }
+  else if (ms < 17.4 && DYN.k < 1) { const n = Math.min(1, DYN.k * 1.1); if (n < DYN.bad - 0.01) { DYN.k = n; DYN.wait = 2.5; size(); } else { DYN.bad += 0.02; DYN.wait = 6; } }
+}
+
+// ---- compile without freezing the page: the shaders are linked in the background while the loading screen is up
+const compile = (all) => P.compile(all);
+
+// ---- weather
+const SKIES = Object.keys(WEATHER); let sky = WEATHER[Q.get('sky')] ? Q.get('sky') : store.get('sky', 'Golden hour'); if (!WEATHER[sky]) sky = 'Golden hour';
+async function setSky(name, keep = true) { sky = name; if (keep) store.set('sky', name); mark(); await S.set(name); rainSound(); }
+let wx = null; function rainSound() {      // rain and thunder, made from filtered noise in the game's own audio output
+  const s = game && game.sound, c = s && s.ctx; if (!c) return; const w = WEATHER[sky]; if (!wx) { if (!w.rain) return; const n = c.sampleRate * 3, b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0); let a = 0; for (let i = 0; i < n; i++) { const x = Math.random() * 2 - 1; a = a * 0.72 + x * 0.28; d[i] = a * 0.9 + x * 0.16; } const src = c.createBufferSource(); src.buffer = b; src.loop = true; const f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 420; const g = c.createGain(); g.gain.value = 0; src.connect(f).connect(g).connect(c.destination); src.start(); wx = { g, b }; }
+  wx.g.gain.setTargetAtTime(state === 'game' && !paused && w.rain ? 0.055 * w.rain : 0, c.currentTime, 0.6);
+}
+function thunder() { const c = game && game.sound && game.sound.ctx; if (!c || !wx || state !== 'game') return; const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime + 0.4 + Math.random() * 1.4; s.buffer = wx.b; s.playbackRate.value = 0.35; f.type = 'lowpass'; f.frequency.setValueAtTime(420, t); f.frequency.exponentialRampToValueAtTime(60, t + 3); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.9, t + 0.06); g.gain.exponentialRampToValueAtTime(0.001, t + 3.4); s.connect(f).connect(g).connect(c.destination); s.start(t); s.stop(t + 3.6); }
+
+// ---- the town filmed for the title screen, and the fixed views of "Look around": [from, to, look at, field of view]
+const REEL = [
+  [[-45.5, 2.0, -62], [-41.2, 2.1, -78], [-34, 3.2, -116], 44], [[36, 24, 128], [70, 27, 112], [-8, 3, 30], 40], [[-1.5, 2.3, -106], [-9, 2.2, -111], [-34, 3.6, -124], 42], [[104, 1.7, -684], [100, 1.8, -668], [94, 3, -636], 44], [[-20, 1.5, 100], [-16, 3.2, 92], [-15, 3.4, 58], 46], [[150, 62, -170], [112, 56, -196], [0, 0, -20], 36],
+];
+const VIEWS = { 'B. C. Mor Marg': [[-43, 2.05, -71], [-34.5, 3.1, -112]], 'Tiranga Chowk': [[-30, 3.6, -98], [-28, 3.4, -130]], 'Maidan gate': [[-22.5, 2.5, 76], [-17.4, 3.3, 58]], 'Bus Stand Road': [[104, 1.7, -684], [94, 3, -636]], 'Over the maidan': [[125, 88, -195], [0, 0, -10]], Rooftops: [[68, 34, 138], [-20, 6, 40]] };
+let reel = 0, rt = 0; const vA = new THREE.Vector3(), vB = new THREE.Vector3(), LEN = 9;
+function film(dt) {
+  rt += dt; const [a, b, l, fov] = REEL[reel], k = clamp(rt / LEN, 0, 1), e = k * k * (3 - 2 * k) * 0.35 + k * 0.65; camera.position.lerpVectors(vA.set(...a), vB.set(...b), e); if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); } camera.lookAt(...l); camera.updateMatrixWorld();
+  $('fade').classList.toggle('on', rt > LEN - 0.55); if (rt > LEN) { reel = (reel + 1) % REEL.length; rt = 0; } if (game && game.ready) game.attract(dt, nearestS(l[0], l[2]));
+}
+let fly = null; function goView(name) { const v = VIEWS[name]; fly = { p0: camera.position.clone(), t0: controls.target.clone(), p1: new THREE.Vector3(...v[0]), t1: new THREE.Vector3(...v[1]), k: 0 }; for (const b of $('shots').children) b.classList.toggle('on', b.textContent === name); }
+canvas.addEventListener('pointerdown', () => { fly = null; });
+
+// ---- states
+function go(next) { body.classList.remove('loading', 'title', 'tour', 'menu', 'game'); state = next; body.classList.add(next); if (next !== 'title') $('fade').classList.remove('on'); }
+const toTitle = () => { paused = false; if (game && game.isActive()) game.stop(); go('title'); controls.enabled = false; rt = 0; rainSound(); };
+async function play(smash) {
+  if (!game || !game.ready) return; $('fade').classList.add('on'); game.unlock(); await new Promise((r) => setTimeout(r, 420)); go('game'); await game.start(); if (smash) await game.enterSmashMode(); F.refresh(); rainSound(); lastInput = performance.now(); setTimeout(() => $('fade').classList.remove('on'), 160);
+  if (!TOUCH) { $('hint').innerHTML = smash ? '<kbd>W A S D</kbd>Drive<kbd>Shift</kbd>Nitro<kbd>G</kbd>Get out<kbd>Esc</kbd>Menu' : '<kbd>W A S D</kbd>Move<kbd>F</kbd>Vehicles<kbd>V</kbd>Camera<kbd>T</kbd>Weather<kbd>Esc</kbd>Menu, map and jobs'; $('hint').classList.add('on'); setTimeout(() => $('hint').classList.remove('on'), 9000); }
+}
+function menu(on, tab) {
+  if (on) { if (document.pointerLockElement) document.exitPointerLock(); body.classList.add('menu'); paused = state === 'game'; if (paused) { game.keys.clear(); if (game.sound) game.sound.suspend(); } $('mode-btn').textContent = game && game.mode === 'car' ? 'Back on foot' : 'Smash run'; showTab(tab || (state === 'game' ? 'map' : 'settings')); mark(); }
+  else { body.classList.remove('menu'); if (paused && game.sound) game.sound.resume(); paused = false; }
+}
+function showTab(t) { for (const e of document.querySelectorAll('.tab')) e.classList.toggle('on', e.dataset.for === t); for (const b of document.querySelectorAll('#menu nav button')) b.classList.toggle('on', b.dataset.tab === t); if (t === 'map' && big) { const m = me(); big.centre(m.x, m.z); } if (t === 'jobs') listJobs(); }
+const ACT = {
+  title: toTitle, resume: () => menu(false), pause: () => menu(true), settings: () => menu(true, 'settings'), quit: () => { menu(false); jobs.stop(); toTitle(); }, smash: () => play(true), cam: () => game.cycleCam(), sky: () => setSky(SKIES[(SKIES.indexOf(sky) + 1) % SKIES.length]),
+  mode: async () => { menu(false); if (game.mode === 'car') await game.exitCarMode(null); else await game.enterSmashMode(); F.refresh(); },
+  tour: () => { go('tour'); controls.enabled = true; goView('B. C. Mor Marg'); fly.k = 1; fly.p0 = fly.p1; fly.t0 = fly.t1; camera.fov = 50; camera.updateProjectionMatrix(); },
+};
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-do],[data-tab]'); if (!b || b.disabled) return; if (b.dataset.tab) showTab(b.dataset.tab); else ACT[b.dataset.do](); if (document.activeElement && document.activeElement !== body) document.activeElement.blur(); }); $('go').onclick = () => play(false);
+addEventListener('keydown', (e) => {
+  lastInput = performance.now(); if (body.classList.contains('menu')) { if (['Escape', 'p', 'P'].includes(e.key)) { e.stopImmediatePropagation(); menu(false); } else if (state === 'game') e.stopImmediatePropagation(); return; } if (e.repeat || (game && game.roam && game.roam.weapons.shopOpen)) return;
+  if (e.key === 't' || e.key === 'T') ACT.sky(); if ((e.key === 'm' || e.key === 'M') && state === 'game') menu(true, 'map'); if (state === 'title' && e.key === 'Enter' && document.activeElement === body) play(false); if (state === 'tour' && e.key === 'Escape') toTitle();
+}, true);
+// mouse look: click the picture to catch the pointer, as in any PC game; Esc lets it go and opens the menu
+let locked = false; canvas.addEventListener('pointerdown', (e) => { if (state === 'game' && !TOUCH && !paused && e.pointerType === 'mouse' && !locked && game.camera !== 'Explore' && !(game.roam.weapons.shopOpen)) { const p = canvas.requestPointerLock && canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } });
+document.addEventListener('pointerlockchange', () => { const was = locked; locked = document.pointerLockElement === canvas; if (was && !locked && state === 'game' && !paused && !game.roam.weapons.shopOpen && game.camera !== 'Explore') menu(true); });
+addEventListener('mousemove', (e) => { if (!locked || state !== 'game' || paused || game.mode === 'car') return; const c = game.roam.cam; c.yaw -= clamp(e.movementX, -160, 160) * 0.0024; c.pitch = clamp(c.pitch + clamp(e.movementY, -160, 160) * 0.0019, -0.62, 1.25); c.libre = 1.8; });
+document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'game' && !paused) menu(true); });
+
+// ---- settings
+function opts(id, list, now, pick) { const o = $(id); if (!o.children.length) for (const n of list) { const b = document.createElement('button'); b.textContent = n; b.dataset.v = n; b.onclick = () => pick(n); o.append(b); } for (const b of o.children) b.classList.toggle('on', b.dataset.v === now()); }
+function mark() { opts('sky-menu', SKIES, () => sky, setSky); opts('gfx', ['Auto', ...ORDER], () => (auto ? 'Auto' : tier), (n) => { store.set('gfx', n); auto = n === 'Auto'; DYN.k = 1; DYN.bad = 9; setTier(auto ? (TOUCH ? 'Medium' : 'High') : n); mark(); }); $('touch-btn').textContent = body.classList.contains('touch-ui') ? 'Hide' : 'Show'; $('touch-btn').classList.toggle('on', body.classList.contains('touch-ui')); }
+$('touch-btn').onclick = () => { body.classList.toggle('touch-ui'); mark(); };
+const KEYS = [['W A S D', 'Walk, drive, fly'], ['Mouse', 'Look around. Click to hit or shoot'], ['Shift', 'Run. Nitro in a vehicle'], ['Space', 'Jump, climb a wall. Brake or bail out'], ['F', 'Ride, drive, steal, climb a ladder, board'], ['J / K', 'Punch, shoot / kick, rocket'], ['E', 'Shakti Armoury, at the shop'], ['1–5, U', 'Switch weapon'], ['C', 'Sit down or stand up'], ['X', 'Drop the bat or the jetpack'], ['B / G', 'Call the RX100 / get off'], ['V', 'Camera, eight of them'], ['T', 'Weather'], ['R', 'Radio'], ['M', 'Map'], ['Esc', 'Menu']]; $('keys').innerHTML = KEYS.map(([k, t]) => `<div><dt>${k}</dt><dd>${t}</dd></div>`).join('');
+for (const n of Object.keys(VIEWS)) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => goView(n); $('shots').append(b); }
+function listJobs() { const d = jobs.done, a = jobs.active; $('jobs').innerHTML = ''; for (const j of JOBS) { const b = document.createElement('button'), on = a && a.id === j.id; b.className = d[j.id] ? 'done' : ''; b.innerHTML = `<b>${j.name}</b><em>₹${j.pay.toLocaleString('en-IN')}</em><span>${on ? 'Running now. Tap to call it off.' : j.text}</span>`; b.onclick = async () => { menu(false); if (on) return jobs.cancel(); if (game.mode === 'car') await game.exitCarMode(null); jobs.start(j.id); }; $('jobs').append(b); } }
+
+// ---- what the player reads
+let bigT = 0; const ui = {
+  big(a, b, ok) { const e = $('big'); e.children[0].textContent = a; e.children[1].textContent = b; e.classList.toggle('bad', ok === false); e.classList.add('on'); clearTimeout(bigT); bigT = setTimeout(() => e.classList.remove('on'), 3400); if (ok !== null) ui.ping(ok ? 1 : 0.6); },
+  ping(r = 1.25) { const s = game.sound; if (s && s.pret) s.play('carillon', { gain: 0.35, rate: r }); },
+  task(line, p, t) { const e = $('task'); if (!line) { e.classList.remove('on'); return; } e.classList.add('on'); const [a, b, c] = e.children, x = `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`; if (a.textContent !== line) a.textContent = line; if (b.textContent !== p) b.textContent = p; if (c.textContent !== x) c.textContent = x; e.classList.toggle('hurry', t < 15); },
+};
+let street = '', streetT = 0, last = { x: 0, z: 0, th: 0 }, big = null; const me = () => (state === 'game' ? { x: last.x, z: last.z, face: last.face } : { x: 0, z: 0, face: 0 });
+function minimap(cv, g, rep, car) {
+  last = { x: rep.x, z: rep.z, face: car ? rep.th : rep.th + (rep.cap || 0) }; const r = game.roam, v = r && !car ? r[game.mode] : null, sp = Math.abs(car ? game.world.p.v : v && v.v || 0), h = r && r.gun && r.gun.hel;
+  drawMini(cv, g, rep, { zoom: 2.35 - clamp(sp / 34, 0, 1) * 1.05, goals: jobs ? jobs.goals : [], wanted: !car && r ? Math.ceil(r.recherche - 0.001) : 0, heli: h && !h.detruit && game.mode !== 'heli' ? h : null, t: performance.now() / 1000 });
+  const n = $('street-name').textContent; if (n !== street) { street = n; streetT = 4.5; } $('street-name').classList.toggle('on', streetT > 0); return true;
+}
+function hud(dt) {
+  streetT -= dt; const r = game.roam, m = game.mode, drive = ['moto', 'auto', 'tank'].includes(m); body.classList.toggle('drive', drive); if (drive) { const v = m === 'tank' ? r.forces && r.forces.tank : r[m], k = String(Math.round(Math.abs(v && v.v || 0) * 3.6)); if ($('sp-kmh').textContent !== k) $('sp-kmh').textContent = k; }
+  $('nos').firstElementChild.style.width = Math.round(m === 'car' ? game.world.p.nos ?? 100 : r.nos ?? 100) + '%'; const j = r.j, low = m !== 'car' && j ? clamp(1 - j.pv / (j.maxPv || 250) * 2.6, 0, 1) : 0; P.hurt.value += (Math.max(low * 0.8, j && m !== 'car' && j.sansCoup < 0.35 ? 0.9 : 0) - P.hurt.value) * Math.min(1, dt * 8);
+  if (jobs) jobs.step(dt, { x: last.x, z: last.z, y: m === 'heli' ? r.gun.hel.y : j ? j.y : 0 });
+}
+
+// ---- one frame
+const clock = new THREE.Timer(), focus = new THREE.Vector3(); let n = 0, fpsN = 0, fpsT = 0;
+function frame() {
+  const dt = Math.min((clock.update(), clock.getDelta()), 0.1); n++; if (state === 'load') return; if (paused) { if (n % 6) return; } else adapt(dt);
+  if (state === 'title') film(dt); else if (state === 'tour') { if (fly && fly.k < 1) { fly.k = Math.min(1, fly.k + dt * 0.55); const e = fly.k * fly.k * (3 - 2 * fly.k); camera.position.lerpVectors(fly.p0, fly.p1, e); controls.target.lerpVectors(fly.t0, fly.t1, e); } controls.update(); if (camera.position.y < 0.5) camera.position.y = 0.5; if (game.ready) game.attract(dt, nearestS(controls.target.x, controls.target.z)); }
+  else if (state === 'game' && !paused) { game.step(dt); hud(dt); }
+  P.speed.value += ((state === 'game' ? game.getSpeedBlur() : 0) - P.speed.value) * Math.min(1, dt * 8); draw(dt);
+  if (Q.has('fps')) { fpsN++; const t = performance.now(); if (t - fpsT > 500) { $('fps').textContent = `${Math.round(fpsN * 1000 / (t - fpsT))} fps · ${tier} · ×${DYN.k.toFixed(2)} · ${renderer.info.render.drawCalls} draws · ${(renderer.info.render.triangles / 1e6).toFixed(2)} M`; fpsN = 0; fpsT = t; } }
+}
+function draw(dt) {
+  { const m = state === 'game' ? game.mode : '', j = m && game.roam.j; if (m && m !== 'heli' && game.camera !== 'Explore') U.eye.value.set(last.x, m === 'car' ? 1 : (j ? j.y : 0) + 1.2, last.z, 1); else U.eye.value.w = 0; }
+  camera.updateMatrixWorld(); const c = camera.position, high = clamp((c.y - 9) / 40, 0, 1), up = 1 + high * 2.4; focus.copy(c); W.update(c.x, c.z, { R: T.R * (1 - high * 0.5), detail: T.detail * (1 + high), view: T.view * (1 + high * 0.8) }); F.update(c.x, c.z, T.r0, T.r1 * (1 + high * 0.5)); if (props) props.cull(c.x, c.z, T.props * (1 + high * 0.6));
+  if (T.every > 1) S.sun.shadow.needsUpdate = n % T.every === 0; if (T.every === 1 || n % T.every === 0) S.update(T.every * dt, camera, focus, T.sh * up); else { S.rain.position.copy(c); } renderer.info.autoReset = false; renderer.info.reset(); P.render();
+}
+
+// ---- go
+async function main() {
+  prog.add(0.04); await renderer.init(); if (Q.has('fps')) { const f = document.createElement('div'); f.id = 'fps'; body.append(f); }
+  { const c = document.createElement('canvas'); c.width = c.height = 16; gl = c.getContext('webgl2', { antialias: false }); if (!gl) throw new Error('This browser has no WebGL 2, which the game needs. Try an up-to-date Chrome, Edge, Safari or Firefox.'); }
+  const pv = new Promise((r) => setTimeout(() => { ville = new Ville(gl, { shadowSize: 256 }); prog.add(0.12); r(); }, 30));
+  [W, S] = await Promise.all([buildWorld(scene, (v) => prog.add(v * 0.36)), buildSky(scene, renderer), pv]); F = await buildFlora(scene, W.bush, (v) => prog.add(v * 0.2)); P = buildPost(renderer, scene, camera); P.rebuild(T.lvl); F.shadows(T.leaf); S.sun.shadow.autoUpdate = T.every === 1; S.onBolt(thunder); await S.set(sky); prog.add(0.12); size(); town();
+  game = createGameBridge(scene, camera, controls, canvas, {
+    getSharedVille: () => ({ ville, gl, ville3d: { applyDestroyZone: (x, z, r) => addRuin(x, z, r), breakables: W.breakables } }), getProps: () => PROP_LIST, getWorldBreakables: () => ({ trees: F.items, palms: null, ville: W.breakables }), minimap, onPause: () => menu(true), dressAll: () => dress(scene),
+    onToggle: (on) => { if (!on) { clearRuins(); body.classList.remove('drive', 'heli'); F.refresh(); if (props) props.dirty(); P.hurt.value = 0; } },
+  });
+  jobs = buildJobs(scene, game, ui); big = bigMap($('bigmap'), () => ({ me: state === 'game' ? me() : null, goals: jobs.goals, pick: (x, z) => { const w = jobs.way; jobs.way = w && Math.hypot(w.x - x, w.z - z) < 14 ? null : { x, z }; } }));
+  film(0); draw(0.016); prog.add(0.05); await compile(false); draw(0.016); prog.add(1); mark(); go(Q.get('state') === 'tour' ? 'tour' : 'title'); renderer.setAnimationLoop(frame); requestAnimationFrame(() => requestAnimationFrame(() => $('load').classList.add('done')));
+  window.__t = { shown: performance.now() };
+  // the people, vehicles, street scenes and sounds arrive behind the title
+  props = await buildProps(scene, TOUCH ? 0.7 : 1).catch((e) => { console.warn('props', e); return null; }); window.__t.props = performance.now(); await game.prepare(); window.__t.game = performance.now(); await compile(true); window.__t.ready = performance.now();
+  for (const b of document.querySelectorAll('#title button')) b.disabled = false; window.__ready = true; if (Q.get('play') === '1') play(false); if (Q.get('play') === 'smash') play(true);
+}
+Object.assign(window, { __a: { THREE, scene, camera, renderer, U, TIERS, DYN, setTier, setSky, play, menu, showTab, toTitle, addRuin, get W() { return W; }, get F() { return F; }, get S() { return S; }, get P() { return P; }, get props() { return props; }, get game() { return game; }, get jobs() { return jobs; }, get state() { return state; }, get tier() { return tier; }, controls, goView, ACT, draw, frame } });
+main().catch((e) => { console.error(e); const l = $('load'); l.classList.add('fail'); l.querySelector('.say').textContent = `The game could not start: ${e.message}`; });

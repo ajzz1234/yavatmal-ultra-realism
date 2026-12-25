@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0f0d0c">
+<title>Yavatmal Survival</title>
+<meta name="description" content="Online survival for up to four players in the real streets round Samata Maidan, Yavatmal. Find weapons, stay in the ring, be the last one standing.">
+<script>if (!/(\/|\.html)$/.test(location.pathname)) location.replace(location.pathname + '/' + location.search + location.hash);</script>
+<base href="../showcase/">
+<link rel="preload" as="image" href="../aaa/assets/img/key.webp">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../aaa/assets/fonts/teko-devanagari-600-normal.woff2">
+<link rel="stylesheet" href="../survival/survival.css">
+</head>
+<body class="loading">
+<div id="load"><div class="art"></div><div class="mark"><h1 lang="mr">शेवटचा कोण?</h1><p>Yavatmal Survival</p></div><div class="bar"><i></i></div><div class="say"></div></div>
+<div id="fade"></div>
+
+<main id="lobby">
+  <header><h1 lang="mr">शेवटचा कोण?</h1><p>Up to four players. One walks away.</p></header>
+  <section id="enter">
+    <div class="who"><label for="name">Your name</label><input id="name" maxlength="14" autocomplete="nickname" spellcheck="false" enterkeyhint="done"><div class="look"><button data-do="prev" aria-label="Previous look">‹</button><span>Your look</span><button data-do="next" aria-label="Next look">›</button></div></div>
+    <button class="main" data-do="quick">Quick match</button>
+    <button data-do="new">Make a room for friends</button>
+    <form id="code"><input id="codein" maxlength="4" placeholder="Room code" aria-label="Room code" autocomplete="off" autocapitalize="characters" spellcheck="false"><button>Join</button></form>
+    <button data-do="bots">Practise with bots</button>
+    <a href="../aaa/">Back to Yavatmal</a>
+  </section>
+  <section id="room">
+    <div class="codebox"><span>Room</span><b id="roomcode"></b><button data-do="share" id="share">Send the link</button></div>
+    <ol id="folk"></ol>
+    <p id="wait"></p>
+    <button class="main" data-do="start" id="start">Start the match</button>
+    <button data-do="leave">Leave the room</button>
+  </section>
+  <p id="note" role="status"></p>
+</main>
+<div id="tags"></div>
+
+<div id="hud">
+  <div id="ring"><b></b><span></span></div>
+  <ul id="alive"></ul>
+  <ul id="feed"></ul>
+  <canvas id="mini" width="420" height="420"></canvas>
+  <div id="vital"><div class="ar"><i></i></div><div class="hp"><i></i></div><b></b></div>
+  <div id="arms"><div class="ammo"><b></b><span></span></div><div class="name"></div><div class="slots"></div></div>
+  <div id="cross"><i></i><i></i><i></i><i></i></div><div id="mark"><svg viewBox="0 0 40 40"><path d="M6 6l9 9M34 6l-9 9M6 34l9-9M34 34l-9-9"/></svg></div>
+  <div id="pain"></div><button id="offer"></button><div id="got"></div>
+  <div id="count"></div><div id="told"><b></b><span></span></div><div id="watch"></div>
+</div>
+<div id="touch"><div id="stick"><i></i></div><button id="t-fire" aria-label="Fire"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg></button><button id="t-aim">Aim</button><button id="t-jump">Jump</button><button id="t-load">Reload</button><button id="t-swap">Swap</button><button id="t-pause" data-do="pause" aria-label="Pause"><svg viewBox="0 0 18 18"><path d="M3 2h4v14H3zM11 2h4v14h-4z"/></svg></button></div>
+
+<div id="done"><p></p><h2></h2><table></table><div><button class="main" data-do="again">Next match</button><button data-do="leave">Leave</button></div></div>
+<div id="pause"><h2>Paused</h2><p>The match goes on without you.</p><button class="main" data-do="resume">Back to the match</button><label>Look speed <input id="speed" type="range" min="0.3" max="2.5" step="0.05"></label><button data-do="mute" id="mute">Sound off</button><button data-do="leave">Leave the match</button>
+  <dl><div><dt>W A S D</dt><dd>Move</dd></div><div><dt>Mouse</dt><dd>Fire. Right button aims</dd></div><div><dt>Shift, Space</dt><dd>Run, jump</dd></div><div><dt>R</dt><dd>Reload</dd></div><div><dt>1–4, wheel</dt><dd>Change weapon</dd></div><div><dt>E</dt><dd>Swap with what lies there</dd></div></dl></div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.webgpu.js",
+  "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.webgpu.js",
+  "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.tsl.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.185.1/examples/jsm/"
+} }
+</script>
+<script type="module" src="../survival/main.js"></script>
+</body>
+</html>
