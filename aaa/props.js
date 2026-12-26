@@ -1,5 +1,6 @@
 // Street life that stands still: the little scenes along the footpaths (tea stalls, carts, crates, cattle, rows of parked scooters). Same
 // placing as showcase/main.js. Everything here can be knocked over (breakables.js).
+import { cycleFleet } from './cycles.js';
 import { THREE, dress, asset } from './core.js';
 import { makeFleetGLB } from './fleet.js';
 import { MAP } from '../src/mapdata.js';
@@ -26,14 +27,14 @@ const BIG = new Set(['cow', 'buffalo', 'cart', 'cart2', 'stall', 'kiosk', 'paras
 export const PROP_LIST = [];
 export async function buildProps(scene, dens = 1, spots = []) {
   const want = {}, put = [], A = {}, add = (name, x, y, z, yaw, lean = 0) => { put.push([name, x, y, z, yaw, lean]); want[name] = (want[name] || 0) + 1; };
-  const at = (name, s, d, yawOff = 0, dir = 1, lean = 0) => { along(s, d, dir, A); add(name, A.x, Math.abs(d) > 7.6 && Math.abs(d) < 10.8 ? 0.17 : Math.abs(d) <= 7.6 ? 0.035 : 0, A.z, A.yaw + yawOff, lean); }, R = (n) => Math.floor(rnd() * n), turn = () => rnd() * 6.28;
+  const at = (name, s, d, yawOff = 0, dir = 1, lean = 0) => { along(s, d, dir, A); add(name, A.x, Math.abs(d) > 7.6 && Math.abs(d) < 10.8 ? 0.17 : Math.abs(d) <= 7.6 ? 0.035 : 0, A.z, A.yaw + yawOff, lean); }, R = (n) => Math.floor(rnd() * n), turn = () => rnd() * 6.28, kerb = () => { const a = rnd(), b = a * 2 % 1; return (a < 0.5 ? 0 : Math.PI) + (b - 0.5) * 0.9; };      // (cattle stand along the kerb, not with their heads in the traffic)
   const scenes = {
     chai: (s, e) => { at('kiosk', s, 10.1 * e, e > 0 ? -HALF : HALF); at('parasol', s + 2.6, 9 * e); at('table', s + 2.6, 9 * e); for (let k = 0; k < 4; k++) at('chair', s + 2.6 + Math.cos(k * 1.57) * 0.9, 9 * e + Math.sin(k * 1.57) * 0.9, k * 1.57 + Math.PI); at('gas', s - 1.2, 10.4 * e); at('stool', s + 4.5, 9.6 * e, turn()); },
     cart: (s, e) => { at(rnd() < 0.5 ? 'cart' : 'cart2', s, 9.2 * e, e > 0 ? -HALF : HALF); at('stool', s + 1.4, 9.6 * e, turn()); at('crate', s - 1.3, 10.2 * e, rnd()); },
     stall: (s, e) => { at('stall', s, 9.7 * e, e > 0 ? -HALF : HALF); for (let k = 0; k < 3; k++) at(rnd() < 0.5 ? 'crate' : 'pcrate', s - 1.6 + k * 0.55, 8.6 * e, rnd()); at('sack', s + 1.8, 9 * e, turn()); at('sack', s + 2.2, 9.3 * e, turn()); },
     shop: (s, e) => { const it = ['crate', 'pcrate', 'pcrate', 'barrel', 'drum', 'sack', 'sack', 'pot', 'pot', 'gas', 'cycle']; for (let k = 0; k < 4; k++) at(it[R(it.length)], s + k * 1.1, 10.45 * e, turn()); },
-    cattle: (s, e) => { at(rnd() < 0.75 ? 'cow' : 'buffalo', s, 7.1 * e, turn()); if (rnd() < 0.5) at('cow', s + 3, 7 * e, turn()); if (rnd() < 0.4) at('goat', s - 2, 9 * e, turn()); }, dogs: (s, e) => { at('dog', s, 9.4 * e, turn()); if (rnd() < 0.5) at('dog', s + 1.1, 9 * e, turn()); }, bins: (s, e) => at(rnd() < 0.5 ? 'bin' : 'sbin', s, 10 * e, turn()),
-    cycles: (s, e) => { for (let k = 0; k < 3; k++) at('cycle', s + k * 0.7, 9.9 * e, e * (HALF - 0.3)); if (rnd() < 0.5) at('pedicab', s + 3.5, 6.6 * e, 0, e > 0 ? -1 : 1); }, roadwork: (s, e) => { at('barricade', s, 6 * e, HALF); at('barricade', s + 2.1, 6 * e, HALF); for (let k = 0; k < 4; k++) at('cone', s - 3 + k * 2.6, 4.6 * e); },
+    cattle: (s, e) => { at(rnd() < 0.75 ? 'cow' : 'buffalo', s, 7.15 * e, kerb()); if (rnd() < 0.5) at('cow', s + 3, 7.1 * e, kerb()); if (rnd() < 0.4) at('goat', s - 2, 9 * e, turn()); }, dogs: (s, e) => { at('dog', s, 9.4 * e, turn()); if (rnd() < 0.5) at('dog', s + 1.1, 9 * e, turn()); }, bins: (s, e) => at(rnd() < 0.5 ? 'bin' : 'sbin', s, 10 * e, turn()),
+    cycles: (s, e) => { for (let k = 0; k < 3; k++) at('cycle', s + k * 0.7, 9.9 * e, e * (HALF - 0.3)); if (rnd() < 0.5) at('pedicab', s + 3.5, 7.2 * e, 0, e > 0 ? -1 : 1); }, roadwork: (s, e) => { at('barricade', s, 7.2 * e, 0); at('barricade', s + 2.1, 7.2 * e, 0); for (let k = 0; k < 4; k++) at('cone', s - 3 + k * 2.6, 6.75 * e); },
     bikes: (s, e) => { const n = 3 + R(6); for (let k = 0; k < n; k++) { const q = rnd(); at(q < 0.5 ? 'moped' : q < 0.75 ? 'scooter' : 'moto', s + k * 0.95, 9.6 * e, e * (HALF - 0.25) + (rnd() - 0.5) * 0.15, 1, -0.08); } },
   };
   for (const [k, x, y, z, yaw] of spots) if (k === 'cart_a' || k === 'cart_b') add(k === 'cart_a' ? 'cart' : 'cart2', x, y, z, yaw);
@@ -44,7 +45,7 @@ export async function buildProps(scene, dens = 1, spots = []) {
   for (const [name, n, len] of [['chai', 9, 7], ['cart', 11, 4], ['stall', 7, 5], ['shop', 30, 5], ['cattle', 9, 6], ['dogs', 9, 4], ['bins', 16, 3], ['cycles', 7, 6], ['roadwork', 5, 6], ['bikes', 46, 8]]) for (let made = 0, guard = 0; made < n * dens && guard < 500; guard++) {
     const s = pickS(), e = rnd() < 0.5 ? 1 : -1; if (openAt(s) || openAt(s + len) || openAt(s - 4) || used.some(([u, q, l]) => q === e && s < u + l + 2.5 && u < s + len + 2.5)) continue; used.push([s, e, len]); scenes[name](s, e); made++;
   }
-  const fleets = {}; await Promise.all(Object.keys(want).map(async (name) => { try { const [file, spec] = PROPS[name], f = await makeFleetGLB(scene, { file: file.startsWith('http') ? file : P + file, ...spec }, want[name]); f.used = 0; for (const im of f.meshes) { im.castShadow = BIG.has(name); for (const m of [].concat(im.material)) coat(m, name); dress(im); } fleets[name] = f; } catch (e) { console.warn('prop', name, e.message); } }));
+  const fleets = {}; await Promise.all(Object.keys(want).map(async (name) => { try { const [file, spec] = PROPS[name], legs = name === 'cycle' || name === 'pedicab', f = legs ? await cycleFleet(scene, name, want[name]) : await makeFleetGLB(scene, { file: file.startsWith('http') ? file : P + file, ...spec }, want[name]); f.used = 0; if (!legs) for (const im of f.meshes) { im.castShadow = BIG.has(name); for (const m of [].concat(im.material)) coat(m, name); dress(im); } fleets[name] = f; } catch (e) { console.warn('prop', name, e.message); } }));
   for (const [name, x, y, z, yaw, lean] of put) { const f = fleets[name]; if (!f) continue; const i = f.used++; f.set(i, x, y, z, yaw, lean); PROP_LIST.push({ name: name === 'cart2' ? 'cart' : name, f, i, x, y, z, yaw }); } const L = Object.values(fleets); for (const f of L) f.commit();
   for (const f of L) f.hide = f.commit = () => { cx = 1e9; };      // breakables.js takes one away or puts it back: drawn again at the next cull
   let cx = 1e9, cz = 1e9, cR = 0; return { fleets, cull(x, z, R) { if (Math.hypot(x - cx, z - cz) < 6 && cR === R) return; cx = x; cz = z; cR = R; for (const f of L) { f.cull(x, z, R); for (const im of f.meshes) im.visible = im.count > 0; } }, dirty() { cx = 1e9; } };

@@ -1,0 +1,158 @@
+{
+ "about": "What the songs in aaa/assets/music were composed from with ACE-Step 1.5; every title, artist and lyric is made up for this game",
+ "songs": {
+  "tasha_thunder": {
+   "prompt": "instrumental, massive Maharashtrian dhol-tasha percussion ensemble fused with hard trap, distorted 808 bass, aggressive brass stabs, shehnai riff, stadium energy, open-world action game street anthem, polished professional modern mix, wide stereo, punchy drums, clean master",
+   "bpm": 142,
+   "key": "E minor",
+   "seconds": 135,
+   "lyrics": "[Intro - dhol tasha]\n\n[Drop - brass and 808]\n\n[Breakdown - shehnai]\n\n[Build]\n\n[Drop - full ensemble]\n\n[Outro]",
+   "language": "en",
+   "seed": 11
+  },
+  "gulli_boss": {
+   "prompt": "instrumental Indian drill beat, sliding 808 bass, haunting bansuri flute sample, crisp hi-hat rolls, dark street mood, confident swagger, polished professional modern mix, wide stereo, punchy drums, clean master",
+   "bpm": 141,
+   "key": "F# minor",
+   "seconds": 135,
+   "lyrics": "[Intro - flute]\n\n[Drop]\n\n[Verse beat]\n\n[Breakdown]\n\n[Drop]\n\n[Outro]",
+   "language": "en",
+   "seed": 11
+  },
+  "cotton_city": {
+   "prompt": "desi hip hop, energetic male Hindi rap, catchy gang vocal hook, boom bap drums with dholak, funky bass guitar, harmonium stabs, polished professional modern mix, wide stereo, punchy drums, clean master",
+   "bpm": 96,
+   "key": "A minor",
+   "seconds": 135,
+   "lyrics": "[Intro]\nहे! चल! चल!\n\n[Verse 1]\nधूल उड़ी सड़कों पे इंजन की आवाज़\nहाथ में स्टीयरिंग दिल में है आग\nगली गली घूमूँ मैं अपना है राज\nरुकना नहीं आज बजने दे साज\n\n[Chorus]\nचल चल गाड़ी चला\nधूल उड़ा शोर मचा\nचल चल गाड़ी चला\nआज शहर अपना हुआ\n\n[Verse 2]\nकपास के खेतों से शहर तक शोर\nढोल बजे ज़ोर से नाचे मन मोर\nलाल मिट्टी अपनी है ऊँची है डोर\nरात हो या दिन हो पकड़ मेरी ओर\n\n[Chorus]\nचल चल गाड़ी चला\nधूल उड़ा शोर मचा\nचल चल गाड़ी चला\nआज शहर अपना हुआ\n\n[Outro]\nहे! चल! चल!",
+   "language": "hi",
+   "seed": 11
+  },
+  "nashik_drop": {
+   "prompt": "instrumental big room festival EDM with live Nashik dhol drum rolls, huge supersaw lead melody, sidechained kick, euphoric build ups and explosive drops, polished professional modern mix, wide stereo, punchy drums, clean master",
+   "bpm": 128,
+   "key": "G minor",
+   "seconds": 135,
+   "lyrics": "[Intro - Nashik dhol]\n\n[Build]\n\n[Drop - supersaw lead]\n\n[Breakdown - melody]\n\n[Build]\n\n[Drop - dhol and lead]\n\n[Outro]",
+   "language": "en",
+   "seed": 11
+  },
+  "full_throttle": {
+   "prompt": "instrumental hard rock, overdriven electric guitar riffs, screaming lead guitar solo, driving live drums, growling bass, car chase energy, highway racing, polished professional modern mix, wide stereo, punchy drums, clean master",
+   "bpm": 152,
+   "key": "E minor",
+   "seconds": 135,
+   "lyrics": "[Intro - guitar riff]\n\n[Verse riff]\n\n[Chorus - power chords]\n\n[Guitar solo]\n\n[Chorus - power chords]\n\n[Outro]",
+   "language": "en",
+   "seed": 11
+  },
+  "dust_diesel": {
+   "prompt": "anthemic stadium rock, raspy male vocals, big singalong chorus, crunchy guitars, pounding drums, road trip, polished professional modern mix, wide stereo, punchy drums, clean master",
+   "bpm": 134,
+   "key": "D major",
+   "seconds": 135,
+   "lyrics": "[Verse 1]\nRed dirt rising in the rear view light\nRadio burning up the edge of night\nOne hand steady and the engine sings\nGive me the road and I will give it wings\n\n[Chorus]\nDust and diesel, fire in my veins\nRunning from the thunder, racing with the rain\nDust and diesel, never slowing down\nWe are the heartbeat of this wild old town\n\n[Verse 2]\nTin roofs shaking when we roll on by\nKites and power lines against the sky\nNo map, no money, just a full tank dream\nLouder than the horns and the midnight steam\n\n[Chorus]\nDust and diesel, fire in my veins\nRunning from the thunder, racing with the rain\nDust and diesel, never slowing down\nWe are the heartbeat of this wild old town\n\n[Outro]\nDust and diesel",
+   "language": "en",
+   "seed": 11
+  },
+  "red_soil_riot": {
+   "prompt": "instrumental heavy metal fused with Indian dhol, chugging down-tuned guitars, double kick drums, sitar lead melody, ferocious combat energy, polished professional modern mix, wide stereo, punchy drums, clean master",
+   "bpm": 160,
+   "key": "D minor",
+   "seconds": 135,
+   "lyrics": "[Intro - sitar]\n\n[Riff - dhol and guitars]\n\n[Breakdown]\n\n[Sitar solo]\n\n[Riff - full band]\n\n[Outro]",
+   "language": "en",
+   "seed": 11
+  },
+  "neon_highway": {
+   "prompt": "instrumental synthwave, pulsing analog bass arpeggio, gated reverb drums, soaring lead synth, neon night drive, nostalgic 1980s, polished professional modern mix, wide stereo, punchy drums, clean master",
+   "bpm": 104,
+   "key": "A minor",
+   "seconds": 135,
+   "lyrics": "[Intro - arpeggio]\n\n[Verse]\n\n[Chorus - lead synth]\n\n[Bridge]\n\n[Chorus - lead synth]\n\n[Outro]",
+   "language": "en",
+   "seed": 11
+  },
+  "after_dark": {
+   "prompt": "instrumental deep tech house with tabla and tanpura drone, rolling bassline, hypnotic groove, sarangi phrases, late night club, polished professional modern mix, wide stereo, punchy drums, clean master",
+   "bpm": 124,
+   "key": "C minor",
+   "seconds": 135,
+   "lyrics": "[Intro - tabla]\n\n[Groove]\n\n[Breakdown - sarangi]\n\n[Drop]\n\n[Outro]",
+   "language": "en",
+   "seed": 11
+  },
+  "midnight_rickshaw": {
+   "prompt": "instrumental bhangra bass, tumbi hook, heavy half-time drop, wobble bass, dhol loops, playful party energy, polished professional modern mix, wide stereo, punchy drums, clean master",
+   "bpm": 150,
+   "key": "G minor",
+   "seconds": 135,
+   "lyrics": "[Intro - tumbi]\n\n[Build]\n\n[Drop]\n\n[Verse - dhol]\n\n[Build]\n\n[Drop]\n\n[Outro]",
+   "language": "en",
+   "seed": 11
+  },
+  "cutting_chai": {
+   "prompt": "instrumental lofi hip hop, mellow sitar melody, warm rhodes chords, dusty vinyl crackle, relaxed tea stall afternoon, soft drums, polished professional modern mix, wide stereo, punchy drums, clean master",
+   "bpm": 82,
+   "key": "D minor",
+   "seconds": 135,
+   "lyrics": "[Intro]\n\n[Groove - sitar]\n\n[Groove - rhodes]\n\n[Bridge]\n\n[Groove - sitar]\n\n[Outro]",
+   "language": "en",
+   "seed": 11
+  },
+  "monsoon_window": {
+   "prompt": "instrumental lofi chill, soft bansuri flute melody, gentle guitar, rain ambience, slow brushed drums, peaceful monsoon evening, polished professional modern mix, wide stereo, punchy drums, clean master",
+   "bpm": 74,
+   "key": "E minor",
+   "seconds": 135,
+   "lyrics": "[Intro - rain]\n\n[Flute melody]\n\n[Guitar]\n\n[Flute melody]\n\n[Outro]",
+   "language": "en",
+   "seed": 11
+  },
+  "nach_re": {
+   "prompt": "high-energy Bollywood dance number, powerful female Hindi vocals with male chorus, dhol and electronic beats, brass hits, wedding party banger, polished professional modern mix, wide stereo, punchy drums, clean master",
+   "bpm": 128,
+   "key": "B minor",
+   "seconds": 135,
+   "lyrics": "[Intro]\nओ हो! ओ हो!\n\n[Verse 1]\nढोल बजा तो दिल ये बोला\nरंग उड़े आसमान में\nपाँव रुके ना आज किसी के\nजोश है हर इंसान में\n\n[Pre-Chorus]\nआजा आजा साथ में आजा\nरात ये अपनी है\n\n[Chorus]\nनाच रे नाच रे झूम के नाच रे\nसारी रात आज तू नाच रे\nनाच रे नाच रे घूम के नाच रे\nदिल की बात आज तू नाच रे\n\n[Verse 2]\nचूड़ी खनके बिजली चमके\nतारे उतरे मैदान में\nताली बजाओ शोर मचाओ\nआग लगी है तान में\n\n[Chorus]\nनाच रे नाच रे झूम के नाच रे\nसारी रात आज तू नाच रे\nनाच रे नाच रे घूम के नाच रे\nदिल की बात आज तू नाच रे\n\n[Outro]\nनाच रे!",
+   "language": "hi",
+   "seed": 11
+  },
+  "rangeela_raat": {
+   "prompt": "retro 1980s Bollywood disco, smooth male Hindi vocals, slap bass, string section, wah guitar, bongos, glittering dance floor, polished professional modern mix, wide stereo, punchy drums, clean master",
+   "bpm": 116,
+   "key": "A minor",
+   "seconds": 135,
+   "lyrics": "[Intro]\n\n[Verse 1]\nरंगीला रात है तारे हैं साथ में\nगाना ये गूँजे हर एक बात में\nआँखों में सपने हैं होंठों पे गीत है\nहवा भी बोले आज अपनी जीत है\n\n[Chorus]\nरंगीला रात रंगीला रात\nथाम ले आके मेरा हाथ\nरंगीला रात रंगीला रात\nझूमेंगे हम सारी रात\n\n[Verse 2]\nशहर की बत्तियाँ हँसती हैं देख के\nचाँद भी आया है खिड़की को छोड़ के\n\n[Chorus]\nरंगीला रात रंगीला रात\nथाम ले आके मेरा हाथ\nरंगीला रात रंगीला रात\nझूमेंगे हम सारी रात\n\n[Outro]",
+   "language": "hi",
+   "seed": 11
+  },
+  "main_theme": {
+   "prompt": "instrumental epic cinematic main theme for an open-world action game set in India, hybrid orchestra, solo sarangi melody, taiko and dhol, swelling strings and brass, modern bass pulses, heroic and emotional, polished professional modern mix, wide stereo, punchy drums, clean master",
+   "bpm": 100,
+   "key": "D minor",
+   "seconds": 135,
+   "lyrics": "[Intro - sarangi solo]\n\n[Build - strings]\n\n[Main theme - full orchestra]\n\n[Quiet bridge]\n\n[Main theme - climax]\n\n[Outro]",
+   "language": "en",
+   "seed": 11
+  },
+  "smash_run": {
+   "prompt": "instrumental high-octane drum and bass, roaring reese bass, rapid breakbeats, electric guitar stabs, tabla rolls, extreme arcade car crash mayhem, polished professional modern mix, wide stereo, punchy drums, clean master",
+   "bpm": 174,
+   "key": "F minor",
+   "seconds": 135,
+   "lyrics": "[Intro]\n\n[Drop]\n\n[Breakdown - tabla]\n\n[Build]\n\n[Drop]\n\n[Outro]",
+   "language": "en",
+   "seed": 11
+  },
+  "last_standing": {
+   "prompt": "instrumental tense hybrid action score, distorted synth pulses, war drums, dhol hits, gritty bass, combat survival, relentless momentum, polished professional modern mix, wide stereo, punchy drums, clean master",
+   "bpm": 130,
+   "key": "C minor",
+   "seconds": 135,
+   "lyrics": "[Intro - pulse]\n\n[Tension]\n\n[Combat - war drums]\n\n[Tension]\n\n[Combat - climax]\n\n[Outro]",
+   "language": "en",
+   "seed": 11
+  }
+ }
+}

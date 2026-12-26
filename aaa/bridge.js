@@ -25,15 +25,19 @@ import { U } from './core.js';
 import { createVfxSystem } from './vfx.js';
 import { createBreakables } from './breakables.js';
 import { createCrowd } from './life.js';
+import { createSolid, shapes } from './solid.js';
 import { createWrecks, createParts, bendGroup, scrapGeometry } from './wrecks.js';
 import { createSmash } from './smash.js';
 import { energyMat } from './vfx_mat.js';
 import { buildTank } from './tank.js';
 import { pad, createTouch } from './touch.js';
 import { createGait } from './gait.js';
+import { createChase } from './chase.js';
+import { createHearing } from './hearing.js';
+import { createMounts, pedals } from './mounts.js';
 
 export function createGameBridge(scene, camera, controls, domCanvas, options = {}) {
-  const { onToggle = () => {}, getSharedVille = null, getProps = null, getFolk = () => [], crowdSize = null, getWorldBreakables = null, minimap = () => {}, onReady = () => {}, dressAll = () => {}, onPause = null } = options;
+  const { onToggle = () => {}, getSharedVille = null, getProps = null, getFolk = () => [], crowdSize = null, getWorldBreakables = null, getSolid = null, getLife = () => null, minimap = () => {}, onReady = () => {}, dressAll = () => {}, onPause = null } = options;
   // which model a car of the traffic is drawn with
   const cle = (c) => { const g = genre(c); return g === 'auto' ? 'auto' : g === 'moto' ? ((c.paint | 0) % 2 ? 'moto' : 'scoot') : g === 'bus' ? 'bus' : g === 'tracteur' ? 'truck' : g === 'bail' ? 'erick' : g === 'moderne' ? 'sedan' : g === 'ambassador' ? 'taxi' : ((c.paint | 0) + (c.shape | 0)) % 4 === 1 ? 'suv' : 'car'; };
   const WHITE = new THREE.Color(0xe9e7e1);
@@ -66,13 +70,12 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   let world, ville, sound, crash, score, acteurs, rx100, sports, weapons, forces, fixes, roam;
   const keys = new Set();
   const CAM_MODES = ['Chase', 'Far chase', 'Low chase', 'Bonnet', 'Bumper', 'Cinematic', 'Drone', 'Explore'];
-  const STATIONS = ['Disco Deewane · Bollywood Pop', 'Maidan Masala · Filmi Dance', 'Shaam-e-Yavatmal · Indi-Pop', 'Dhol Baja · Bhangra Pop', 'Aaj Ki Raat · Club Bollywood'];
   let camModeIdx = 0;
-  let musicOff = false;
   let smashScore = 0, smashCombo = 0, smashComboT = 0;
 
   // Three.js visual representations synced 1-to-1 from the original simulation
   const actorRenderer = createOriginalActorRenderer(scene, camera); window.__actors = actorRenderer;
+  let mounts = null;           // every parked two-wheeler can be ridden (mounts.js)
   let rxMesh = null;           // Player's authentic Yamaha RX100 / PBR motorcycle
   const playerCarMeshes = {};  // Exact 1-to-1 player vehicle meshes by stolen type (suv, auto, car, sedan, bus)
   let tankGroup = null, tankTurret = null;
@@ -87,7 +90,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   let parkedCarFleet = null;   // real collidable parked cars from roam.garees (solid + stealable with F!)
   let crashWreckFleet = null;
   const wrecks = createWrecks(scene, { spawn: (...a) => parts.spawn(...a) });      // crashed vehicles drawn with their own model and their damage (dents, crumple, soot)
-  let playerWreck = null, crowd = null;
+  let playerWreck = null, crowd = null, solid = null, ears = null, hearing = null;
   // the crash physics' flying car parts (crash.D: bumper pieces, hubcaps, lamp glass, panels), as the original drew them
   const MAXDEB = 400;
   const debrisIM = new THREE.InstancedMesh(scrapGeometry(), new THREE.MeshStandardNodeMaterial({ roughness: 0.42, metalness: 0.45 }), MAXDEB);
@@ -115,7 +118,8 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   const vfx = createVfxSystem(scene, camera);
   // Breakable street furniture (the part of the original casse.js the new game was missing): see breakables.js
   const brk = createBreakables(scene, { onTumble: (p, o, v) => { if (/moped|scooter|moto|bicycle|cycle/.test(p.kind) && p.f && p.f.size) bendGroup(o, p.f.size, v); },
-    play: (nom, gain, rate) => { try { if (sound && sound.play) sound.play(nom, { gain, rate }); } catch (e) { /* sound not ready */ } },
+    wall: (x, z, r, y) => (roam && solid ? roam.obst.pousser(x, z, r === 0.88 ? 0.87 : Math.max(0.6, r), y, 0.35) : null),
+    play: (nom, gain, rate, p) => { if (!ears) return; if (p && p.x !== undefined) ears.hit(nom, gain, rate, p); else ears.ears.play(nom, { gain, rate }); },
     spark: (x, y, z, vx, vy, vz) => vfx.spawnSpark(x, y, z, vx, vy, vz, 0.5 + Math.random() * 0.5),
     dust: (x, y, z, size) => { for (let k = 0; k < 3; k++) vfx.spawnSmoke(x + (Math.random() - 0.5) * 0.6, y, z + (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 1.2, 0.7 + Math.random() * 0.6, (Math.random() - 0.5) * 1.2, size, 1.1); },
     onBreak: (S) => {
@@ -124,7 +128,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     },
   });
   window.__brk = brk;
-  const brkLast = { car: null, moto: null, auto: null };
+  const brkLast = { car: null, moto: null, auto: null, tank: null };
   // velocity from the movement since the last frame (works the same for the crash car, the RX100 and the roam car); a teleport gives none
   function brkVel(slot, x, z, dt) {
     const L = brkLast[slot]; brkLast[slot] = { x, z };
@@ -399,25 +403,6 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     await buildSpecialVehicles();
   }
 
-  // Acquire an articulated 3D actor rig from the pool for this frame
-  function resetActorPools() {
-    for (const list of actorPool.values()) {
-      for (const item of list) { item.used = false; item.rig.root.visible = false; }
-    }
-  }
-  function getActorRig(look) {
-    const key = look || 'civil0';
-    let list = actorPool.get(key);
-    if (!list) actorPool.set(key, list = []);
-    for (const item of list) {
-      if (!item.used) { item.used = true; item.rig.root.visible = true; return item.rig; }
-    }
-    const rig = createActorRig(key);
-    scene.add(rig.root);
-    list.push({ rig, used: true });
-    return rig;
-  }
-
   // ------------------------------------------------------------------ Initialize the REAL original game modules
   async function initGame() {
     if (initialized) return;
@@ -450,7 +435,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       clearTimeout(radioTimer);
       radioTimer = setTimeout(() => box.classList.remove('on'), 4200);
     };
-    world.son = sound;
+    world.son = sound; hearing = ears = createHearing({ sound, vfx, kindOf: cle, life: getLife, toast: (station, title) => sound.onRadio(title, station) }); window.__ears = hearing;
 
     ville = (shared && shared.ville) ? shared.ville : new Ville(gl, { shadowSize: 256 });
     // Hook ville.destroyZone so Kamehameha, RPG, Tank & Gunship physically collapse & char 3D WebGPU buildings into rubble!
@@ -493,30 +478,8 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
         camMenu.appendChild(b);
       });
     }
-    const rMenu = document.getElementById('radio-menu');
-    if (rMenu && !rMenu.children.length) {
-      const bOff = document.createElement('button');
-      bOff.textContent = 'Music On / Off';
-      bOff.onclick = () => {
-        musicOff = !musicOff;
-        if (sound) sound.radioOn = !musicOff;
-        bOff.classList.toggle('on', musicOff);
-        rMenu.classList.remove('on');
-      };
-      rMenu.appendChild(bOff);
-      STATIONS.forEach((nom, i) => {
-        const b = document.createElement('button');
-        b.textContent = nom;
-        b.onclick = () => {
-          musicOff = false;
-          if (!sound.started) { sound.start(); sound.started = true; }
-          sound.radioOn = true;
-          if (sound.radioJoue) sound.radioJoue(i); else sound.radioSuivant();
-          rMenu.classList.remove('on');
-        };
-        rMenu.appendChild(b);
-      });
-    }
+    // the stations, and what is on now; a second press on the same station goes to its next song
+    { const box = document.getElementById('radio-menu'), R = hearing.radio, go = () => { if (!sound.started) { sound.start(); sound.started = true; } }; R.changed = () => { if (!box) return; const L = [...R.stations, 'Radio off']; if (box.children.length !== L.length + 1) { box.innerHTML = ''; L.forEach((nom, i) => { const b = document.createElement('button'); b.textContent = b.dataset.r = nom; b.onclick = () => { go(); if (R.now === nom && i < L.length - 1) R.skip(); else R.pick(i < L.length - 1 ? i : -1); }; box.append(b); }); const n = document.createElement('button'); n.textContent = 'Next song'; n.onclick = () => { go(); R.skip(); }; box.append(n); } for (const b of box.children) b.classList.toggle('on', b.dataset.r === R.now); }; }
 
     // Hook crash.debris so EVERY car crash throws real 3D torn-off panels, bumpers, wheels & glass!
     if (crash && crash.debris) {
@@ -569,7 +532,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
 
     // Pass our Three.js WebGPU canvas as `canvas` so roam.souris() (mouse-orbit + click-to-punch/shoot) works natively!
     roam = new Roam({ world, ville, acteurs, rx100, sound, canvas: domCanvas, keys, crash, fixes, sports, weapons, forces });
-    smash = createSmash({ crash, world, vfx, play: (n, gain) => { if (sound && sound.pret) sound.play(n, { gain }); }, sizeOf, keyOf: cle, parkedKey: (k) => 'parked-' + parkedKind(k) });
+    smash = createSmash({ crash, world, vfx, play: (n, gain) => { if (hearing) hearing.ears.play(n, { gain }); }, sizeOf, keyOf: cle, parkedKey: (k) => 'parked-' + parkedKind(k) });
     wrecks.warm({ rx: rxMesh, ...Object.fromEntries(Object.entries(parkedFleets).map(([k, f]) => ['parked-' + k, f])), ...trafficFleets });
     // punches, kicks and the bat also knock over the street furniture in front of the hero
     { const origFrapper = roam.frapper.bind(roam);
@@ -624,6 +587,8 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       // a dented car that is taken stays dented
       roam.voler = (h) => { const b = h.garee ? smash.ofParked(h.garee) : smash.ofCar(h.c); take(h); if (b && b.dm.any && h.asp.genre !== 'moto' && roam.auto.crashBody) roam.auto.crashBody.dm = b.dm; }; }
 
+    mounts = roam.mounts = createMounts({ scene, roam, brk, solid: () => solid || { shift() {} }, play: (n, o) => hearing.play(n, o) });
+
     // Keyboard listeners matching src/main.js (+ R for Radio, V for 8 Cameras, G Walk, B RX100, C Car Smash)
     // roam.js may handle the key first and close the shop, so note its state in the capture phase, before any handler runs
     let shopWasOpen = false;
@@ -635,6 +600,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') { if (onPause) onPause(); else stop(); return; }
       if ((e.key === 'r' || e.key === 'R') && !e.repeat) { nextRadio(); return; }
       if ((e.key === 'v' || e.key === 'V') && !e.repeat) { cycleCam(); return; }
+      if ((e.key === 'h' || e.key === 'H') && (carMode || roam.mode === 'moto' || roam.mode === 'auto')) { hearing.honk(); return; }
       if ((e.key === 'b' || e.key === 'B') && !e.repeat) { exitCarMode('moto'); return; }
       if ((e.key === 'g' || e.key === 'G') && !e.repeat) {
         if (carMode) exitCarMode(null);
@@ -655,8 +621,9 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     domCanvas.addEventListener('pointerdown', (e) => {
       if (active && !sound.started) { sound.start(); sound.started = true; }
     });
+    hearing.join(roam, world, crash);
     // the throttle button of the bikes, cars and the tank counts as pushing the stick forwards
-    { const read = roam.entrees.bind(roam); roam.entrees = () => { const e = read(); if (pad.gas && ['moto', 'auto', 'tank'].includes(roam.mode)) e.av = 1; return gait.filter(e); }; gait = createGait(roam); roam.gait = gait;
+    { const read = roam.entrees.bind(roam); roam.entrees = () => { const e = read(); if (pad.gas && ['moto', 'auto', 'tank'].includes(roam.mode)) e.av = 1; return gait.filter(e); }; gait = createGait(roam); roam.gait = gait; createChase(roam);
       // steps are heard when a foot really comes down, not every so many metres
       const say = roam.fx.bind(roam); roam.fx = (f, o) => (gait.on && (f === 'pas' || f === 'pas_terre') && o && (o.gain === 0.42 || o.gain === 0.26) && actorRenderer.stepping() ? null : say(f, o)); }
 
@@ -679,7 +646,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     brk.clear();
     if (getProps) brk.setProps(getProps());
     if (getWorldBreakables) brk.setWorld(getWorldBreakables());
-    brkLast.car = brkLast.moto = brkLast.auto = null;
+    solidify(true); brkLast.car = brkLast.moto = brkLast.auto = brkLast.tank = null;
     onToggle(true);
   }
 
@@ -687,7 +654,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     if (!active) return;
     active = false;
     hideRoadLife();
-    brk.reset();      // back to the showcase: every prop stands where it was
+    if (mounts) mounts.reset(); brk.reset();      // back to the showcase: every prop stands where it was
     wrecks.clear(); debrisIM.count = 0; if (touch) touch.release(); carCam.heading = null;
     carMode = false;
     controls.enabled = true;
@@ -735,9 +702,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   function nextRadio() {
     if (!sound) return;
     if (!sound.started) { sound.start(); sound.started = true; }
-    musicOff = false;
-    sound.radioOn = true;
-    sound.radioSuivant();
+    hearing.radio.next();
   }
 
   // True 1-to-1 Original Car Mode (roam.actif = false, world.libre = false, 120Hz world.step + crash.step + Score!)
@@ -895,7 +860,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       if (!world.projeter(e.k, vs * kf - uy * kc, vd * kf + ux * kc, vy, choc)) continue;
       if (score && score.casse) score.casse(coureur ? 600 : Math.abs(d) > 21 && !vel ? 400 : 500, coureur ? 'Jogger' : 'Pedestrian');
       p.v *= 0.985;
-      if (hitSnd > 0.06 && sound && sound.play) { hitSnd = 0; try { sound.play('choc_leger_1', { gain: 0.55, rate: 0.72 + hitRnd() * 0.1 }); } catch (err) { /* sound not ready */ } }
+      if (hitSnd > 0.06 && hearing) { hitSnd = 0; hearing.ears.play('fall', { gain: 0.8 }); hearing.ears.play('plastic', { gain: 0.5 }); }
     }
   }
   let facadeCD = 0; const facadeAt = {};
@@ -910,8 +875,15 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       if (quoi === 'tout') world.build(buildT); else if (quoi) world.buildPeople(buildT);
     } catch (e) { if (!buildWarned) { buildWarned = true; console.warn('world rebuild', e); } }
   }
+  // everything that is drawn stops people and cars (solid.js); the heaps and stalls may still be on their way when the game begins
+  let solidD = null, solidDone = {}; const BARE = new URLSearchParams(location.search).has('bare');      // (bare: the original city alone, for blender/solids.mjs)
+  const solidLoad = shapes().then((d) => { solidD = d; }, (e) => console.warn('solid', e.message));
+  function solidify(fresh = false) {
+    if (!roam || !solidD || !getSolid || BARE) return; const q = getSolid(); if (!solid) { solid = createSolid(roam, solidD, { brk, world, crowd: () => crowd, life: getLife, say: (kind, o, loud) => { if (ears) ears.beast(kind, o, loud); } }); window.__solid = solid; fresh = true; }
+    if (!solidDone.town && q.F && q.W) { solidDone.town = 1; solid.build({ F: q.F, W: q.W }); } if (!solidDone.heaps && q.CL) { solidDone.heaps = 1; solid.build({ CL: q.CL }); } if (fresh) solid.furnish(brk.items().concat(brk.beasts()));
+  }
   function step(dt) {
-    if (!active || !roam || !dt) return;
+    if (!active || !roam || !dt) return; if (!solidDone.heaps || !solidDone.town) solidify();
     const cdt = Math.min(dt, 0.05); // cap dt for rock-solid collision stability
     rebuildWorld(cdt);
     brk.step(cdt);
@@ -960,13 +932,15 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       const pz = tmpAt.z - Math.sin(tmpAt.th) * pd;
       const py = Math.max(0.03, pb ? (pb.y || 0) : 0) + (pb ? 0 : 0.17 * Math.min(1, Math.max(0, (Math.abs(pd) - 7.2) / 0.8)));      // up onto the footpath kerb
       const pyaw = tmpAt.th + (pb ? (pb.yaw || 0) : (world.p.yaw || 0));
-      { const [vx, vz] = brkVel('car', px, pz, cdt), loss = brk.vehicle(px, pz, pyaw, vx, vz, 2.3, 0.95, 'car'); if (loss && !(crash && crash.playerDyn)) world.p.v *= 1 - loss; }
+      { const [vx, vz] = brkVel('car', px, pz, cdt), loss = brk.vehicle(px, pz, pyaw, vx, vz, 2.3, 0.95, 'car'); if (loss && !(crash && crash.playerDyn)) world.p.v *= 1 - loss;
+        // cattle, and heavy things met at a crawl, stop the car here too
+        if (solid && !(crash && crash.playerDyn) && py < 1) { const q = solid.smash(px, pz, pyaw, world.p.v, cdt); if (q) { const c = Math.cos(tmpAt.th), n = Math.sin(tmpAt.th), v = world.p.v; world.p.s += q.dx * n + q.dz * c; world.p.d += q.dx * c - q.dz * n; if (q.head * v > 2.5 && sound && sound.pret) sound.play(v > 12 ? 'choc_fort_1' : 'choc_moyen_1', { gain: Math.min(0.9, 0.3 + v * 0.03) }); if (q.head > 0.3) { camShake = Math.max(camShake, Math.min(0.4, v * 0.015)); world.p.v *= 1 - 0.85 * q.head; } } } }
       const ppitch = pb ? (pb.pitch || 0) : (world.p.pitch || 0);
       const proll = pb ? (pb.roll || 0) : (world.p.roll || 0);
 
       actorRenderer.resetFrame(cdt);
       drawRoadLife();
-      if (rxMesh) for (const m of rxMesh.meshes) m.visible = false;
+      if (rxMesh) for (const m of rxMesh.meshes) m.visible = false; if (mounts) mounts.frame(cdt, true);
       if (carMode) {
         // Player car volumetric FBM engine fire, billowing dark smoke & explosion in Car Mode!
         const pbDamaged = pb && (pb.feu > 0.04 || pb.explose || (pb.dm && (pb.dm.front > 0.14 || pb.dm.roof > 0.08)));
@@ -1053,11 +1027,12 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
         if (crash) crash.step(h);
         const wx = roam.j.x, wz = roam.j.z; gait.before(h); roam.step(h); if (roam.mode === 'pied') gait.after(h, wx, wz);
       }
+      if (solid) solid.step(cdt);
       if (!crowd) { crowd = createCrowd(roam, brk.items, getFolk()); crowd.same = actorRenderer.same; window.__crowd = crowd; } if (crowdSize) { crowd.max = crowdSize.max; crowd.R = crowdSize.R; } crowd.step(cdt);
       // torn-off parts, engine fires and their fuses go on while the hero is on foot or riding, as in the original's main loop
       if (crash && crash.frame) { crash.scaleDt(cdt); try { crash.frame(cdt, cdt, crashCam()); } catch (e) { if (!crashFrameWarned) { crashFrameWarned = true; console.warn('crash.frame', e); } } if (crashCamRef.shake > 0) { camShake = Math.max(camShake, Math.min(0.5, crashCamRef.shake * 0.6)); crashCamRef.shake = 0; } }
       // the RX100 and the roam car knock street furniture over too
-      for (const [slot, v, hl, hw] of [['moto', roam.mode === 'moto' && roam.moto, 1.0, 0.4], ['auto', roam.mode === 'auto' && roam.auto, 2.3, 0.95]]) {
+      for (const [slot, v, hl, hw] of [['moto', roam.mode === 'moto' && roam.moto, 1.0, 0.4], ['auto', roam.mode === 'auto' && roam.auto, 2.3, 0.95], ['tank', forces && forces.tank && (roam.mode === 'tank' || Math.hypot(forces.tank.x - roam.j.x, forces.tank.z - roam.j.z) < 70) && forces.tank, 3.4, 1.75]]) {
         if (!v) { brkLast[slot] = null; continue; }
         const [vx, vz] = brkVel(slot, v.x, v.z, cdt), loss = brk.vehicle(v.x, v.z, v.th, vx, vz, hl, hw, slot);
         if (loss && v.v) v.v *= 1 - loss;
@@ -1114,16 +1089,17 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       actorRenderer.resetFrame(cdt);
       const { gens } = roam.scene();
       for (const g of gens) actorRenderer.drawActor(g, roam); if (crowd) crowd.draw(actorRenderer.still); actorRenderer.board();
-      { const st = roam.mode === 'pied' && actorRenderer.step(); if (st) roam.fx(Math.abs((roam.ou || { d: 99 }).d) < 9 ? 'pas' : 'pas_terre', { gain: Math.min(0.44, 0.13 + st * 0.052), rate: 0.9 + Math.random() * 0.2 }); }
+      { const st = roam.mode === 'pied' && actorRenderer.step(); if (st) hearing.step(st); }
       drawRoadLife();
 
       // 4. Sync Player's Yamaha RX100 & Car (with AAA volumetric FBM fire & dark smoke when damaged!)
       smash.frame(roam, cdt); const bent = smash.moto;
+      mounts.frame(cdt);
       if (rxMesh && roam.moto) {
-        for (const m of rxMesh.meshes) m.visible = !bent;
-        rxMesh.set(0, roam.moto.x, (roam.moto.hy || 0) + 0.02, roam.moto.z, roam.moto.th, -roam.moto.penche);
+        const own = mounts.rx || roam.moto; roam.moto.bent = !!bent; for (const m of rxMesh.meshes) m.visible = !(bent && own === roam.moto);
+        rxMesh.set(0, own.x, (own.hy || 0) + (own.fy ?? 0.02), own.z, own.th, -own.penche);
         rxMesh.commit();
-        if ((roam.moto.hp ?? 100) < 45 && smokeTimer > 0.08) {
+        if ((roam.moto.hp ?? 100) < 45 && smokeTimer > 0.08 && !pedals(roam.moto)) {
           if (roam.moto.wrecked) vfx.spawnFire(roam.moto.x, (roam.moto.hy || 0) + 0.5, roam.moto.z, (Math.random() - 0.5) * 0.6, 1.8, (Math.random() - 0.5) * 0.6, 1.4, 0.55);
           vfx.spawnSmoke(roam.moto.x, (roam.moto.hy || 0) + 0.85, roam.moto.z, (Math.random() - 0.5) * 0.8, 2.1, (Math.random() - 0.5) * 0.8, 1.6, 1.4);
         }
@@ -1135,7 +1111,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
         const cb = roam.auto.crashBody;
         const isWreck = !!(roam.auto.wrecked || (cb && (cb.hp <= 0 || cb.explose)));
         const cDummy = new THREE.Object3D();
-        cDummy.position.set(roam.auto.x, (roam.auto.hy || 0) + (isWreck ? 0.0 : 0.03), roam.auto.z);
+        cDummy.position.set(roam.auto.x, (roam.auto.hy || 0) + (roam.auto.fy ?? 0.02) + (isWreck ? -0.02 : 0.01), roam.auto.z);
         cDummy.rotation.set(vo ? (vo.pitch || 0) : (isWreck ? 0.08 : 0), roam.auto.th, vo ? (vo.roll || 0) : (isWreck ? 0.12 : 0), 'YXZ');
         if (isWreck) cDummy.scale.set(1.06, 0.68, 0.78);
         cDummy.updateMatrix();
@@ -1151,7 +1127,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
             }
           }
         }
-        if (smash.any(cb)) { const fl = playerCarMeshes[activeKey], fd = roam.auto; mineQ = { body: cb, fleet: fl, key: 'my-' + activeKey, paint: fl.paintable ? (fd.look && fd.look.paint) || WHITE : null, x: fd.x, y: (fd.hy || 0) + 0.03, z: fd.z, yaw: fd.th, pitch: vo ? vo.pitch || 0 : 0, roll: vo ? vo.roll || 0 : 0, v: fd.v, shed: true, turn: wheelOf(fd, cdt), steer: (fd.braquage || 0) * 0.42, crew: roam.mode === 'auto' ? 1 : 0 }; if (isWreck) cb.suie = Math.min(0.85, (cb.suie || 0) + cdt * 0.4); }
+        if (smash.any(cb)) { const fl = playerCarMeshes[activeKey], fd = roam.auto; mineQ = { body: cb, fleet: fl, key: 'my-' + activeKey, paint: fl.paintable ? (fd.look && fd.look.paint) || WHITE : null, x: fd.x, y: (fd.hy || 0) + (fd.fy ?? 0.02) + 0.01, z: fd.z, yaw: fd.th, pitch: vo ? vo.pitch || 0 : 0, roll: vo ? vo.roll || 0 : 0, v: fd.v, shed: true, turn: wheelOf(fd, cdt), steer: (fd.braquage || 0) * 0.42, crew: roam.mode === 'auto' ? 1 : 0 }; if (isWreck) cb.suie = Math.min(0.85, (cb.suie || 0) + cdt * 0.4); }
         if ((isWreck || (cb && (cb.feu > 0 || cb.hp < 45))) && smokeTimer > 0.07) {
           if (isWreck || (cb && cb.feu > 0)) {
             vfx.spawnFire(roam.auto.x, (roam.auto.hy || 0) + 0.85, roam.auto.z, (Math.random() - 0.5) * 0.9, 2.6, (Math.random() - 0.5) * 0.9, 2.5, 0.65);
@@ -1164,7 +1140,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
 
     // 4b. Sync ALL dynamic crashing/flipping/burning vehicles from crash.bodies in full 3D (with crumple + scorch + fire!)
     const bodyRefs = new Set(), wreckList = []; if (mineQ) { wreckList.push(mineQ); mineQ = null; }
-    { const b = !carMode && smash && smash.moto, m = roam && roam.moto; if (b && m && rxMesh) wreckList.push({ ...b, fleet: rxMesh, key: 'rx', x: m.x, y: (m.hy || 0) + 0.02, z: m.z, yaw: m.th, pitch: 0, roll: -m.penche, v: m.v, shed: true }); }
+    { const b = !carMode && smash && smash.moto, m = roam && roam.moto; if (b && m && rxMesh && !pedals(m)) wreckList.push({ ...b, fleet: m.kind ? mounts.fleetOf(m) : rxMesh, key: m.kind ? 'own-' + m.kind : 'rx', x: m.x, y: (m.hy || 0) + (m.fy ?? 0.02), z: m.z, yaw: m.th, pitch: 0, roll: -m.penche, v: m.v, shed: true }); }
     if (crashWreckFleet && crash && crash.bodies) {
       const dummy = new THREE.Object3D();
       const colTmp = new THREE.Color();
@@ -1422,20 +1398,24 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
 
   // the town living its life behind the title screen: the same traffic and townsfolk as in the game, around the point s of the road
   let ready = false;
-  async function prepare() { await initGame(); await acteurs.charger().catch((e) => console.warn('actors', e)); ready = true; dressAll(); onReady(); }
+  async function prepare() { await initGame(); await solidLoad; await acteurs.charger().catch((e) => console.warn('actors', e)); ready = true; dressAll(); onReady(); }
   function attract(dt, s) {
     if (!ready || active || !dt) return; const cdt = Math.min(dt, 0.05), p = world.p; world.libre = true; p.s = s; p.d = 60; p.v = 0; p.yaw = 0;
     rebuildWorld(cdt); world.stepLibre(cdt); actorRenderer.resetFrame(cdt); wreckQ = []; drawRoadLife(); drawTraffic(cdt, new Set()); wrecks.frame(wreckQ, crash, cdt); actorRenderer.commit(); U.hlOn.value = 0;
   }
 
+  // what the hands and feet are doing to the vehicle, for its engine and tyres
+  function hear(dt) { const k = (...a) => a.some((n) => keys.has(n)), m = roam.manette || { x: 0, y: 0 }, on = !carMode && roam.mode === 'pied', up = (k('w', 'z', 'ArrowUp') ? 1 : 0) + (carMode ? pad.gas : m.y > 0.1 ? m.y : 0) + (pad.gas ? 1 : 0), back = k(' ') || k('s', 'ArrowDown') || pad.brake || (roam.manche && roam._btns && roam._btns.frein.classList.contains('on'));
+    hearing.frame(camera, { mode: carMode ? 'car' : roam.mode, dt, input: { gas: on || back ? 0 : Math.min(1, up), brake: !on && !!back, steer: (k('d', 'ArrowRight') ? 1 : 0) - (k('a', 'ArrowLeft') ? 1 : 0) + (carMode ? pad.steer : m.x || 0), nos: carMode ? k('Shift', 'n') || pad.nos : !!roam.nosActive } }); }
+
   return {
     get actors() { return actorRenderer; },
-    prepare, attract, get ready() { return ready; }, get mode() { return !active ? 'title' : carMode ? 'car' : roam ? roam.mode : ''; }, get roam() { return roam; }, get world() { return world; }, get camera() { return CAM_MODES[camModeIdx]; }, exitCarMode,
+    prepare, attract(dt, s) { attract(dt, s); if (hearing) hearing.frame(camera, { mode: 'title', dt, input: null }); }, get hearing() { return hearing; }, get ready() { return ready; }, get mode() { return !active ? 'title' : carMode ? 'car' : roam ? roam.mode : ''; }, get roam() { return roam; }, get world() { return world; }, get camera() { return CAM_MODES[camModeIdx]; }, exitCarMode,
     // the engine stops only for the pause menu
     keys, get sound() { return sound; }, get smash() { return smashScore; }, get blows() { return smash; }, spawnExplosion, vfx,
     useTouch(act) { touch = createTouch({ canvas: domCanvas, game: this, act }); return touch; },
     unlock() { if (sound && !sound.started) { sound.start(); sound.started = true; } },
-    start, stop, step, cycleCam, setCamMode, nextRadio, enterSmashMode,
+    start, stop, step(dt) { step(dt); if (active && dt) hear(dt); }, cycleCam, setCamMode, nextRadio, enterSmashMode,
     toggle: () => (active ? stop() : start()),
     isActive: () => active,
     getSpeedBlur: () => {

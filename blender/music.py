@@ -1,0 +1,17 @@
+"""The songs of the radio: aaa/assets/music/<key>.mp3 and list.json. They were composed for this game with ACE-Step 1.5 (MIT licence, github.com/ace-step/ACE-Step-1.5)
+from the descriptions in blender/songs.json; this script levels them and writes them out. Run: python blender/music.py <folder with <key>.wav> [kbit/s]"""
+import sys, os, json, re, subprocess
+from concurrent.futures import ThreadPoolExecutor
+SRC, KB = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 112; HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, '..', 'aaa', 'assets', 'music'); os.makedirs(OUT, exist_ok=True)
+SONGS = {'tasha_thunder': ('Tasha Thunder', 'Pusad Road Beats'), 'gulli_boss': ('Gulli Boss', 'Pusad Road Beats'), 'cotton_city': ('Cotton City', 'Pusad Road Beats'), 'nashik_drop': ('Nashik Drop', 'Pusad Road Beats'), 'full_throttle': ('Full Throttle', 'Ghat Section'), 'dust_diesel': ('Dust & Diesel', 'Ghat Section'), 'red_soil_riot': ('Red Soil Riot', 'Ghat Section'), 'neon_highway': ('Neon Highway', 'Tiranga Lights'), 'after_dark': ('After Dark', 'Tiranga Lights'), 'midnight_rickshaw': ('Midnight Rickshaw', 'Tiranga Lights'), 'cutting_chai': ('Cutting Chai', 'The Tapri Trio'), 'monsoon_window': ('Monsoon Window', 'The Tapri Trio'), 'nach_re': ('Nach Re', 'Filmi Toli'), 'rangeela_raat': ('Rangeela Raat', 'Filmi Toli'), 'main_theme': ('Yavatmal', 'Theme'), 'smash_run': ('Smash Run', 'Theme'), 'last_standing': ('Last One Standing', 'Theme')}
+STATIONS = [('Vidarbha Beats', ['tasha_thunder', 'cotton_city', 'nashik_drop', 'gulli_boss']), ('Highway Rock', ['full_throttle', 'dust_diesel', 'red_soil_riot']), ('Filmi Dhamaka', ['nach_re', 'rangeela_raat']), ('Night Drive', ['neon_highway', 'after_dark', 'midnight_rickshaw']), ('Chai Break', ['cutting_chai', 'monsoon_window'])]
+def ff(*a): return subprocess.run(['ffmpeg', '-hide_banner', '-nostdin', '-y', *a], capture_output=True, text=True)
+def one(k):
+    w = os.path.join(SRC, k + '.wav')
+    if not os.path.exists(w): return k, None
+    trim = 'silenceremove=start_periods=1:start_threshold=-50dB,areverse,silenceremove=start_periods=1:start_threshold=-50dB,areverse'; m = ff('-i', w, '-af', trim + ',loudnorm=I=-14:TP=-1.2:LRA=11:print_format=json', '-f', 'null', '-').stderr; j = json.loads(m[m.rindex('{'):m.rindex('}') + 1])
+    o = os.path.join(OUT, k + '.mp3'); r = ff('-i', w, '-af', f"{trim},loudnorm=I=-14:TP=-1.2:LRA=11:measured_I={j['input_i']}:measured_TP={j['input_tp']}:measured_LRA={j['input_lra']}:measured_thresh={j['input_thresh']}:offset={j['target_offset']}:linear=true", '-ar', '44100', '-c:a', 'libmp3lame', '-b:a', f'{KB}k', '-map_metadata', '-1', '-metadata', f'title={SONGS[k][0]}', '-metadata', f'artist={SONGS[k][1]}', o); assert r.returncode == 0, r.stderr[-300:]
+    d = float(re.search(r'[\d.]+', subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', o], capture_output=True, text=True).stdout).group()); return k, round(d, 2)
+with ThreadPoolExecutor(3) as ex: L = {k: s for k, s in ex.map(one, SONGS) if s}
+json.dump({'about': 'made by blender/music.py', 'songs': {k: {'title': SONGS[k][0], 'by': SONGS[k][1], 's': s} for k, s in L.items()}, 'stations': [{'name': n, 'songs': [k for k in q if k in L]} for n, q in STATIONS if any(k in L for k in q)]}, open(os.path.join(OUT, 'list.json'), 'w'), indent=1)
+print(len(L), 'songs', sum(os.path.getsize(os.path.join(OUT, k + '.mp3')) for k in L) // 1024, 'KB')

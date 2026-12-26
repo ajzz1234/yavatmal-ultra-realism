@@ -50,11 +50,8 @@ const compile = (all) => P.compile(all);
 // ---- weather
 const SKIES = Object.keys(WEATHER); let sky = WEATHER[Q.get('sky')] ? Q.get('sky') : store.get('sky', 'Golden hour'); if (!WEATHER[sky]) sky = 'Golden hour';
 async function setSky(name, keep = true) { sky = name; if (keep) store.set('sky', name); mark(); await S.set(name); rainSound(); }
-let wx = null; function rainSound() {      // rain and thunder, made from filtered noise in the game's own audio output
-  const s = game && game.sound, c = s && s.ctx; if (!c) return; const w = WEATHER[sky]; if (!wx) { if (!w.rain) return; const n = c.sampleRate * 3, b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0); let a = 0; for (let i = 0; i < n; i++) { const x = Math.random() * 2 - 1; a = a * 0.72 + x * 0.28; d[i] = a * 0.9 + x * 0.16; } const src = c.createBufferSource(); src.buffer = b; src.loop = true; const f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 420; const g = c.createGain(); g.gain.value = 0; src.connect(f).connect(g).connect(c.destination); src.start(); wx = { g, b }; }
-  wx.g.gain.setTargetAtTime(state === 'game' && !paused && w.rain ? 0.055 * w.rain : 0, c.currentTime, 0.6);
-}
-function thunder() { const c = game && game.sound && game.sound.ctx; if (!c || !wx || state !== 'game') return; const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime + 0.4 + Math.random() * 1.4; s.buffer = wx.b; s.playbackRate.value = 0.35; f.type = 'lowpass'; f.frequency.setValueAtTime(420, t); f.frequency.exponentialRampToValueAtTime(60, t + 3); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.9, t + 0.06); g.gain.exponentialRampToValueAtTime(0.001, t + 3.4); s.connect(f).connect(g).connect(c.destination); s.start(t); s.stop(t + 3.6); }
+function rainSound() { const w = WEATHER[sky], h = game && game.hearing; if (h) h.air = { rain: w.rain || 0, night: w.night || 0 }; }      // what the weather sounds like: hearing.js
+function thunder() { const h = game && game.hearing; if (h && !paused) h.thunder(state === 'game' ? 1 : 0.5); }
 
 // ---- the town filmed for the title screen, and the fixed views of "Look around": [from, to, look at, field of view]
 const REEL = [
@@ -68,6 +65,7 @@ function film(dt) {
 }
 let fly = null; function goView(name) { const v = VIEWS[name]; fly = { p0: camera.position.clone(), t0: controls.target.clone(), p1: new THREE.Vector3(...v[0]), t1: new THREE.Vector3(...v[1]), k: 0 }; for (const b of $('shots').children) b.classList.toggle('on', b.textContent === name); }
 canvas.addEventListener('pointerdown', () => { fly = null; });
+for (const e of ['pointerup', 'keydown']) addEventListener(e, () => { if (game && game.ready && state === 'title') game.unlock(); }, { passive: true });      // the first touch on the title screen starts its music
 
 // ---- states
 function go(next) { body.classList.remove('loading', 'title', 'tour', 'menu', 'game'); state = next; body.classList.add(next); if (next !== 'title') $('fade').classList.remove('on'); }
@@ -86,7 +84,7 @@ function menu(on, tab) {
 }
 function showTab(t) { for (const e of document.querySelectorAll('.tab')) e.classList.toggle('on', e.dataset.for === t); for (const b of document.querySelectorAll('#menu nav button')) b.classList.toggle('on', b.dataset.tab === t); if (t === 'map' && big) { const m = me(); big.centre(m.x, m.z); } if (t === 'jobs') listJobs(); }
 const ACT = {
-  title: toTitle, resume: () => menu(false), pause: () => menu(true), settings: () => menu(true, 'settings'), quit: () => { menu(false); jobs.stop(); toTitle(); }, smash: () => play(true), cam: () => game.cycleCam(), sky: () => setSky(SKIES[(SKIES.indexOf(sky) + 1) % SKIES.length]),
+  title: toTitle, resume: () => menu(false), pause: () => menu(true), settings: () => menu(true, 'settings'), quit: () => { menu(false); jobs.stop(); toTitle(); }, smash: () => play(true), cam: () => game.cycleCam(), radio: () => game.nextRadio(), sky: () => setSky(SKIES[(SKIES.indexOf(sky) + 1) % SKIES.length]),
   mode: async () => { menu(false); if (game.mode === 'car') await game.exitCarMode(null); else { await game.enterSmashMode(); if (TOUCH) coach(true); } F.refresh(); },
   tour: () => { go('tour'); controls.enabled = true; goView('B. C. Mor Marg'); fly.k = 1; fly.p0 = fly.p1; fly.t0 = fly.t1; camera.fov = 50; camera.updateProjectionMatrix(); },
 };
@@ -103,7 +101,8 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && sta
 
 // ---- settings
 function opts(id, list, now, pick) { const o = $(id); if (!o.children.length) for (const n of list) { const b = document.createElement('button'); b.textContent = n; b.dataset.v = n; b.onclick = () => pick(n); o.append(b); } for (const b of o.children) b.classList.toggle('on', b.dataset.v === now()); }
-function mark() { opts('sky-menu', SKIES, () => sky, setSky); opts('gfx', ['Auto', ...ORDER], () => (auto ? 'Auto' : tier), (n) => { store.set('gfx', n); auto = n === 'Auto'; DYN.k = 1; DYN.bad = 9; fit.reset(); setTier(auto ? firstTier('ytl.fit', true) : n); mark(); }); $('touch-btn').textContent = body.classList.contains('touch-ui') ? 'Hide' : 'Show'; $('touch-btn').classList.toggle('on', body.classList.contains('touch-ui')); }
+const LOUD = { Off: 0, Low: 0.35, Medium: 0.65, High: 1 }; function loud() { const h = game && game.hearing, v = (k) => LOUD[store.get('ytl.' + k, 'High')] ?? 1; if (h) h.ears.volume(v('fx'), v('music')); }
+function mark() { opts('sky-menu', SKIES, () => sky, setSky); opts('gfx', ['Auto', ...ORDER], () => (auto ? 'Auto' : tier), (n) => { store.set('gfx', n); auto = n === 'Auto'; DYN.k = 1; DYN.bad = 9; fit.reset(); setTier(auto ? firstTier('ytl.fit', true) : n); mark(); }); for (const [id, k] of [['vol-music', 'music'], ['vol-fx', 'fx']]) opts(id, Object.keys(LOUD), () => store.get('ytl.' + k, 'High'), (n) => { store.set('ytl.' + k, n); loud(); mark(); }); $('touch-btn').textContent = body.classList.contains('touch-ui') ? 'Hide' : 'Show'; $('touch-btn').classList.toggle('on', body.classList.contains('touch-ui')); }
 $('touch-btn').onclick = () => { body.classList.toggle('touch-ui'); mark(); };
 const KEYS = [['W A S D', 'Walk, drive, fly'], ['Mouse', 'Look around. Click to hit or shoot'], ['Shift', 'Run. Nitro in a vehicle'], ['Space', 'Jump, climb a wall. Brake or bail out'], ['F', 'Ride, drive, steal, climb a ladder, board'], ['J / K', 'Punch, shoot / kick, rocket'], ['E', 'Shakti Armoury, at the shop'], ['1–5, U', 'Switch weapon'], ['C', 'Sit down or stand up'], ['X', 'Drop the bat or the jetpack'], ['B / G', 'Call the RX100 / get off'], ['V', 'Camera, eight of them'], ['T', 'Weather'], ['R', 'Radio'], ['M', 'Map'], ['Esc', 'Menu']]; const THUMBS = [['Left thumb', 'Walk, drive, fly: put it down anywhere on the left'], ['Right side', 'Drag to look round, two fingers zoom'], ['PUNCH, KICK', 'With a weapon in hand they shoot or strike. Keep the finger down and drag to aim'], ['USE', 'Ride, drive, steal, climb a ladder, open the shop'], ['RUN', 'On and off'], ['JUMP', 'Also climbs a wall'], ['BIKE', 'Calls the RX100'], ['ARMS, DROP', 'Next weapon, put the bat or jetpack down'], ['SIT', 'On steps and benches'], ['GAS, BRAKE', 'Or push the stick up and down'], ['NOS, EXIT', 'Nitro, get out'], ['Top right', 'Camera, weather, menu']];
 $('keys').innerHTML = (TOUCH ? THUMBS : KEYS).map(([k, t]) => `<div><dt>${k}</dt><dd>${t}</dd></div>`).join('');
@@ -112,7 +111,7 @@ function listJobs() { const d = jobs.done, a = jobs.active; $('jobs').innerHTML 
 
 // ---- what the player reads
 let bigT = 0; const ui = {
-  big(a, b, ok) { const e = $('big'); e.children[0].textContent = a; e.children[1].textContent = b; e.classList.toggle('bad', ok === false); e.classList.add('on'); clearTimeout(bigT); bigT = setTimeout(() => e.classList.remove('on'), 3400); if (ok !== null) ui.ping(ok ? 1 : 0.6); },
+  big(a, b, ok) { const e = $('big'); e.children[0].textContent = a; e.children[1].textContent = b; e.classList.toggle('bad', ok === false); e.classList.add('on'); clearTimeout(bigT); bigT = setTimeout(() => e.classList.remove('on'), 3400); if (ok !== null && game.hearing) game.hearing.win(ok); },
   ping(r = 1.25) { const s = game.sound; if (s && s.pret) s.play('carillon', { gain: 0.35, rate: r }); },
   task(line, p, t) { const e = $('task'); if (!line) { e.classList.remove('on'); return; } e.classList.add('on'); const [a, b, c] = e.children, x = `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`; if (a.textContent !== line) a.textContent = line; if (b.textContent !== p) b.textContent = p; if (c.textContent !== x) c.textContent = x; e.classList.toggle('hurry', t < 15); },
 };
@@ -151,14 +150,14 @@ async function main() {
   const pv = new Promise((r) => setTimeout(() => { ville = new Ville(gl, { shadowSize: 256 }); prog.add(0.12); r(); }, 30));
   [W, S] = await Promise.all([buildWorld(scene, (v) => prog.add(v * 0.36), T.lvl > 0), buildSky(scene, renderer), pv]); F = await buildFlora(scene, W.bush, (v) => prog.add(v * 0.2)); DUST = buildDust(scene); buildClutter(scene, W).then((v) => { CL = v; }, (e) => console.warn('clutter', e.message)); P = buildPost(renderer, scene, camera); P.rebuild(T.lvl); F.shadows(T.leaf); S.sun.shadow.autoUpdate = T.every === 1; S.onBolt(thunder); await S.set(sky); prog.add(0.12); size(); town();
   game = createGameBridge(scene, camera, controls, canvas, {
-    getSharedVille: () => ({ ville, gl, ville3d: { applyDestroyZone: (x, z, r) => addRuin(x, z, r), breakables: W.breakables } }), getProps: () => PROP_LIST, getFolk: () => W.man.folk || [], crowdSize, getWorldBreakables: () => ({ trees: F.items, palms: null, ville: W.breakables }), minimap, onPause: () => menu(true), dressAll: () => dress(scene),
+    getSharedVille: () => ({ ville, gl, ville3d: { applyDestroyZone: (x, z, r) => addRuin(x, z, r), breakables: W.breakables } }), getProps: () => PROP_LIST, getFolk: () => W.man.folk || [], getSolid: () => ({ CL, F, W }), getLife: () => life, crowdSize, getWorldBreakables: () => ({ trees: F.items, palms: null, ville: W.breakables }), minimap, onPause: () => menu(true), dressAll: () => dress(scene),
     onToggle: (on) => { if (!on) { clearRuins(); body.classList.remove('drive', 'heli'); F.refresh(); if (props) props.dirty(); P.hurt.value = 0; } },
   });
   jobs = buildJobs(scene, game, ui); big = bigMap($('bigmap'), () => ({ me: state === 'game' ? me() : null, goals: jobs.goals, pick: (x, z) => { const w = jobs.way; jobs.way = w && Math.hypot(w.x - x, w.z - z) < 14 ? null : { x, z }; } }));
   film(0); draw(0.016); prog.add(0.05); await compile(false); draw(0.016); await fit.settle(); draw(0.016); prog.add(1); mark(); go(Q.get('state') === 'tour' ? 'tour' : 'title'); renderer.setAnimationLoop(frame); requestAnimationFrame(() => requestAnimationFrame(() => $('load').classList.add('done')));
   window.__t = { shown: performance.now() };
   // the people, vehicles, street scenes and sounds arrive behind the title
-  props = await buildProps(scene, RICH ? 1 : 0.7, W.man.spots).catch((e) => { console.warn('props', e); return null; }); buildLife(scene, TOUCH).then((v) => { life = v; }, (e) => console.warn('life', e.message)); window.__t.props = performance.now(); await game.prepare(); window.__touch = game.useTouch(ACT); window.__t.game = performance.now(); await compile(true); window.__t.ready = performance.now();
+  props = await buildProps(scene, RICH ? 1 : 0.7, W.man.spots).catch((e) => { console.warn('props', e); return null; }); buildLife(scene, TOUCH).then((v) => { life = v; }, (e) => console.warn('life', e.message)); window.__t.props = performance.now(); await game.prepare(); loud(); rainSound(); window.__touch = game.useTouch(ACT); window.__t.game = performance.now(); await compile(true); window.__t.ready = performance.now();
   for (const b of document.querySelectorAll('#title button')) b.disabled = false; window.__ready = true; up(); if (Q.get('play') === '1') play(false); if (Q.get('play') === 'smash') play(true);
 }
 Object.assign(window, { __a: { THREE, scene, camera, renderer, U, TIERS, DYN, setTier, setSky, play, menu, showTab, toTitle, addRuin, get W() { return W; }, get F() { return F; }, get CL() { return CL; }, get life() { return life; }, get S() { return S; }, get P() { return P; }, get props() { return props; }, get game() { return game; }, get jobs() { return jobs; }, get state() { return state; }, get tier() { return tier; }, controls, goView, ACT, draw, frame } });

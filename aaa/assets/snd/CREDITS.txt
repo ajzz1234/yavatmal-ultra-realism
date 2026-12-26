@@ -1,0 +1,117 @@
+Sounds of the bank: public domain (CC0 1.0) recordings from freesound.org as collected in the FSD50K dataset. Thank you to their authors.
+Engines at speed, lorry horns, ricochets and the interface are computed by blender/sounds.py.
+
+freesound.org/s/49512  357Mag.wav  by Jon285
+freesound.org/s/54909  Bus Motor/Engine Sound Loop  by qubodup
+freesound.org/s/54973  crow1.wav  by davidworksonline
+freesound.org/s/63524  money5.wav  by florian_reinke
+freesound.org/s/66586  car_horn-2x.mp3  by zerolagtime
+freesound.org/s/67576  m240h_machine_gun_burst_recorded_behind_glass_4.flac  by qubodup
+freesound.org/s/67585  machine_gun_shot_1.flac  by qubodup
+freesound.org/s/74892  lightning strike.wav  by parnellij
+freesound.org/s/78970  Bikebell2.wav  by RoofDog
+freesound.org/s/104003  Wood_Metal_Chain_Smash_Hall.aif  by RutgerMuller
+freesound.org/s/104026  Tires Squeaking.aif  by RutgerMuller
+freesound.org/s/136727  INDUSTHIT003  by mitchelk
+freesound.org/s/149177  shot and reload  by deathnsorrow
+freesound.org/s/152657  Wheel Spin on Gravel.wav  by alexftw123
+freesound.org/s/160355  Air Defense Artillery Avenger Training .50cal (tH4YBTw8vk8).flac  by qubodup
+freesound.org/s/162397  M16 Single Shot 2.flac  by qubodup
+freesound.org/s/162398  M16 Single Shot 1.flac  by qubodup
+freesound.org/s/162403  M16 Single Shot 5.flac  by qubodup
+freesound.org/s/162455  Cannonball.mp3  by Kastenfrosch
+freesound.org/s/163364  breaking_small_window.wav  by MikaF
+freesound.org/s/164219  Thud_metallic_2.wav  by Adam_N
+freesound.org/s/164220  Thud_metallic_1.wav  by Adam_N
+freesound.org/s/164472  Crack of branch 3.wav  by Adam_N
+freesound.org/s/166509  concrete footstep 1  by Yoyodaman234
+freesound.org/s/166510  dirt/gravel footstep 2  by Yoyodaman234
+freesound.org/s/168709  Bell Ring  by qubodup
+freesound.org/s/182790  Sniper Fire.flac  by qubodup
+freesound.org/s/184412  OH-58 Helicopter Loop.flac  by qubodup
+freesound.org/s/184418  Shotgun Shots.flac  by qubodup
+freesound.org/s/186935  engine_idle_loop.wav  by ReadeOnly
+freesound.org/s/187678  Helicopter Loop.flac  by qubodup
+freesound.org/s/187767  Cannon Shot  by qubodup
+freesound.org/s/188182  Goat Sound 2.wav  by Erokia
+freesound.org/s/198496  thunder.flac  by Prankoys
+freesound.org/s/199906  Breaking Glass Stereo  by GN2013
+freesound.org/s/200333  Baby goat bleating  by jsbarrett
+freesound.org/s/209772  Metal Boom  by Johnnyfarmer
+freesound.org/s/214336  Breaking a Vase (remix)  by zerolagtime
+freesound.org/s/217805  9mm short reverb.wav  by gattoangus
+freesound.org/s/221639  Mumbai (Bombay) Street Sounds, Traffic  by dafiles
+freesound.org/s/223154  dirt/gravel footstep 3  by Yoyodaman234
+freesound.org/s/233127  Cow - Moo 4 - 96kHz.wav  by JarredGibb
+freesound.org/s/233128  Cow - Moo 3 - 96kHz.wav  by JarredGibb
+freesound.org/s/233130  Cow - Moo 1 - 96kHz.wav  by JarredGibb
+freesound.org/s/233133  Cow - Moo 6 - 96kHz.wav  by JarredGibb
+freesound.org/s/242815  car door opening and closing 002.WAV  by noellewis700
+freesound.org/s/245372  HQ Explosion  by Quaker540
+freesound.org/s/249873  CRASH!.wav  by reddagger
+freesound.org/s/253763  thunder.wav  by ullsokk
+freesound.org/s/254678  Car Horn Beeps.mp3  by hsaunier10
+freesound.org/s/257938  Tin Pan Hit.wav  by Kane53126
+freesound.org/s/259559  knife stabs.wav  by nicktermer
+freesound.org/s/266105  shotgun.wav  by Marregheriti
+freesound.org/s/267341  Bullet hit  by coolguy244e
+freesound.org/s/271626  2HinduTemplesBells1.wav  by LoopUdu
+freesound.org/s/273647  Glass Bottle Shatter.wav  by qyxs
+freesound.org/s/274962  350cc  bike firing.mp3  by rsn267
+freesound.org/s/278138  MetalScrapeLoop2.wav  by warrenXG
+freesound.org/s/322130  camry horn.wav  by vacuumfan7072
+freesound.org/s/328729  Dog_Bark.wav  by ivolipa
+freesound.org/s/329760  Heavy Rain  by maksinkster
+freesound.org/s/337233  bullet shells - single - consolidated.wav  by Anthousai
+freesound.org/s/346537  Perdition 1911 Pistol  by nioczkus
+freesound.org/s/346692  Body fall_04.wav  by Adam_N
+freesound.org/s/346693  Body fall_03.wav  by Adam_N
+freesound.org/s/346694  Body fall_02.wav  by Adam_N
+freesound.org/s/346695  Body fall_01.wav  by Adam_N
+freesound.org/s/346905  Revolver calibre 38 - dois disparos  by reishugo
+freesound.org/s/349264  Clatter wood_03.wav  by Adam_N
+freesound.org/s/353799  Footsteps_6_Dirt_shoe.wav  by monte32
+freesound.org/s/353928  Explosion  by frolickingdp1
+freesound.org/s/364662  Dog Bark.wav  by TOC1
+freesound.org/s/366088  Huge Explosion Part 2 - Impact  by benjaminharveydesign
+freesound.org/s/367622  Explosion with Debris.wav  by FxKid2
+freesound.org/s/367624  Crash.wav  by FxKid2
+freesound.org/s/368805  Gunshot open area .wav  by BlacklightKabuki
+freesound.org/s/371091  glass break 4.wav  by mccormick_iain
+freesound.org/s/371093  glass break 2.wav  by mccormick_iain
+freesound.org/s/371216  Cock a doodle doo.wav  by Mrthenoronha
+freesound.org/s/371440  Single Pistol Gunshot 2.wav  by morganpurkis
+freesound.org/s/371786  G8_breaking window.mp3  by Iamgiorgio
+freesound.org/s/378338  13FMikovaA_ jawa tůrování 2.wav  by 13FPanska_Mikova_Adela
+freesound.org/s/378339  13FMikovaA_jawa volnoběh.wav  by 13FPanska_Mikova_Adela
+freesound.org/s/379034  Klakson.wav  by 13FPanska_Stewart_Gerron
+freesound.org/s/379916  Open & Close Car Door in Large Shed.wav  by theneedle.tv
+freesound.org/s/380941  wind in bushes edited.wav  by mricken1
+freesound.org/s/386224  Wood - Chopping 1 snappy  by ldezem
+freesound.org/s/386792  engine_idle_loop_2.wav  by RichieMcMullen
+freesound.org/s/387924  Fire -massive no cracking.wav  by Aegersum
+freesound.org/s/388080  aprilia.wav  by monotraum
+freesound.org/s/389690  Small Knife Whoosh.wav  by meggiepie
+freesound.org/s/391328  Single Pistol Gunshot 4.wav  by morganpurkis
+freesound.org/s/391841  crows squawking  by LimitSnap_Creations
+freesound.org/s/391952  swing  by ssierra1202
+freesound.org/s/395207  cricketsDSC741.wav  by AGC66
+freesound.org/s/395264  Sword Movement Single 3  by deleted_user_6479820
+freesound.org/s/395265  Sword Movement Single 2  by deleted_user_6479820
+freesound.org/s/395789  Darkscape 1911 A1  by nioczkus
+freesound.org/s/398778  footsteps - gravel 01.wav  by Anthousai
+freesound.org/s/398981  soda - can - crunch 04.wav  by Anthousai
+freesound.org/s/398982  soda - can - crunch 03.wav  by Anthousai
+freesound.org/s/404472  walking on wet road.wav  by Ethanred1
+freesound.org/s/405062  truck throaty slow start ignition with difficulty.flac  by kyles
+freesound.org/s/410135  car start muffler 2  by soundman9826
+freesound.org/s/410140  car start muffler  by soundman9826
+freesound.org/s/413292  Fist Hitting Hand  by Timmeh515
+freesound.org/s/420356  Crash.wav  by Eponn
+freesound.org/s/421134  Footstep_Metal_1.wav  by GiocoSound
+freesound.org/s/422687  footsteps on metal floor.wav  by niamhd00145229
+freesound.org/s/422756  Footsteps_Stone_2.wav  by KieranKeegan
+freesound.org/s/422762  Footsteps_Stone_4.wav  by KieranKeegan
+freesound.org/s/427390  Plastic Trash Can  by zembacraftworks
+freesound.org/s/431902  Footsteps on concrete  by callumgrgbrrgbrvb
+freesound.org/s/432366  Ar15-Real Recording.wav  by SuperPhat

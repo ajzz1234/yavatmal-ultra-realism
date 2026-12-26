@@ -10,7 +10,7 @@ export function createTouch({ canvas, game, act }) {
   const claim = (el) => el.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });      // no double-tap zoom, no magnifier, no late mouse click
 
   // ---- the car's own stick and pedals (Smash run)
-  const wheel = mk('drive-zone', ''), stick = mk('drive-stick', '<i></i>'), knob = stick.firstChild, pedals = mk('drive-btns', '<button data-d="gas">GAS</button><button data-d="brake">BRAKE</button><button data-d="nos">NOS</button><button data-d="exit">EXIT</button>');
+  const wheel = mk('drive-zone', ''), stick = mk('drive-stick', '<i></i>'), knob = stick.firstChild, pedals = mk('drive-btns', '<button data-d="gas">GAS</button><button data-d="brake">BRAKE</button><button data-d="nos">NOS</button><button data-d="exit">EXIT</button><button data-d="horn">HORN</button>');
   const held = new Map(), swipe = new Map(); let thumb = null;      // held: finger → pedal, swipe: fingers driving on the picture itself, as in the original
   const sum = () => {
     const on = (n) => [...held.values()].some((b) => b.dataset.d === n || b.dataset.a === n), S = [...swipe.values()], car = sliding(); let steer = 0, gas = on('gas') ? 1 : 0, brake = on('brake') ? 1 : 0;
@@ -22,11 +22,11 @@ export function createTouch({ canvas, game, act }) {
   const rest = () => { thumb = null; stick.classList.remove('actif'); stick.style.left = stick.style.top = stick.style.bottom = knob.style.transform = ''; };
   const steerTo = (e) => { const R = 56; thumb.x = clamp((e.clientX - thumb.ox) / R, -1, 1); thumb.y = -clamp((e.clientY - thumb.oy) / R, -1, 1); knob.style.transform = `translate(${thumb.x * 38}px, ${-thumb.y * 38}px)`; };
   wheel.addEventListener('pointerdown', (e) => { if (thumb) return; e.preventDefault(); thumb = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 }; stick.classList.add('actif'); stick.style.left = e.clientX - 56 + 'px'; stick.style.top = e.clientY - 56 + 'px'; stick.style.bottom = 'auto'; sum(); });
-  const pedal = (b) => b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (b.dataset.d === 'exit') { act.mode(); return; } held.set(e.pointerId, b); b.classList.add('on'); sum(); });
+  const pedal = (b) => b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (b.dataset.d === 'exit') { act.mode(); return; } if (b.dataset.d === 'horn' || b.dataset.a === 'horn') { game.hearing.honk(); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 160); return; } held.set(e.pointerId, b); b.classList.add('on'); sum(); });
   for (const b of pedals.children) pedal(b);
 
   // ---- two more buttons beside the original ones: the throttle of any vehicle, and the bike that comes when it is called
-  const extra = (a, t) => { const b = document.createElement('button'); b.dataset.a = a; b.textContent = t; manche.querySelector('.btns').append(b); return b; }, gas = extra('gas', 'GAS'), bike = extra('bike', 'BIKE'); pedal(gas); bike.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (!bike.hidden) game.exitCarMode('moto'); });
+  const extra = (a, t) => { const b = document.createElement('button'); b.dataset.a = a; b.textContent = t; manche.querySelector('.btns').append(b); return b; }, gas = extra('gas', 'GAS'), bike = extra('bike', 'BIKE'), horn = extra('horn', 'HORN'); pedal(gas); pedal(horn); bike.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (!bike.hidden) game.exitCarMode('moto'); });
 
   // ---- the picture: drive on it in the car, look round everywhere else; a second finger zooms
   const eyes = new Map(); let gap = 0, drag = null; const spread = () => { const [a, b] = [...eyes.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
@@ -70,7 +70,7 @@ export function createTouch({ canvas, game, act }) {
     const m = roam.mode, foot = m === 'pied'; if (m !== mode) { mode = m; if (m !== 'pied' && roam.courir) { roam.courir = false; B.courir.classList.remove('on'); } for (const k of ['nos', 'frein']) if (![...down.values()].includes(B[k])) B[k].classList.remove('on'); }
     if (roam.grimpe) { const off = () => { roam.grimpe = null; if (roam.j) roam.j.vy = 0; }; roam.inviteAction = off; if (roam.manette.y < -.6) off(); }
     if (!body.classList.contains('touch-ui')) return;
-    const wheels = m === 'moto' || m === 'auto' || m === 'tank'; gas.style.display = wheels ? '' : 'none'; B.monter.style.display = foot ? '' : 'none'; const a = roam.j, far = foot && a && !jetty() && !roam.grimpe && !roam.escalade && !roam.assis && !roam.message && (roam.moto.wrecked || Math.hypot(roam.moto.x - a.x, roam.moto.z - a.z) > 7); bike.style.display = far ? '' : 'none';
+    const wheels = m === 'moto' || m === 'auto' || m === 'tank'; gas.style.display = wheels ? '' : 'none'; horn.style.display = wheels && m !== 'tank' ? '' : 'none'; const legs = m === 'moto' && roam.mounts && roam.mounts.legs, w = legs ? 'PEDAL' : 'GAS'; if (gas.textContent !== w) { gas.textContent = w; horn.textContent = legs ? 'BELL' : 'HORN'; } B.monter.style.display = foot ? '' : 'none'; const a = roam.j, far = foot && a && !jetty() && !roam.grimpe && !roam.escalade && !roam.assis && !roam.message && (roam.moto.wrecked || Math.hypot(roam.moto.x - a.x, roam.moto.z - a.z) > 7); bike.style.display = far ? '' : 'none';
     let t = invite.dataset.t || '', say = t, free = true; const n = (t.match(/<kbd>/g) || []).length;
     if (m === 'heli') say = ''; else if (m === 'tank') { const tk = roam.forces.tank; say = `${/LOCKED/.test(t) ? 'Locked on the chopper' : tk && tk.fireCd > 0 ? 'Loading' : 'Cannon ready'}, armour ${Math.round(tk ? tk.hp : 0)}`; free = false; } else if (wheels) { const q = /HP (\d+)%/.exec(t); say = q ? `Condition ${q[1]}%` : ''; free = false; }
     else if (foot && jetty() && t.includes('Drop')) { say = `Jetpack ${Math.ceil(roam.jet.t)} s`; free = false; } else if (n > 1) say = '';

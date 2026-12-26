@@ -1,0 +1,131 @@
+{
+ "about": "made by blender/music.py",
+ "songs": {
+  "tasha_thunder": {
+   "title": "Tasha Thunder",
+   "by": "Pusad Road Beats",
+   "s": 133.28
+  },
+  "gulli_boss": {
+   "title": "Gulli Boss",
+   "by": "Pusad Road Beats",
+   "s": 131.5
+  },
+  "cotton_city": {
+   "title": "Cotton City",
+   "by": "Pusad Road Beats",
+   "s": 133.49
+  },
+  "nashik_drop": {
+   "title": "Nashik Drop",
+   "by": "Pusad Road Beats",
+   "s": 131.63
+  },
+  "full_throttle": {
+   "title": "Full Throttle",
+   "by": "Ghat Section",
+   "s": 131.11
+  },
+  "dust_diesel": {
+   "title": "Dust & Diesel",
+   "by": "Ghat Section",
+   "s": 132.52
+  },
+  "red_soil_riot": {
+   "title": "Red Soil Riot",
+   "by": "Ghat Section",
+   "s": 132.83
+  },
+  "neon_highway": {
+   "title": "Neon Highway",
+   "by": "Tiranga Lights",
+   "s": 131.89
+  },
+  "after_dark": {
+   "title": "After Dark",
+   "by": "Tiranga Lights",
+   "s": 132.39
+  },
+  "midnight_rickshaw": {
+   "title": "Midnight Rickshaw",
+   "by": "Tiranga Lights",
+   "s": 133.28
+  },
+  "cutting_chai": {
+   "title": "Cutting Chai",
+   "by": "The Tapri Trio",
+   "s": 131.97
+  },
+  "monsoon_window": {
+   "title": "Monsoon Window",
+   "by": "The Tapri Trio",
+   "s": 131.87
+  },
+  "nach_re": {
+   "title": "Nach Re",
+   "by": "Filmi Toli",
+   "s": 132.41
+  },
+  "rangeela_raat": {
+   "title": "Rangeela Raat",
+   "by": "Filmi Toli",
+   "s": 132.02
+  },
+  "main_theme": {
+   "title": "Yavatmal",
+   "by": "Theme",
+   "s": 133.36
+  },
+  "smash_run": {
+   "title": "Smash Run",
+   "by": "Theme",
+   "s": 132.96
+  },
+  "last_standing": {
+   "title": "Last One Standing",
+   "by": "Theme",
+   "s": 132.94
+  }
+ },
+ "stations": [
+  {
+   "name": "Vidarbha Beats",
+   "songs": [
+    "tasha_thunder",
+    "cotton_city",
+    "nashik_drop",
+    "gulli_boss"
+   ]
+  },
+  {
+   "name": "Highway Rock",
+   "songs": [
+    "full_throttle",
+    "dust_diesel",
+    "red_soil_riot"
+   ]
+  },
+  {
+   "name": "Filmi Dhamaka",
+   "songs": [
+    "nach_re",
+    "rangeela_raat"
+   ]
+  },
+  {
+   "name": "Night Drive",
+   "songs": [
+    "neon_highway",
+    "after_dark",
+    "midnight_rickshaw"
+   ]
+  },
+  {
+   "name": "Chai Break",
+   "songs": [
+    "cutting_chai",
+    "monsoon_window"
+   ]
+  }
+ ]
+}

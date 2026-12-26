@@ -8,7 +8,8 @@ export const pace = (m, run) => (m < 0.12 ? 0 : run && m > 0.5 ? SPRINT : m < 0.
 /* one step of a body g { v speed, h heading, w turning }: hd the wanted heading, vt the wanted speed */
 export function drive(g, hd, vt, dt, loose = 1) {
   const d = vt > 0 ? wrap(hd - g.h) : 0, a = Math.abs(d), hard = sm(1.1, 2.4, a); let t = vt; if (a > 0.7) t *= 1 - 0.45 * sm(0.7, 1.7, a); if (hard > 0) t = t * (1 - hard) + Math.min(t, g.v > 1.6 ? 0.2 : 0.75) * hard;      // a sharp turn: brake, plant the foot, go
-  const top = 10.5 - 6.4 * sm(0.6, 6.5, g.v), wt = clamp(d * 9, -top, top); g.w += (wt - g.w) * (1 - Math.exp(-dt * 20)); const s = g.w * dt; g.h = wrap(g.h + (a > 0.001 && Math.abs(s) > a && s * d > 0 ? d : s));
+  const top = 7.6 - 3.4 * sm(0.5, 3.2, g.v) - 1.3 * sm(3.4, 7, g.v), wt = clamp(d * 7.5, -top, top); g.w += (wt - g.w) * (1 - Math.exp(-dt * 15));      // (a jogger needs four tenths of a second for a corner, a sprinter takes a wider bend)
+  const s = g.w * dt; g.h = wrap(g.h + (a > 0.001 && Math.abs(s) > a && s * d > 0 ? d : s));
   const up = t > g.v, k = up ? 5.2 : t < 0.1 ? 7.5 : 6, lim = (up ? 9.5 : 15) * dt * loose; g.v = Math.max(0, g.v + clamp((t - g.v) * (1 - Math.exp(-dt * k * loose)), -lim, lim)); if (t === 0 && g.v < 0.12) g.v = 0; return g;
 }
 export function createGait(roam) {
@@ -29,7 +30,7 @@ export function createGait(roam) {
     const v = blow ? g.v / 0.45 : a && !a.air ? g.v / 0.45 : g.v, run = v > 2.95, k = run ? Math.min(1, v / 10.5) : v / 3, X = Math.sin(g.h) * k, Z = Math.cos(g.h) * k; out.av = Math.sin(y) * X + Math.cos(y) * Z; out.cote = -Math.cos(y) * X + Math.sin(y) * Z; out.vite = run; out.nos = e.nos; out.frein = e.frein; if (g.v < 0.02) out.av = out.cote = 0; return out;
   }
   function foe(j) { let b = null; const see = (x, z) => { const dx = x - j.x, dz = z - j.z, d = Math.hypot(dx, dz), a = Math.atan2(dx, dz); if (d < 2.6 && Math.abs(wrap(a - j.th)) < 1.25 && (!b || d < b.d)) b = { d, a }; }; for (const n of roam.pnj) if (n.etat !== 'ko') see(n.x, n.z); return b; }
-  return { g, path, filter, before(d) { dt = d; }, get on() { return on; }, get roll() { return on ? roll : null; },
+  return { g, path, filter, get aim() { return on && vt > 0 ? wrap(hd - g.h) : 0; }, get moving() { return on && (vt > 0 || g.v > 0.4); }, before(d) { dt = d; }, get on() { return on; }, get roll() { return on ? roll : null; },
     // the body faces where it goes; what a wall took away from the speed is gone
     after(d, x, z) { const down = roam.j.y <= (roam.sup || 0) + 0.02; if (on && down && fell < -8.2 && g.v > 2 && !roam.j.action) roll = { t: 0 }; fell = down ? 0 : Math.min(fell, roam.j.vy); if (!on) { roll = null; return; } const j = roam.j; if (!(j.action && !j.action.air) || g.v > 0.1) j.th = g.h; const r = Math.hypot(j.x - x, j.z - z) / Math.max(d, 1e-3); if (r < g.v * 0.7) g.v += (Math.max(r, 0) - g.v) * (1 - Math.exp(-d * 9)); } };
 }

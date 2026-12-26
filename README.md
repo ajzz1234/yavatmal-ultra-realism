@@ -27,6 +27,9 @@ Everything you see is made by the Python scripts in `blender/` (Blender 5.3 as t
 | Script | Makes |
 | --- | --- |
 | `export_world.mjs`, `city.py`, `light.py` | The town, its roads, and the baked sky light and long shadows |
+| `bicycles.py` | the Indian roadster cycle and the cycle rickshaw, in parts that turn |
+| `sounds.py`, `music.py` | the sound bank and the songs of the radio |
+| `solids.mjs` | what is drawn is solid: boxes measured on the real meshes |
 | `kit.py`, `kit_mesh.py`, `kit_pack.py` | 32 shop, home and office fronts, rendered in Cycles |
 | `signs.mjs`, `livery.mjs` | Marathi and English shop boards, bus and rickshaw livery |
 | `trees.py`, `trees_pack.py` | Neem, rain tree, peepal, banyan, palm, hedges |
@@ -62,5 +65,7 @@ python -m http.server 8767
 - Scanned townsfolk (`persos/`): Low Sun by Lovis Odin (used with permission for this project only)
 - Bodies, clothes and hair in `aaa/`: MakeHuman assets (CC0)
 - Motion capture in `aaa/`: the data used in this project was obtained from mocap.cs.cmu.edu; the database was created with funding from NSF EIA-0196217
+- Sounds in `aaa/assets/snd/`: public domain recordings (CC0) from freesound.org as collected in FSD50K, every one listed in `CREDITS.txt` there; engines at speed, lorry horns and the interface are computed (`blender/sounds.py`)
+- Songs in `aaa/assets/music/`: composed for this game with ACE-Step 1.5 (MIT), from the descriptions in `blender/songs.json`
 - Type: Teko and Mukta (SIL Open Font License, see `aaa/assets/fonts/`)
 - Engine: Three.js (MIT)

@@ -40,6 +40,8 @@ const SPEC = {
   tree:      { nom: 'Tree',           m: 2500, vMin: 21.0, pts: 600, perte: 0.40, mat: 'bois', topple: 1, feuilles: 1, heavy: 1 },
   palm:      { nom: 'Palm tree',      m: 900, vMin: 16.0, pts: 400, perte: 0.14, mat: 'bois', topple: 1, feuilles: 1, heavy: 1 },
   pole:      { nom: 'Electric pole',  m: 400, vMin: 5.0, pts: 350, perte: 0.12, mat: 'beton', topple: 1, elec: 1, heavy: 1 },
+  // animals are never knocked over: a cow stops a car, goats and dogs jump aside (solid.js)
+  cow:       { nom: 'Cow',     m: 400, vMin: 999, beast: 1 }, buffalo: { nom: 'Buffalo', m: 600, vMin: 999, beast: 1 }, goat: { nom: 'Goat', m: 30, vMin: 999, beast: 1 }, dog: { nom: 'Dog', m: 18, vMin: 999, beast: 1 },
   sign:      { nom: 'Shop sign',      m: 20,  vMin: 0,   pts: 200, perte: 0,    mat: 'verre', accroche: 1 },
 };
 // chip colours per material
@@ -48,12 +50,12 @@ const CHIPS = {
   toile: [0xc9b79a, 0xd9cdb6, 0x9c8c74], terre: [0xa4532c, 0xb8653a, 0x7f3f22], beton: [0x9a9890, 0xb5b2a8, 0x7d7b74],
   verre: [0xe8e2d4, 0xd8463a, 0x2a6cc8, 0xf2c230], feuilles: [0x3d6b22, 0x527f2c, 0x2f5418, 0x6b8f34],
 };
-const SOUND = { bois: ['choc_leger_2', 0.85], plastique: ['choc_leger_1', 1.25], metal: ['choc_moyen_1', 1.0], toile: ['choc_leger_1', 0.7], terre: ['debris', 1.3], beton: ['choc_moyen_1', 0.75], verre: ['debris', 1.4] };
+const SOUND = { bois: ['wood', 1], plastique: ['plastic', 1], metal: ['tin', 1], toile: ['fall', 1.25], terre: ['pot', 1], beton: ['crash_mid', 0.75], verre: ['glass', 1] }, HEAVY = { bois: ['wood', 0.78], metal: ['crash_mid', 1] };      // names of blender/sounds.py; from 90 kg on it is a crash
 const G = 9.81, MAX_BODIES = 110, MAX_CHIPS = 420, CELL = 6;
 const rnd = Math.random;
 
-export function createBreakables(scene, { onBreak = () => {}, play = () => {}, dust = () => {}, spark = () => {}, onTumble = () => {} } = {}) {
-  let items = [];                   // every breakable thing: { kind, spec, x, y, z, r, gone, hide(), show(), make() }
+export function createBreakables(scene, { onBreak = () => {}, play = () => {}, dust = () => {}, spark = () => {}, onTumble = () => {}, wall = null } = {}) {
+  let beasts = [], items = [];                   // every breakable thing: { kind, spec, x, y, z, r, gone, hide(), show(), make() }
   const grid = new Map();
   const bodies = [];                // falling / lying things
   const pending = [];               // punches and kicks that land a moment after the key press
@@ -76,7 +78,9 @@ export function createBreakables(scene, { onBreak = () => {}, play = () => {}, d
     if (!grid.has(k)) grid.set(k, []);
     grid.get(k).push(it);
   }
-  function clear() { items = []; grid.clear(); }
+  // somebody has put it down elsewhere
+  function moved(it) { for (const [k, L] of grid) { const i = L.indexOf(it); if (i >= 0) { L.splice(i, 1); if (!L.length) grid.delete(k); break; } } const k = key(Math.floor(it.x / CELL), Math.floor(it.z / CELL)); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(it); }
+  function clear() { items = []; beasts = []; grid.clear(); }
   // street props: a slot in a static fleet (makeFleetGLB), drawn near the camera from fleet.stored
   function fleetItem(kind, spec, f, i, x, y, z, yaw, sc = 1) {
     const sz = f.size || [1, 1, 1];
@@ -87,13 +91,13 @@ export function createBreakables(scene, { onBreak = () => {}, play = () => {}, d
       show() { if (f.stored) f.stored[i] = this.stored.slice(); const s = this.stored; f.set(i, s[0], s[1], s[2], s[3], s[4], s[5]); f.commit(); },
       // the fleet's parts as plain meshes, placed as the instance was, relative to (x, y, z)
       parts() {
-        const s = this.stored; dummy.position.set(0, 0, 0); dummy.rotation.set(0, 0, s[4], 'YXZ');      // the yaw goes on the body (q0) dummy.scale.setScalar(s[5]); dummy.updateMatrix();
-        return f.meshes.filter((im) => im.isInstancedMesh && im.geometry).map((im) => ({ geo: im.geometry, mat: im.material, m: dummy.matrix.clone() }));
+        const s = this.stored; dummy.position.set(0, 0, 0); dummy.rotation.set(0, 0, s[4], 'YXZ'); dummy.scale.setScalar(s[5]); dummy.updateMatrix();      // (the yaw goes on the body: q0)
+        return f.meshes.filter((im) => im.isInstancedMesh && im.geometry && !im.userData.far).map((im) => ({ geo: im.geometry, mat: im.material, m: dummy.matrix.clone() }));
       },
     };
   }
   function setProps(list) {
-    for (const p of list || []) { const spec = SPEC[p.name]; if (spec && p.f) add(fleetItem(p.name, spec, p.f, p.i, p.x, p.y, p.z, p.yaw)); }
+    for (const p of list || []) { const spec = SPEC[p.name]; if (!spec || !p.f) continue; const it = fleetItem(p.name, spec, p.f, p.i, p.x, p.y, p.z, p.yaw); if (spec.beast) { it.home = [p.x, p.z]; beasts.push(it); } else add(it); }
   }
   // trees (trees.js: wood + leaves instance slots), palms (a fleet), and the original city's poles and signs (triangles of merged meshes)
   function setWorld({ trees = [], palms = null, ville = [] } = {}) {
@@ -183,9 +187,9 @@ export function createBreakables(scene, { onBreak = () => {}, play = () => {}, d
     p.gone = true;
     p.hide();
     const S = p.spec, sp = Math.hypot(vx, vy, vz);
-    const [snd, rate] = SOUND[S.mat] || SOUND.bois;
-    play(snd, Math.min(0.95, 0.35 + sp * 0.04 + S.m / 600), rate * (0.9 + rnd() * 0.2));
-    if (S.m >= 40) play('debris', 0.25 + Math.min(0.45, S.m / 900), 0.85 + rnd() * 0.3);
+    const [snd, rate] = (S.m >= 90 && HEAVY[S.mat]) || SOUND[S.mat] || SOUND.bois;
+    play(snd, Math.min(0.95, 0.35 + sp * 0.04 + S.m / 600), rate * (0.9 + rnd() * 0.2), p, S, sp);
+    if (S.m >= 40) play('debris', 0.25 + Math.min(0.45, S.m / 900), 0.85 + rnd() * 0.3, p);
     if (S.topple) {
       const len = Math.hypot(vx, vz) || 1, dx = vx / len, dz = vz / len;
       for (let k = 0; k < 10; k++) chip(p.x, p.y + 0.2 + rnd() * 0.8, p.z, dx * 2 + (rnd() - 0.5) * 3, 1 + rnd() * 3, dz * 2 + (rnd() - 0.5) * 3, S.mat, 0.03 + rnd() * 0.06, p.y);
@@ -215,7 +219,7 @@ export function createBreakables(scene, { onBreak = () => {}, play = () => {}, d
       const o = w.tris[k] * 3;
       for (let n = 0; n < 3; n++) spark(a[o], a[o + 1], a[o + 2], (rnd() - 0.5) * 5, 1 + rnd() * 4, (rnd() - 0.5) * 5);
     }
-    play('debris', 0.5, 1.6);
+    const m = w.tris[w.tris.length >> 1] * 3; if (m >= 0) play('glass', 0.6, 1, { x: a[m], y: a[m + 1], z: a[m + 2] });
   }
   function bodyGroup(p, pivotY) {
     const outer = new THREE.Group(), inner = new THREE.Group();
@@ -272,7 +276,7 @@ export function createBreakables(scene, { onBreak = () => {}, play = () => {}, d
       if (speed < S.vMin) {
         if (S.heavy) {      // a trunk or a pole the car can't bring down: it stops the car
           const t = bumped.get(p) || 0, now = performance.now();
-          if (now - t > 700 && speed > 1.5) { bumped.set(p, now); play(S.mat === 'bois' ? 'choc_moyen_1' : 'choc_moyen_1', Math.min(1, 0.4 + speed * 0.05), 0.7); for (let k = 0; k < 6; k++) chip(p.x - fx * p.r, 0.6 + rnd() * 0.6, p.z - fz * p.r, -fx * 2 + (rnd() - 0.5) * 2, 1 + rnd() * 2, -fz * 2 + (rnd() - 0.5) * 2, S.mat, 0.03, p.y); }
+          if (now - t > 700 && speed > 1.5) { bumped.set(p, now); play(S.mat === 'bois' ? 'wood' : 'crash_mid', Math.min(1, 0.4 + speed * 0.05), 0.8, p); for (let k = 0; k < 6; k++) chip(p.x - fx * p.r, 0.6 + rnd() * 0.6, p.z - fz * p.r, -fx * 2 + (rnd() - 0.5) * 2, 1 + rnd() * 2, -fz * 2 + (rnd() - 0.5) * 2, S.mat, 0.03, p.y); }
           loss = Math.max(loss, 0.9);
         }
         continue;
@@ -287,6 +291,13 @@ export function createBreakables(scene, { onBreak = () => {}, play = () => {}, d
     }
     return Math.min(0.9, loss);
   }
+  // what lies on the ground is struck again: it slides and rolls off
+  function wake(b, vx, vz, by = 'car') {
+    if (b.type !== 'tumble') return; const sp = Math.hypot(vx, vz), light = 1 / (1 + b.p.spec.m / 60), k = 0.5 + 0.6 * light, ux = vx / (sp || 1), uz = vz / (sp || 1); if (sp < 0.4 || b.hit > b.t - 0.25) return;
+    b.hit = b.t; b.rest = 0; b.settle = null; b.box = null; b.v.set(vx * k + uz * (rnd() - 0.5) * sp * 0.4, Math.min(5, 0.5 + sp * 0.16) * (0.3 + light), vz * k - ux * (rnd() - 0.5) * sp * 0.4); b.w.set(uz * sp * 0.5 * light, (rnd() - 0.5) * 3, -ux * sp * 0.5 * light); const [snd, rate] = (b.p.spec.m >= 90 && HEAVY[b.p.spec.mat]) || SOUND[b.p.spec.mat] || SOUND.bois; play(snd, Math.min(0.8, 0.2 + sp * 0.04), rate * (0.85 + rnd() * 0.25), b.o.position);
+  }
+  // somebody runs into a chair, a crate, a cone
+  function nudge(p, dx, dz, sp) { const l = 1 / (1 + p.spec.m / 14); return knock(p, dx * sp * 0.55 * (0.5 + l), 0.7 + l * 1.3, dz * sp * 0.55 * (0.5 + l), dz * sp * 0.6, (rnd() - 0.5) * 3, -dx * sp * 0.6, 'walk'); }
   // The car slams into a shop front at (x, z) with speed v (towards the facade): the signs above it come down.
   function facade(x, z, v, nx = 0, nz = 0) {
     if (v < 2.5) return 0;
@@ -343,6 +354,7 @@ export function createBreakables(scene, { onBreak = () => {}, play = () => {}, d
     }
     b.v.y -= G * dt;
     o.position.addScaledVector(b.v, dt);
+    if (wall && b.p.kind !== 'sign') { const r = Math.min(1.7, Math.max(b.half[0], b.half[2]) * 0.75), sp = Math.hypot(b.v.x, b.v.z), q = sp > 0.3 ? wall(o.position.x, o.position.z, r, Math.max(0, o.position.y - b.half[1])) : null; if (q && q.choc) { o.position.x = q.x; o.position.z = q.z; const vn = b.v.x * q.nx + b.v.z * q.nz; if (vn < 0) { b.v.x -= q.nx * vn * 1.35; b.v.z -= q.nz * vn * 1.35; b.w.multiplyScalar(0.7); if (vn < -3) { const [snd, rate] = (b.p.spec.m >= 90 && HEAVY[b.p.spec.mat]) || SOUND[b.p.spec.mat] || SOUND.bois; play(snd, Math.min(0.8, -vn * 0.06), rate * 0.9, o.position); } } } }
     const wl = b.w.length();
     if (wl > 1e-4) { tq.setFromAxisAngle(ax.copy(b.w).divideScalar(wl), wl * dt); o.quaternion.premultiply(tq); }
     const low = o.position.y + lowestCorner(b);
@@ -374,8 +386,8 @@ export function createBreakables(scene, { onBreak = () => {}, play = () => {}, d
       if (!b.bounced) {
         b.bounced = 1;
         const S = b.p.spec, fx = -b.axis.z, fz = b.axis.x;      // direction of the fall
-        play(S.mat === 'beton' ? 'choc_moyen_1' : 'choc_moyen_1', 0.9, S.mat === 'bois' ? 0.55 : 0.75);
-        play('debris', 0.6, 0.7);
+        play(S.mat === 'bois' ? 'wood' : 'crash_big', 1, S.mat === 'bois' ? 0.55 : 0.9, o.position);
+        play('debris', 0.9, 0.75, o.position);
         for (let k = 0; k < 4; k++) { const t = (k + 1) / 5 * b.L; dust(o.position.x + fx * t, b.p.y + 0.3, o.position.z + fz * t, 1.6); }
         const n = S.feuilles ? 26 : 12;
         for (let k = 0; k < n; k++) { const t = (0.35 + rnd() * 0.65) * b.L; chip(o.position.x + fx * t + (rnd() - 0.5) * 2, b.p.y + 0.5 + rnd(), o.position.z + fz * t + (rnd() - 0.5) * 2, (rnd() - 0.5) * 4, 1.5 + rnd() * 3, (rnd() - 0.5) * 4, S.feuilles && rnd() < 0.7 ? 'feuilles' : S.mat, 0.04 + rnd() * 0.06, b.p.y); }
@@ -419,9 +431,10 @@ export function createBreakables(scene, { onBreak = () => {}, play = () => {}, d
     for (const b of bodies) { scene.remove(b.o); disposeBody(b); }
     bodies.length = 0; chips.length = 0; pending.length = 0; chipMesh.count = 0; bumped.clear();
     for (const p of items) if (p.gone) { p.gone = false; p.show(); }
+    for (const p of beasts) if (p.home && (p.x !== p.home[0] || p.z !== p.home[1])) { [p.x, p.z] = p.home; p.stored[0] = p.x; p.stored[1] = p.y; p.stored[2] = p.z; p.show(); }
   }
   return {
-    setProps, setWorld, clear, vehicle, facade, strike, blast, step, reset,
+    near, moved, setProps, setWorld, clear, vehicle, facade, strike, blast, step, reset, wake, nudge, beasts: () => beasts,
     get broken() { return items.filter((p) => p.gone).length; }, get count() { return items.length; }, get bodies() { return bodies; },
     countOf(kind) { return items.filter((p) => p.kind === kind).length; }, items: () => items,
   };

@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, uniform, positionLocal, normalLocal, positionView, normalView, vec3, vec4, float, clamp, smoothstep, exp, sin, abs, sign, min, max, mix, dot, attribute,
-  normalize, cross, dFdx, dFdy, select, varying, materialColor, mx_noise_float, mx_worley_noise_vec2, positionGeometry, normalGeometry, normalWorld,
+  normalize, cross, dFdx, dFdy, select, varying, materialColor, mx_noise_float, mx_worley_noise_vec2, positionGeometry, normalGeometry, normalWorld, step,
 } from 'three/tsl';
 import { repaint } from './fleet.js';
 import { pose, surface, mirrored, pane as film } from './cars.js';
@@ -80,8 +80,8 @@ function damageMaterial(src) {
   // paint: scratched and dulled by the damage, then soot; glass goes dark and crazed
   const soot = uBurn.x, grime = mx_noise_float(positionLocal.mul(3.1)).mul(0.5).add(0.5);
   const scratched = mix(S ? S.color : repaint(materialColor.rgb, uPaint.xyz), vec3(0.42, 0.42, 0.43), clamp(vDmg.mul(grime).mul(1.4), 0, 0.75).mul(S ? S.on.mul(0.9).add(0.1) : 1));
-  // cracked glass: the dark, smooth surfaces above the waistline
-  const lum = dot(materialColor.rgb, vec3(0.2126, 0.7152, 0.0722)), pane = isGlass ? float(1) : car ? float(0) : smoothstep(0.86, 0.94, vQ.y).mul(float(1).sub(smoothstep(0.035, 0.11, lum))).mul(float(1).sub(smoothstep(0.80, 0.92, vNy))), W2 = mx_worley_noise_vec2(positionLocal.mul(21)), W1 = mx_worley_noise_vec2(positionLocal.mul(5.5)), crack = max(smoothstep(0.075, 0.01, W2.y.sub(W2.x)).mul(0.8), smoothstep(0.05, 0.0, W1.y.sub(W1.x))).mul(pane).mul(clamp(uBurn.y.mul(1.3), 0, 1));
+  // cracked glass: the dark, smooth surfaces above the waistline (of a car or a bus: on a rickshaw that is the cloth hood, on a bike the seat and the bars)
+  const lum = dot(materialColor.rgb, vec3(0.2126, 0.7152, 0.0722)), pane = isGlass ? float(1) : car ? float(0) : smoothstep(0.86, 0.94, vQ.y).mul(float(1).sub(smoothstep(0.035, 0.11, lum))).mul(float(1).sub(smoothstep(0.80, 0.92, vNy))).mul(step(1.5, uDim.x)), W2 = mx_worley_noise_vec2(positionLocal.mul(21)), W1 = mx_worley_noise_vec2(positionLocal.mul(5.5)), crack = max(smoothstep(0.075, 0.01, W2.y.sub(W2.x)).mul(0.8), smoothstep(0.05, 0.0, W1.y.sub(W1.x))).mul(pane).mul(clamp(uBurn.y.mul(1.3), 0, 1));
   const broken = mix(scratched, vec3(0.62, 0.66, 0.68), crack);
   // burnt metal: black, going to rust and grey ash in patches
   const ash = smoothstep(0.42, 0.72, mx_noise_float(positionLocal.mul(vec3(4.7, 6.3, 3.9))).mul(0.5).add(0.5)), char = mix(vec3(0.020, 0.018, 0.016), mix(vec3(0.085, 0.043, 0.026), vec3(0.12, 0.112, 0.104), grime), ash.mul(0.8));
