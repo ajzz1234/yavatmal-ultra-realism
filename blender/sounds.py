@@ -253,9 +253,22 @@ def pack():
     open(f'{OUT}/bank.bin', 'wb').write(blob); json.dump({'about': 'made by blender/sounds.py', 'sr': SR, 'sounds': idx}, open(f'{OUT}/bank.json', 'w'), separators=(',', ':'))
     at = {str(e[1]): e for e in CC0}; open(f'{OUT}/CREDITS.txt', 'w').write('Sounds of the bank: public domain (CC0 1.0) recordings from freesound.org as collected in the FSD50K dataset. Thank you to their authors.\nEngines at speed, lorry horns, ricochets and the interface are computed by blender/sounds.py.\n\n' + ''.join(f"freesound.org/s/{i}  {at[i][3]}  by {at[i][6]}\n" for i in sorted(USED, key=int)))
     print(len(idx), 'sounds', round(sum(len(BANK[n][0]) for n in BANK) / SR), 's', len(blob) // 1024, 'KB', len(USED), 'recordings')
+# ---------- the big single: seven beats a second at rest, each a blow with a tail, and the long silencer's note
+def single():
+    one = strokes(274962, 9, 20, 20, 30, 1.7); G = []; peaks = lambda x: sat(x / (np.abs(x).max() + 1e-9), 3.2)
+    for g in one:
+        q = speed(g, .78); q = q[:int(.19 * SR)]; h = thump(150, 62, .16, .040); n = min(len(q), len(h)); q = q / np.abs(q).max(); body_ = bp(q, 170, 950); q = .55 * q + 1.5 * body_; q[:n] += .55 * h[:n]; q = peaks(q); q = hp(add((q, 1, 0), (bp(q, 130, 700), .55, .046)), 52, 2); G.append(q / (np.sqrt((q ** 2).mean()) + 1e-9))      # (blow, and its echo out of the long silencer; most of it where a phone's speaker still speaks)
+    H = [speed(g, 1.16) for g in G]
+    for i, (f, S) in enumerate([(8, G), (14, G), (22, G), (32, H), (45, H)]): put(f'eng_thump_{i + 1}', engine(S, f, 1, secs=1.9 if i < 2 else 1.25, rough=.10 * (8 / f) ** .5, hiss=.10 * (8 / f) ** .3, bright=.25 + .06 * i, drive=1.3, order=i > 1), -17, 80); BANK[f'eng_thump_{i + 1}'] += (f,)
+    kick = add((trim(speed(cut(378339, .2, .9), .7), .5, .3), .25, 0), (thump(120, 50, .25, .06), .8, .02)); t = [0, .62, .98, 1.26, 1.49, 1.69, 1.86, 2.02, 2.17]; put('start_thump', trim(add((kick, .8, 0), *[(G[k % len(G)], .16 * (.75 + .5 * (k == 0)), q + .1) for k, q in enumerate(t[1:])]), 2.6, .5), -15)
+    # a small two-stroke kicked into life: the ratchet, a cough, then it catches and is blipped once
+    jaw = strokes(378339, .2, 7.4, 42.6, 60, 2.2); rat = add(*[(modes(.05, [(2100, 1, .006), (3700, .7, .004)]), .16, .02 + .018 * k) for k in range(7)], (thump(170, 80, .1, .03), .35, .10)); at = .22; L = [(rat, 1, 0)]; f = 14.
+    for k in range(64): L.append((jaw[k % len(jaw)], .10 * (.55 + .45 * min(1, k / 9)) * (1 if at < 1.05 else max(.25, 1 - (at - 1.05) * 1.1)), at)); at += 1 / f; f = min(74, f * 1.10) if at < .95 else max(25, f * .955)
+    put('start_bike', trim(add(*L), 1.9, .6), -16)
+
 if __name__ == '__main__':
     only = sys.argv[3].split(',') if len(sys.argv) > 3 else None
-    for f in (guns, booms, crashes, body, engines, horns, beasts, air, ui, cycle, garden, fair):
+    for f in (guns, booms, crashes, body, engines, horns, beasts, air, ui, cycle, garden, fair, single):
         if only and f.__name__ not in only: continue
         f(); print(f.__name__, len(BANK), flush=True)
     if only:

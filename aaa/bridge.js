@@ -20,6 +20,7 @@ import { Sound } from '../src/audio.js';
 import { Crash } from '../src/crash.js';
 import { makeFleet } from '../showcase/vehicles.js';
 import { makeFleetGLB, paintOf, PAINTS } from './fleet.js';
+import { BIKE, bikeFleet, loadBikes } from './bikes.js';
 import { makeCars, carsSeenBy, CAR } from './cars.js';
 import { U, TOUCH } from './core.js';
 import { createVfxSystem } from './vfx.js';
@@ -36,6 +37,11 @@ import { createClimb } from './climb.js';
 import { createChase } from './chase.js';
 import { createHearing } from './hearing.js';
 import { createMounts, pedals } from './mounts.js';
+import { createBoard } from './board.js';
+import { createSkids } from './skids.js';
+import { maidanAt } from './dust.js';
+import { createTricks } from './tricks.js';
+import { slim } from './slim.js';
 import { BOXES, SITES } from './places.js';
 import { createStreet } from './street.js';
 
@@ -46,10 +52,10 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   const KINDS = new WeakMap(); let kindN = 0; const cle = (c) => {
     if (c._kind) return (c._k = c._kind);
     const g = genre(c), was = KINDS.get(c); if (was && was.g === g) return was.k; const u = (++kindN * 0.6180339) % 1;
-    const k = g === 'auto' ? (u < 0.6 ? 'auto' : u < 0.8 ? 'erick' : 'tempo') : g === 'moto' ? ((c.paint | 0) % 2 ? 'moto' : 'scoot') : g === 'bus' ? (u < 0.4 ? 'bus' : u < 0.86 ? 'lorry' : 'truck') : g === 'tracteur' ? 'tractor' : g === 'bail' ? 'erick' : g === 'moderne' ? 'sedan' : g === 'ambassador' ? 'taxi' : ((c.paint | 0) + (c.shape | 0)) % 4 === 1 ? 'suv' : u < 0.3 ? 'mini' : 'car'; KINDS.set(c, { g, k }); return (c._k = k); };
+    const k = g === 'auto' ? (u < 0.6 ? 'auto' : u < 0.8 ? 'erick' : 'tempo') : g === 'moto' ? ((c.paint | 0) % 2 ? (u < 0.36 ? 'bullet' : 'moto') : 'scoot') : g === 'bus' ? (u < 0.4 ? 'bus' : u < 0.86 ? 'lorry' : 'truck') : g === 'tracteur' ? 'tractor' : g === 'bail' ? 'erick' : g === 'moderne' ? 'sedan' : g === 'ambassador' ? 'taxi' : ((c.paint | 0) + (c.shape | 0)) % 4 === 1 ? 'suv' : u < 0.3 ? 'mini' : 'car'; KINDS.set(c, { g, k }); return (c._k = k); };
   // what the hero may expect of each: its name, how the game drives it, its top speed (m/s)
   const MAKE = { auto: ['auto-rickshaw', 'auto', 0.65, 17], erick: ['e-rickshaw', 'auto', 0.65, 9], tempo: ['shared tempo', 'auto', 0.85, 15], tractor: ['tractor', 'car', 0.8, 9.5], lorry: ['painted lorry', 'bus', 1.7, 21], truck: ['water tanker', 'bus', 1.4, 21], bus: ['ST bus', 'bus', 1.8, 24], mini: ['mini truck', 'car', 0.85, 24], suv: ['SUV', 'car', 0.9], sedan: ['sedan', 'car', 0.9], taxi: ['taxi', 'car', 0.9], car: ['car', 'car', 0.9] };
-  const WHITE = new THREE.Color(0xe9e7e1);
+  const WHITE = new THREE.Color(0xe9e7e1), TWO = /^(moto|bullet|scoot)$/, SKIN = { moto: 'moto', bullet: 'bullet', scooter: 'scoot' };      // (the two-wheelers of the traffic, and which of its fleets a stolen one came from)
 
   // Rewrite relative fetches AND Image.src from src/ modules (sons/*, persos/*) to repo root (../sons/*, ../persos/*)
   if (!window.__fetchPatched) {
@@ -84,6 +90,8 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
 
   // Three.js visual representations synced 1-to-1 from the original simulation
   const actorRenderer = createOriginalActorRenderer(scene, camera); window.__actors = actorRenderer;
+  let board = null;            // getting on and off, step by step (board.js)
+  let tricks = null, skids = null, hud = { live() {}, score() {} };            // Skid, wheelie, kick from the saddle (tricks.js), what tyres leave behind (skids.js), what it is worth (style.js)
   let mounts = null;           // every parked two-wheeler can be ridden (mounts.js)
   let rxMesh = null;           // Player's authentic Yamaha RX100 / PBR motorcycle
   const seatsOf = (k) => { const f = trafficFleets[k], q = f && f.info && f.info.seats; return q && q.length ? q : null; };      // who sits where, for the open ones
@@ -127,7 +135,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   // AAA Volumetric TSL FBM Fire, Explosions, Shockwave, Smoke & Sparks + Dynamic Impact Camera Shake
   const vfx = createVfxSystem(scene, camera);
   // Breakable street furniture (the part of the original casse.js the new game was missing): see breakables.js
-  const brk = createBreakables(scene, { onTumble: (p, o, v) => { if (/moped|scooter|moto|bicycle|cycle/.test(p.kind) && p.f && p.f.size) bendGroup(o, p.f.size, v); },
+  const brk = createBreakables(scene, { onTumble: (p, o, v) => { if (/moped|scooter|moto|bullet|bicycle|cycle/.test(p.kind) && p.f && p.f.size) bendGroup(o, p.f.size, v); },
     wall: (x, z, r, y) => (roam && solid ? roam.obst.pousser(x, z, r === 0.88 ? 0.87 : Math.max(0.6, r), y, 0.35) : null),
     play: (nom, gain, rate, p) => { if (!ears) return; if (p && p.x !== undefined) ears.hit(nom, gain, rate, p); else ears.ears.play(nom, { gain, rate }); },
     spark: (x, y, z, vx, vy, vz) => vfx.spawnSpark(x, y, z, vx, vy, vz, 0.5 + Math.random() * 0.5),
@@ -355,10 +363,8 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   async function ensureVisualAssets() {
     // High-detail PBR CC0 classic motorcycle for the player's bike (glossy clearcoat + chrome)
     try {
-      rxMesh = await makeFleetGLB(scene, { file: 'assets/models/moto_classic.glb', length: 2.08, yaw: 0, vehicle: true }, 1, [0x9a1014]);
-    } catch {
-      rxMesh = makeFleet(scene, 'rx100', 1);
-    }
+      await loadBikes(); rxMesh = await bikeFleet(scene, 'rx', 1); rxMesh.meshes = [];      // (its size and its wreck; mounts.js draws the machine itself)
+    } catch (e) { console.warn('bike', e.message); }
     // Exact 1-to-1 player vehicle meshes matching every stealable traffic vehicle type!
     const playerDefs = [
       ['suv',   '', 0, 'sedan'],
@@ -376,7 +382,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     ];
     const _white = new THREE.Color(1, 1, 1);
     const initFleetColors = (fl, n) => {
-      if (!fl || fl.car) return;
+      if (!fl || fl.car || fl.two) return;
       for (const m of fl.meshes) {
         for (let ci = 0; ci < n; ci++) m.setColorAt(ci, _white);
         if (m.instanceColor) m.instanceColor.needsUpdate = true;
@@ -384,7 +390,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     };
     for (const [key, file, len, fb] of playerDefs) {
       try {
-        playerCarMeshes[key] = CAR[key] ? await makeCars(scene, CAR[key], 1, { dirt: 0.35 }) : await makeFleetGLB(scene, { file, length: len, yaw: 0, vehicle: true }, 1); if (playerCarMeshes[key].tint) playerCarMeshes[key].tint(0, WHITE);
+        playerCarMeshes[key] = CAR[key] ? await makeCars(scene, CAR[key], 1, { dirt: 0.35, door: true }) : await makeFleetGLB(scene, { file, length: len, yaw: 0, vehicle: true }, 1); if (playerCarMeshes[key].tint) playerCarMeshes[key].tint(0, WHITE);
       } catch {
         playerCarMeshes[key] = makeFleet(scene, fb, 1);
       }
@@ -406,15 +412,16 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       ['suv', '', 0, 16],
       ['sedan', '', 0, 24],
       ['taxi', '', 0, 16],
-      ['moto', 'assets/models/moto_classic.glb', 2.0, 28],
-      ['scoot', 'assets/models/scooter_retro.glb', 1.8, 28],
+      ['moto', '', 0, 28],
+      ['bullet', '', 0, 14],
+      ['scoot', '', 0, 28],
       ['truck', 'assets/models/truck_tanker.glb', 6.8, 10],
       ['erick', '', 0, 14],
       ['bus', 'assets/../../aaa/assets/models/st_bus.glb', 10.4, 12],
     ];
     for (const [k, file, len, maxN] of defs) {
       try {
-        trafficFleets[k] = CAR[k] ? await makeCars(scene, CAR[k], maxN) : await makeFleetGLB(scene, { file, length: len, yaw: 0, vehicle: true }, maxN);
+        trafficFleets[k] = CAR[k] ? await makeCars(scene, CAR[k], maxN) : BIKE[k] ? await bikeFleet(scene, BIKE[k], maxN, { moving: true }) : await makeFleetGLB(scene, { file, length: len, yaw: 0, vehicle: true }, maxN);
         initFleetColors(trafficFleets[k], maxN);
         for (const m of trafficFleets[k].meshes) m.visible = false;
       } catch (e) { console.warn('bridge traffic', k, e); }
@@ -512,7 +519,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
           const bvx = Math.sin(a.th) * (vms || 0) + Math.cos(a.th) * (vmd || 0);
           const bvz = Math.cos(a.th) * (vms || 0) - Math.sin(a.th) * (vmd || 0);
           if (performance.now() - lastScrap > 220) { lastScrap = performance.now(); vfx.spawnDebris(wx, wy, wz, bvx, bvz, Math.min(5, Math.round(sev * 0.35)), false); }
-          const two = [A, B].some((X) => X && X.ref && /moto|scoot/.test(cle(X.ref)));
+          const two = [A, B].some((X) => X && X.ref && TWO.test(cle(X.ref)));
           for (let k = 0; k < Math.min(16, sev * 1.6); k++) vfx.spawnSpark(wx, wy, wz, bvx * 0.4 + (Math.random() - 0.5) * 9, 1.5 + Math.random() * 4, bvz * 0.4 + (Math.random() - 0.5) * 9, 0.35 + Math.random() * 0.4);
           if (sev > 4.0) {
             if (sev > 13 && !two) vfx.spawnFire(wx, wy + 0.3, wz, bvx * 0.15, 3.2, bvz * 0.15, Math.min(3.0, sev * 0.17), 0.6);
@@ -639,14 +646,17 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     });
     hearing.join(roam, world, crash);
     // the throttle button of the bikes, cars and the tank counts as pushing the stick forwards
-    { const read = roam.entrees.bind(roam); roam.entrees = () => { const e = read(); if (pad.gas && ['moto', 'auto', 'tank'].includes(roam.mode)) e.av = 1; return gait.filter(e); }; gait = createGait(roam); roam.gait = gait; roam.climber = createClimb(roam, { sound: (n) => { if (hearing) hearing.play(n, { x: roam.j.x, y: (roam.j.y || 0) + 1, z: roam.j.z, gain: 0.5, rate: 0.94 + Math.random() * 0.12 }); } }); createChase(roam);
+    { const read = roam.entrees.bind(roam); roam.entrees = () => { const e = read(); if (pad.gas && ['moto', 'auto', 'tank'].includes(roam.mode)) e.av = 1; return gait.filter(board ? board.steer(e) : e); }; gait = createGait(roam); roam.gait = gait; roam.climber = createClimb(roam, { sound: (n) => { if (hearing) hearing.play(n, { x: roam.j.x, y: (roam.j.y || 0) + 1, z: roam.j.z, gain: 0.5, rate: 0.94 + Math.random() * 0.12 }); } }); createChase(roam);
+      board = roam.board = createBoard({ roam, mounts, actors: actorRenderer, play: (n, o) => hearing.play(n, o), seatsOf, meshOf: (k) => playerCarMeshes[k], keyOf: (c) => cle(c), tone: (c) => paintOf(c) }); mounts.doorOf = (v) => { const f = playerCarMeshes[(v.look && v.look.glbKey) || 'suv']; return (f && f.door) || null; };
+      skids = createSkids(scene, { floor: mounts.floor, soft: (x, z) => maidanAt(x, z) > 0 }); { const own = crash.addSkid; crash.addSkid = function (x0, z0, x1, z1, w, a, kind) { own.call(this, x0, z0, x1, z1, w, a, kind); skids.strip(x0, z0, x1, z1, w, a, a, kind === 0 ? 0 : kind === 3 ? 2 : 1); }; }
+      tricks = roam.tricks = createTricks({ roam, mounts, crash, world, skids, brk, play: (n, o) => hearing.play(n, o), honk: (c) => hearing.honkOf(c, 0.8), throwRiders, isTwo: (c) => TWO.test(cle(c)), hud: { live: (...a) => hud.live(...a), score: (...a) => hud.score(...a) } });
       // steps are heard when a foot really comes down, not every so many metres
       const say = roam.fx.bind(roam); roam.fx = (f, o) => (gait.on && (f === 'pas' || f === 'pas_terre') && o && (o.gain === 0.42 || o.gain === 0.26) && actorRenderer.stepping() ? null : say(f, o)); }
 
     await ensureVisualAssets();
     window.__gameRoam = roam;
     window.__world = world;
-    window.__crash = crash;
+    window.__crash = crash; slim(crash, (c) => TWO.test(cle(c)));
   }
 
   async function start() {
@@ -670,7 +680,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     if (!active) return;
     active = false;
     hideRoadLife(); if (street) street.stop();
-    if (mounts) mounts.reset(); brk.reset();      // back to the showcase: every prop stands where it was
+    if (tricks) tricks.reset(); if (board) board.reset(); if (mounts) mounts.reset(); brk.reset();      // back to the showcase: every prop stands where it was
     wrecks.clear(); debrisIM.count = 0; if (touch) touch.release(); carCam.heading = null;
     carMode = false;
     controls.enabled = true;
@@ -830,7 +840,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       const r = world.projeter(key, vs * 0.7 + (Math.random() - 0.5) * 3, vd * 0.7 + (Math.random() - 0.5) * 3 + Math.sign(m.s.x || 1) * dir * 1.4, 1.4 + Math.min(3, v * 0.14) + Math.random(), { ns: vs / v, nd: vd / v, v, bas: 0.35, cote: Math.random() * 2 - 1 }); if (r) { r.look = m.look; r.who = m.key; sitDown(r, dir, false); } }
   }
   function throwRiders(c) {
-    const k = cle(c); if (seatsOf(k)) return spill(c, k); if (c._thrown || (k !== 'moto' && k !== 'scoot')) return; c._thrown = true; const id = c._rid || (c._rid = ++ridN), R = actorRenderer.riderOf(id), b = crash.bodies.find((q) => q.ref === c) || {}, vs = b.vs ?? c.v ?? 0, vd = b.vd ?? 0, v = Math.hypot(vs, vd) || 1;
+    const k = cle(c); if (seatsOf(k)) return spill(c, k); if (c._thrown || !TWO.test(k)) return; c._thrown = true; const id = c._rid || (c._rid = ++ridN), R = actorRenderer.riderOf(id), b = crash.bodies.find((q) => q.ref === c) || {}, vs = b.vs ?? c.v ?? 0, vd = b.vd ?? 0, v = Math.hypot(vs, vd) || 1;
     for (const [who, look] of [['r', R.look], ['b', R.back]]) if (look) {
       const key = 2e6 + id * 2 + (who === 'b' ? 1 : 0); world.pietons.push({ k: key, s: c.s, d: c.d, y: 0.45, h: 1.68, seed: R.s, vel: 0, t0: (world._tGen || 0) + (world.tTrafic || 0), perso: +look.slice(5) });
       const r = world.projeter(key, vs * 0.8 + (Math.random() - 0.5) * 2, vd * 0.8 + (Math.random() - 0.5) * 2, 1.6 + Math.min(3.5, v * 0.16) + Math.random(), { ns: vs / v, nd: vd / v, v, bas: 0.35, cote: Math.random() * 2 - 1 }); if (r) { r.look = look; r.who = who + id; sitDown(r, c.dir || 1, who === 'b'); }
@@ -907,7 +917,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   }
   function step(dt) {
     if (!active || !roam || !dt) return; if (!solidDone.heaps || !solidDone.town) solidify();
-    const cdt = Math.min(dt, 0.05); // cap dt for rock-solid collision stability
+    const cdt = tricks && !carMode ? tricks.time(Math.min(dt, 0.05)) : Math.min(dt, 0.05); // cap dt for rock-solid collision stability; a blow that lands stops the clock for a blink
     rebuildWorld(cdt);
     brk.step(cdt);
     if (smashComboT > 0) { smashComboT -= cdt; if (smashComboT <= 0) smashCombo = 0; }
@@ -963,7 +973,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
 
       actorRenderer.resetFrame(cdt);
       drawRoadLife();
-      if (rxMesh) for (const m of rxMesh.meshes) m.visible = false; if (mounts) mounts.frame(cdt, true);
+      if (rxMesh) for (const m of rxMesh.meshes) m.visible = false; if (mounts) mounts.frame(cdt, true); if (skids) skids.frame(cdt);
       if (carMode) {
         // Player car volumetric FBM engine fire, billowing dark smoke & explosion in Car Mode!
         const pbDamaged = pb && (pb.feu > 0.04 || pb.explose || (pb.dm && (pb.dm.front > 0.14 || pb.dm.roof > 0.08)));
@@ -1063,7 +1073,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
         if (loss && v.v) v.v *= 1 - loss;
       }
       roam.son(cdt);
-      roam.ecran(); if (touch) touch.frame();
+      roam.ecran(); board.frame(cdt); tricks.frame(cdt); if (touch) touch.frame();
       drawMinimap();
 
       // 2. Sync Three.js WebGPU camera across ALL 8 Original Camera Modes!
@@ -1077,7 +1087,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
         controls.update();
       } else if (camState && camState.pos && camState.f) {
         camShake = Math.max(0, camShake - cdt * 1.4);
-        const totalShake = camShake + (roam.bosse > 0 ? roam.bosse * 0.14 : 0);
+        const totalShake = camShake + tricks.shake + (roam.bosse > 0 ? roam.bosse * 0.14 : 0);
         const sx = totalShake > 0.005 ? (Math.random() - 0.5) * totalShake : 0;
         const sy = totalShake > 0.005 ? (Math.random() - 0.5) * totalShake : 0;
         const v = roam.mode === 'moto' ? roam.moto : roam.mode === 'auto' ? roam.auto : roam.j;
@@ -1113,17 +1123,15 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       // 3. Sync ALL 1-to-1 Original Photogrammetry 3D Characters (Hero + Rider + Police + Army + Dada + 8 Indian Crowds!)
       actorRenderer.resetFrame(cdt);
       const { gens } = roam.scene();
-      if (street) street.begin(); for (const g of gens) if (!g.sc) actorRenderer.drawActor(g, roam); if (crowd) crowd.draw(actorRenderer.still); if (street) street.people(); actorRenderer.board();
+      if (street) street.begin(); for (const g of gens) if (!g.sc) actorRenderer.drawActor(g, roam); if (crowd) crowd.draw(actorRenderer.still); if (street) street.people(); actorRenderer.board(); board.crew();
       { const st = roam.mode === 'pied' && actorRenderer.step(); if (st) hearing.step(st); }
       drawRoadLife();
 
       // 4. Sync Player's Yamaha RX100 & Car (with AAA volumetric FBM fire & dark smoke when damaged!)
       smash.frame(roam, cdt); const bent = smash.moto;
       mounts.frame(cdt);
-      if (rxMesh && roam.moto) {
-        const own = mounts.rx || roam.moto; roam.moto.bent = !!bent; for (const m of rxMesh.meshes) m.visible = !(bent && own === roam.moto);
-        rxMesh.set(0, own.x, (own.hy || 0) + (own.fy ?? 0.02), own.z, own.th, -own.penche);
-        rxMesh.commit();
+      if (roam.moto) {
+        roam.moto.bent = !!bent;
         if ((roam.moto.hp ?? 100) < 45 && smokeTimer > 0.08 && !pedals(roam.moto)) {
           if (roam.moto.wrecked) vfx.spawnFire(roam.moto.x, (roam.moto.hy || 0) + 0.5, roam.moto.z, (Math.random() - 0.5) * 0.6, 1.8, (Math.random() - 0.5) * 0.6, 1.4, 0.55);
           vfx.spawnSmoke(roam.moto.x, (roam.moto.hy || 0) + 0.85, roam.moto.z, (Math.random() - 0.5) * 0.8, 2.1, (Math.random() - 0.5) * 0.8, 1.6, 1.4);
@@ -1137,13 +1145,13 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
         const isWreck = !!(roam.auto.wrecked || (cb && (cb.hp <= 0 || cb.explose)));
         const cDummy = new THREE.Object3D();
         cDummy.position.set(roam.auto.x, (roam.auto.hy || 0) + (roam.auto.fy ?? 0.02) + (isWreck ? -0.02 : 0.01), roam.auto.z);
-        cDummy.rotation.set(vo ? (vo.pitch || 0) : (isWreck ? 0.08 : 0), roam.auto.th, vo ? (vo.roll || 0) : (isWreck ? 0.12 : 0), 'YXZ');
+        cDummy.rotation.set((vo ? (vo.pitch || 0) : (isWreck ? 0.08 : 0)) + (roam.auto.dive || 0), roam.auto.th, (vo ? (vo.roll || 0) : (isWreck ? 0.12 : 0)) + (roam.auto.sway || 0), 'YXZ');
         if (isWreck) cDummy.scale.set(1.06, 0.68, 0.78);
         cDummy.updateMatrix();
         const carCol = isWreck ? new THREE.Color(0.18, 0.16, 0.15) : new THREE.Color(1, 1, 1);
         for (const [k, fl] of Object.entries(playerCarMeshes)) {
           const show = k === activeKey && !smash.any(cb); if (show && fl.tint) fl.tint(0, (roam.auto.look && roam.auto.look.paint) || WHITE);
-          if (fl.car) { if (show) { carsSeenBy(camera); const A = roam.auto; fl.place(cDummy.position, cDummy.quaternion, wheelOf(A, cdt), (A.braquage || 0) * 0.42, roam.mode === 'auto' ? 1 : 0, A.slow ? 1 : 0); fl.draw(1); } else for (const m of fl.meshes) m.visible = false; continue; }
+          if (fl.car) { if (show) { carsSeenBy(camera); const A = roam.auto; if (fl.open) fl.open(board.ajar(A)); fl.place(cDummy.position, cDummy.quaternion, wheelOf(A, cdt), steerOf(A), fl.door ? 0 : roam.mode === 'auto' ? 1 : 0, A.slow ? 1 : 0); fl.draw(1); } else for (const m of fl.meshes) m.visible = false; continue; }
           for (const m of fl.meshes) {
             m.visible = show;
             if (show) {
@@ -1152,8 +1160,8 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
             }
           }
         }
-        { const S = roam.auto.look && roam.auto.look.open && !isWreck && seatsOf(activeKey); if (S) actorRenderer.crew(S, 9e5, roam.auto.x, cDummy.position.y, roam.auto.z, roam.auto.th, vo ? vo.roll || 0 : 0, { me: true, driver: roam.mode === 'auto', all: !!roam.auto.fares, full: 1, steer: roam.auto.braquage || 0 }); }
-        if (smash.any(cb)) { const fl = playerCarMeshes[activeKey], fd = roam.auto; mineQ = { body: cb, fleet: fl, key: 'my-' + activeKey, paint: fl.paintable ? (fd.look && fd.look.paint) || WHITE : null, x: fd.x, y: (fd.hy || 0) + (fd.fy ?? 0.02) + 0.01, z: fd.z, yaw: fd.th, pitch: vo ? vo.pitch || 0 : 0, roll: vo ? vo.roll || 0 : 0, v: fd.v, shed: true, turn: wheelOf(fd, cdt), steer: (fd.braquage || 0) * 0.42, crew: roam.mode === 'auto' ? 1 : 0 }; if (isWreck) cb.suie = Math.min(0.85, (cb.suie || 0) + cdt * 0.4); }
+        { const S = roam.auto.look && roam.auto.look.open && !isWreck && seatsOf(activeKey); if (S && !board.stolen(roam.auto)) actorRenderer.crew(S, 9e5, roam.auto.x, cDummy.position.y, roam.auto.z, roam.auto.th, vo ? vo.roll || 0 : 0, { me: true, driver: roam.mode === 'auto', all: !!roam.auto.fares, full: 1, steer: roam.auto.braquage || 0 }); }
+        if (smash.any(cb)) { const fl = playerCarMeshes[activeKey], fd = roam.auto; mineQ = { body: cb, fleet: fl, key: 'my-' + activeKey, paint: fl.paintable ? (fd.look && fd.look.paint) || WHITE : null, x: fd.x, y: (fd.hy || 0) + (fd.fy ?? 0.02) + 0.01, z: fd.z, yaw: fd.th, pitch: vo ? vo.pitch || 0 : 0, roll: vo ? vo.roll || 0 : 0, v: fd.v, shed: true, turn: wheelOf(fd, cdt), steer: steerOf(fd), crew: fl.door ? 0 : roam.mode === 'auto' ? 1 : 0, door: board.ajar(fd) }; if (fl.door && mineQ.door > 0) { carsSeenBy(camera); fl.open(mineQ.door, true); fl.place(cDummy.position, cDummy.quaternion, 0, 0, 0, 0); fl.draw(1); } if (isWreck) cb.suie = Math.min(0.85, (cb.suie || 0) + cdt * 0.4); }
         if ((isWreck || (cb && (cb.feu > 0 || cb.hp < 45))) && smokeTimer > 0.07) {
           if (isWreck || (cb && cb.feu > 0)) {
             vfx.spawnFire(roam.auto.x, (roam.auto.hy || 0) + 0.85, roam.auto.z, (Math.random() - 0.5) * 0.9, 2.6, (Math.random() - 0.5) * 0.9, 2.5, 0.65);
@@ -1166,7 +1174,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
 
     // 4b. Sync ALL dynamic crashing/flipping/burning vehicles from crash.bodies in full 3D (with crumple + scorch + fire!)
     const bodyRefs = new Set(), wreckList = []; if (mineQ) { wreckList.push(mineQ); mineQ = null; }
-    { const b = !carMode && smash && smash.moto, m = roam && roam.moto; if (b && m && rxMesh && !pedals(m)) wreckList.push({ ...b, fleet: m.kind ? mounts.fleetOf(m) : rxMesh, key: m.kind ? 'own-' + m.kind : 'rx', x: m.x, y: (m.hy || 0) + (m.fy ?? 0.02), z: m.z, yaw: m.th, pitch: 0, roll: -m.penche, v: m.v, shed: true }); }
+    { const b = !carMode && smash && smash.moto, m = roam && roam.moto; if (b && m && rxMesh && !pedals(m)) wreckList.push({ ...b, fleet: m.kind ? mounts.fleetOf(m) : trafficFleets[SKIN[m.skin]] || rxMesh, key: m.kind ? 'own-' + m.kind : SKIN[m.skin] || 'rx', ink: mounts.paintOf(m), x: m.x, y: (m.hy || 0) + (m.fy ?? 0.02), z: m.z, yaw: m.th, pitch: 0, roll: -m.penche, v: m.v, shed: true }); }
     if (crashWreckFleet && crash && crash.bodies) {
       const dummy = new THREE.Object3D();
       const colTmp = new THREE.Color();
@@ -1183,11 +1191,11 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
         let wkey = 'parked-' + (b.kindWas || 'car'), wfleet = parkedFleets[b.kindWas] || parkedCarFleet;
         if (b.ref) { wkey = cle(b.ref); wfleet = trafficFleets[wkey]; if (!b._tint && wfleet && wfleet.paintable) b._tint = paintOf(b.ref); }
         if (!wfleet) { wkey = 'sedan-wreck'; wfleet = crashWreckFleet; }
-        if (wfleet) wreckList.push({ body: b, fleet: wfleet, key: wkey, paint: wfleet && wfleet.paintable ? (b._tint || (b.ref ? paintOf(b.ref) : WHITE)) : null, x: wx, y: wy, z: wz, yaw: wyaw, th: tmpAt.th, shed: wkey === 'moto' || wkey === 'scoot' }); if (wkey === 'moto' || wkey === 'scoot') b._two = true;
+        if (wfleet) wreckList.push({ body: b, fleet: wfleet, key: wkey, paint: wfleet && wfleet.paintable ? (b._tint || (b.ref ? paintOf(b.ref) : WHITE)) : null, x: wx, y: wy, z: wz, yaw: wyaw, th: tmpAt.th, shed: TWO.test(wkey) }); if (TWO.test(wkey)) b._two = true;
         wi++;
         if (b.explose) b._cold = b.feu > 0.04 ? 0 : (b._cold || 0) + cdt;
         if ((b.feu > 0.04 || (b.explose && b._cold < 45) || (b.dm && b.dm.front > 0.3 && !b._two && b.age < 25)) && smokeTimer > 0.07) {
-          if (b.feu > 0.04) vfx.spawnFire(wx, wy + 0.95, wz, (Math.random() - 0.5) * 0.9, 2.7, (Math.random() - 0.5) * 0.9, 2.5 * Math.min(1.7, (b.feu || 0.9) + 0.5), 0.6);
+          if (b.feu > 0.04) { const k = b._two ? 0.5 : 1; vfx.spawnFire(wx, Math.max(0.3, wy + (b._two ? 0.05 : 0.95)), wz, (Math.random() - 0.5) * 0.9 * k, 2.7 * (b._two ? 0.65 : 1), (Math.random() - 0.5) * 0.9 * k, 2.5 * k * Math.min(1.7, (b.feu || 0.9) + 0.5), 0.6); }
           vfx.spawnSmoke(wx, wy + 1.5, wz, (Math.random() - 0.5) * 1.2, 3.0, (Math.random() - 0.5) * 1.2, 3.1, 2.1);
         }
         if (b.explose && !b._vfxBoom) {
@@ -1208,7 +1216,8 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     wrecks.frame(wreckQ, crash, cdt); parts.commit();
   }
   // how far the wheels of the vehicle being driven have turned, and whether it is slowing down
-  function wheelOf(a, dt) { const v = a.v || 0; a.slow = (a.vWas || 0) - v > 3 * dt && v > 0.5 && dt > 0; a.vWas = v; return (a.turned = ((a.turned || 0) + v / 0.32 * dt) % 6.283185); }
+  function wheelOf(a, dt) { const v = a.v || 0; a.slow = (a.vWas || 0) - v > 3 * dt && v > 0.5 && dt > 0; a.vWas = v; return (a.turned = ((a.turned || 0) + (v / 0.32 + (a.burn || 0) * 46) * dt) % 6.283185); }
+  const steerOf = (a) => Math.max(-0.62, Math.min(0.62, (a.braquage || 0) * 0.42 - (a.slip || 0) * 0.62));      // in a slide the front wheels point where one is going
   // a burnt-out vehicle: flames for a while, then it only smokes
   function burnOut(c, x, z, cdt) { if (!((c._burnT || 0) > 0)) return; c._burnT -= cdt; if (smokeTimer !== 0) return; if (c._burnT > 9) vfx.spawnFire(x, 0.75, z, (Math.random() - 0.5) * 0.9, 2.5, (Math.random() - 0.5) * 0.9, 2.3, 0.6); vfx.spawnSmoke(x, 1.3, z, (Math.random() - 0.5) * 1.1, 2.8, (Math.random() - 0.5) * 1.1, 2.8, 2.0); }
   function drawTraffic(cdt, bodyRefs) {
@@ -1232,21 +1241,21 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       const x = tmpAt.x + Math.cos(tmpAt.th) * c.d;
       const z = tmpAt.z - Math.sin(tmpAt.th) * c.d;
       if ((x - cx) ** 2 + (z - cz) ** 2 > 280 * 280) continue; const hurt = smash && smash.ofCar(c);
-      if (hurt && (hurt.dm.any || hurt.bike.dents.length)) { const cr = c._crushed; if (cr) { c.v = 0; burnOut(c, x, z, cdt); throwRiders(c); } const k = cle(c), fl = trafficFleets[k], bk = k === 'moto' || k === 'scoot'; wreckQ.push({ body: hurt, bike: bk ? hurt.bike : null, fleet: fl, key: k, paint: fl.paintable ? paintOf(c) : null, x, y: 0.035, z, yaw: tmpAt.th + (c.dir < 0 ? Math.PI : 0) + (cr ? hurt.skew * 0.5 : 0), roll: cr && bk ? hurt.lean * 1.27 : 0, v: c.v * (c.dir || 1), shed: true }); if (bk && !c._thrown && !cr) actorRenderer.riders(k, c._rid || (c._rid = ++ridN), x, 0.035, z, tmpAt.th + (c.dir < 0 ? Math.PI : 0), 0); else if (!bk) aboard(c, k, x, z, tmpAt.th + (c.dir < 0 ? Math.PI : 0), cr); continue; }
+      if (hurt && (hurt.dm.any || hurt.bike.dents.length)) { const cr = c._crushed; if (cr) { c.v = 0; burnOut(c, x, z, cdt); throwRiders(c); } const k = cle(c), fl = trafficFleets[k], bk = TWO.test(k); wreckQ.push({ body: hurt, bike: bk ? hurt.bike : null, fleet: fl, key: k, paint: fl.paintable ? paintOf(c) : null, x, y: 0.035, z, yaw: tmpAt.th + (c.dir < 0 ? Math.PI : 0) + (cr ? hurt.skew * 0.5 : 0), roll: cr && bk ? hurt.lean * 1.27 : 0, v: c.v * (c.dir || 1), shed: true }); if (bk && !c._thrown && !cr) actorRenderer.riders(k, c._rid || (c._rid = ++ridN), x, 0.035, z, tmpAt.th + (c.dir < 0 ? Math.PI : 0), 0); else if (!bk) aboard(c, k, x, z, tmpAt.th + (c.dir < 0 ? Math.PI : 0), cr); continue; }
       const key = cle(c);
       const fl = trafficFleets[key];
       if (!fl || counts[key] >= fl.count) continue;
       const th = tmpAt.th + (c.dir < 0 ? Math.PI : 0);
       const idx = counts[key]++; if (fl.paintable) fl.tint(idx, paintOf(c)); if (fl.car) { fl.set(idx, x, 0.035, z, th, 0, c.wheel || 0, 0, (c.cur || c.v || 0) < 0.4 || c.brake > 0.2 ? 1 : 0); aboard(c, key, x, z, th, false); continue; }
       {
-        fl.set(idx, x, 0.035, z, th, 0); if ((key === 'moto' || key === 'scoot') && !c._thrown && (x - cx) ** 2 + (z - cz) ** 2 < 120 * 120) actorRenderer.riders(key, c._rid || (c._rid = ++ridN), x, 0.035, z, th, 0);
+        fl.set(idx, x, 0.035, z, th, 0, (c.wheel || 0) * 0.3); if (TWO.test(key) && !c._thrown && (x - cx) ** 2 + (z - cz) ** 2 < 120 * 120) actorRenderer.riders(key, c._rid || (c._rid = ++ridN), x, 0.035, z, th, 0);
         trCol.setRGB(1, 1, 1);
-        for (const m of fl.meshes) m.setColorAt(idx, trCol);
+        if (!fl.two) for (const m of fl.meshes) m.setColorAt(idx, trCol);
       }
     }
     for (const [k, fl] of Object.entries(trafficFleets)) {
       if (!fl) continue;
-      const used = counts[k]; if (fl.car) { fl.draw(used); continue; }
+      const used = counts[k]; if (fl.two) fl.eye(camera); if (fl.car || fl.two) { fl.draw(used); continue; }
       for (const m of fl.meshes) {
         m.visible = used > 0;
         m.count = used;
@@ -1448,6 +1457,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     prepare, attract(dt, s) { attract(dt, s); if (hearing) hearing.frame(camera, { mode: 'title', dt, input: null }); }, get hearing() { return hearing; }, get street() { return street; }, get ready() { return ready; }, get mode() { return !active ? 'title' : carMode ? 'car' : roam ? roam.mode : ''; }, get roam() { return roam; }, get world() { return world; }, get camera() { return CAM_MODES[camModeIdx]; }, exitCarMode,
     // the engine stops only for the pause menu
     keys, get sound() { return sound; }, get smash() { return smashScore; }, get blows() { return smash; }, spawnExplosion, vfx,
+    get tricks() { return tricks; }, get skids() { return skids; }, set hud(h) { hud = h; },
     useTouch(act) { touch = createTouch({ canvas: domCanvas, game: this, act }); return touch; },
     unlock() { if (sound && !sound.started) { sound.start(); sound.started = true; } },
     start, stop, step(dt) { step(dt); if (active && dt) hear(dt); }, cycleCam, setCamMode, nextRadio, enterSmashMode,

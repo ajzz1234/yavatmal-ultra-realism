@@ -1,5 +1,5 @@
 // written by blender/stamp.py: content mark and size of every file in assets/
-export const BUILD = "20bd01";
+export const BUILD = "769192";
 export const V = {
 "anim-LICENSES.txt": "c2028f7ba3-1656",
 "fonts/LICENSE-Mukta.txt": "5de9205a3b-4861",
@@ -32,6 +32,8 @@ export const V = {
 "models/tank.json": "dae08a6002-295",
 "models/trees.bin": "1bd021732b-1424340",
 "models/trees.json": "e9d2e64db3-6775",
+"models/twowheelers.bin.gz": "7683672885-3221424",
+"models/twowheelers.json": "e23ec03590-8940",
 "models/weapons.bin": "63870e0c36-160556",
 "models/weapons.json": "88bfe25236-2034",
 "music/after_dark.mp3": "95b79a2506-1853898",
@@ -136,8 +138,8 @@ export const V = {
 "sky/sunset.webp": "bc11c558ea-134882",
 "sky/sunset_s.webp": "07d4e2f15e-31064",
 "snd/CREDITS.txt": "408cdfcd5f-7133",
-"snd/bank.bin": "599f7d8eed-3198187",
-"snd/bank.json": "52071d5fc0-11097",
+"snd/bank.bin": "c1f2e15f00-3317882",
+"snd/bank.json": "5db783a292-11518",
 "tex/00_a.webp": "5af13b2fc0-300476",
 "tex/00_n.webp": "2694d05983-98866",
 "tex/01_a.webp": "0ea51e686d-383134",

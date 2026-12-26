@@ -12,7 +12,7 @@ export const maidan = (p) => plan.sample(vec2(p.x.sub(OX), p.y.sub(OZ)).div(SIDE
 export const WIND = { t: uniform(0), gust: uniform(0.5), on: uniform(1), devil: uniform(new THREE.Vector4(0, 0, 0, 0)) }, BLOW = [0.86, 0.51];
 
 // a soft tuft of dust: clouds within clouds, nothing at the rim
-function puff() {
+export function puff() {
   const n = 128, d = new Uint8Array(n * n * 4), h = (x, y) => { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return v - Math.floor(v); }, s = (t) => t * t * (3 - 2 * t), no = (x, y) => { const i = Math.floor(x), j = Math.floor(y), a = s(x - i), b = s(y - j); return (h(i, j) * (1 - a) + h(i + 1, j) * a) * (1 - b) + (h(i, j + 1) * (1 - a) + h(i + 1, j + 1) * a) * b; };
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const u = x / n * 2 - 1, v = y / n * 2 - 1, r = Math.hypot(u, v), w = no(x / 26, y / 20) * 2.2; let f = 0, a = 0.5, q = 1 / 24; for (let k = 0; k < 5; k++) { f += a * no(x * q + w, y * q * 1.5 + w * 0.6); a *= 0.5; q *= 2.05; } const o = Math.max(0, 1 - r * r) ** 1.6 * Math.min(1, Math.max(0, (f - 0.28) * 2.5)); d.set([255, 255, 255, Math.round(o * 255)], (y * n + x) * 4); }
   const t = new THREE.DataTexture(d, n, n); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;

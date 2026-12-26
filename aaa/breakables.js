@@ -39,6 +39,7 @@ const SPEC = {
   moped:     { nom: 'Scooter',        m: 105, vMin: 2.0, pts: 260, perte: 0.045, mat: 'metal' },
   scooter:   { nom: 'Chetak',         m: 110, vMin: 2.0, pts: 280, perte: 0.045, mat: 'metal' },
   moto:      { nom: 'Motorcycle',     m: 150, vMin: 2.5, pts: 320, perte: 0.060, mat: 'metal' },
+  bullet:    { nom: 'Bullet',         m: 185, vMin: 2.8, pts: 380, perte: 0.075, mat: 'metal' },
   tree:      { nom: 'Tree',           m: 2500, vMin: 21.0, pts: 600, perte: 0.40, mat: 'bois', topple: 1, feuilles: 1, heavy: 1 },
   palm:      { nom: 'Palm tree',      m: 900, vMin: 16.0, pts: 400, perte: 0.14, mat: 'bois', topple: 1, feuilles: 1, heavy: 1 },
   pole:      { nom: 'Electric pole',  m: 400, vMin: 5.0, pts: 350, perte: 0.12, mat: 'beton', topple: 1, elec: 1, heavy: 1 },
@@ -93,7 +94,7 @@ export function createBreakables(scene, { onBreak = () => {}, play = () => {}, d
       show() { if (f.stored) f.stored[i] = this.stored.slice(); const s = this.stored; f.set(i, s[0], s[1], s[2], s[3], s[4], s[5]); f.commit(); },
       // the fleet's parts as plain meshes, placed as the instance was, relative to (x, y, z)
       parts() {
-        const s = this.stored; dummy.position.set(0, 0, 0); dummy.rotation.set(0, 0, s[4], 'YXZ'); dummy.scale.setScalar(s[5]); dummy.updateMatrix();      // (the yaw goes on the body: q0)
+        const s = this.stored; if (f.partsOf) { dummy.position.set(0, 0, 0); dummy.rotation.set(0, 0, s[4], 'YXZ'); dummy.scale.setScalar(s[5]); dummy.updateMatrix(); return f.partsOf(i, dummy.matrix.clone()); } dummy.position.set(0, 0, 0); dummy.rotation.set(0, 0, s[4], 'YXZ'); dummy.scale.setScalar(s[5]); dummy.updateMatrix();      // (the yaw goes on the body: q0)
         return f.meshes.filter((im) => im.isInstancedMesh && im.geometry && !im.userData.far).map((im) => ({ geo: im.geometry, mat: im.material, m: dummy.matrix.clone() }));
       },
     };
@@ -312,7 +313,7 @@ export function createBreakables(scene, { onBreak = () => {}, play = () => {}, d
     return n;
   }
   // A punch / kick / bat at (x, z) facing th; it lands a moment after the key press, when the blow does.
-  function strike(x, z, th, type) { pending.push({ t: type === 'pied' ? 0.26 : 0.18, x, z, th, type }); }
+  function strike(x, z, th, type, t = type === 'pied' ? 0.26 : 0.18) { pending.push({ t, x, z, th, type }); }
   function doStrike({ x, z, th, type }) {
     const fx = Math.sin(th), fz = Math.cos(th), reach = type === 'bat' ? 1.5 : 1.15, hx = x + fx * reach, hz = z + fz * reach;
     const power = type === 'bat' ? 9 : type === 'pied' ? 7 : 4.5, maxM = type === 'bat' ? 90 : type === 'pied' ? 70 : 35;

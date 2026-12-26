@@ -9,6 +9,7 @@ import {
 import { repaint } from './fleet.js';
 import { pose, surface, mirrored, pane as film } from './cars.js';
 import { lit } from './core.js';
+import { bikePaint } from './bikes.js';
 
 // the original car's frame (sh_carmesh.js): front at +2.35 m, rear at -2.34 m, roof ≈ 1.40 m, half width 0.96 m
 const ORIG = { halfL: 2.35, H: 1.40, halfW: 0.96 };
@@ -113,7 +114,7 @@ function damageMaterial(src) {
 
 // where the axles of each model are: front z, rear z, wheel radius (as shares of the length)
 const AXLES = [[/suv|car|player|parked/, 0.299, -0.289, 0.086], [/sedan/, 0.316, -0.283, 0.074], [/taxi/, 0.294, -0.272, 0.077], [/bus|truck/, 0.33, -0.21, 0.075], [/./, 0.30, -0.30, 0.085]];
-const DARK = new THREE.Color(0x26272a), isBike = (k) => /moto|scoot|rx|moped/.test(k);
+const DARK = new THREE.Color(0x26272a), isBike = (k) => /moto|scoot|rx|moped|bullet/.test(k);
 
 // ---- bikes: bent on the processor, only when the damage changes
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -153,6 +154,7 @@ export function createWrecks(scene, parts = null) {
     const sz = fleet.size || [1.8, 1.5, 4.2];
     dmg.dim.set(sz[2] / 2, sz[1], sz[0] / 2, 1); { const a = AXLES.find((q) => q[0].test(key)); dmg.axles.set(a[1] * sz[2], a[2] * sz[2], a[3] * sz[2], 0); }
     if (fleet.car) { const k = ORIG.halfL / (sz[2] / 2); dmg.axles.copy(fleet.K); dmg.door.set(0, 0, fleet.info.door[1] * k, fleet.info.door[0] * k); for (const im of fleet.wreckMeshes) { const mesh = new THREE.Mesh(im.geometry.userData.plain, dmOf(im.material)); mesh.castShadow = im.castShadow; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.renderOrder = im.renderOrder; mesh.userData.dmg = dmg; g.add(mesh); } }
+    else if (fleet.two) { const { geo: g0, mat } = fleet.plain(), geo = g0.clone(), P0 = g0.attributes.position.array; geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P0), 3)); const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.userData.P0 = P0; g.add(m); g.userData.paint = mat.userData.paint; }
     else for (const im of fleet.meshes) {
       if (im.userData.lamps || !im.isInstancedMesh || !im.geometry || im.geometry.type === 'PlaneGeometry') continue;      // (skip the contact-shadow quad)
       if (im.material && !Array.isArray(im.material) && im.material.isMeshBasicMaterial) continue;
@@ -188,6 +190,7 @@ export function createWrecks(scene, parts = null) {
   }
   // a bike's own damage: from the crash body, or kept by smash.js
   function setBike(g, w) {
+    if (g.userData.paint) g.userData.paint.value.copy(w.fleet.two && w.paint ? w.ink || bikePaint(w.fleet.two, w.paint.r * 7 + w.paint.g * 11 + w.paint.b * 5) : w.ink || bikePaint(w.fleet.two, 0));
     const dm = w.body.dm, b = w.bike || (dm ? { push: Math.min(1, dm.front * 1.8), rear: Math.min(1, dm.rear * 2.6), twist: (dm.fBias || (w.body.id % 2 ? 0.7 : -0.7)) * Math.min(1, dm.front * 2), dents: [], wheelOff: dm.front > 0.5, soot: w.body.suie || 0 } : {}), sig = Math.round((b.push || 0) * 40) + ',' + Math.round((b.rear || 0) * 40) + ',' + Math.round((b.twist || 0) * 20) + ',' + (b.dents ? b.dents.length : 0) + ',' + (b.wheelOff ? 1 : 0); if (g.userData.sig === sig) return; g.userData.sig = sig;
     for (const m of g.children) if (m.userData.P0) { const a = m.geometry.attributes.position; bendBike(m.userData.P0, a.array, g.userData.size, b); a.needsUpdate = true; }
   }
@@ -229,7 +232,7 @@ export function createWrecks(scene, parts = null) {
         off.set(0, -0.5, 0).applyQuaternion(g.quaternion); g.position.set(w.x + off.x, B.y + 0.03 + lift + off.y, w.z + off.z);
       }
       if (w.paint) { const c = w.fleet.hue ? w.fleet.hue(w.paint) : w.paint; g.userData.dmg.paint.set(c.r, c.g, c.b, 1); if (w.fleet.car) g.userData.dmg.turn.set(w.turn || 0, w.steer || 0, w.crew === 0 || w.key.startsWith('parked') || B.explose ? 0 : 1, (M => (M ? (M[0] ? 1 : 0) + (M[1] ? 2 : 0) : 0))(B.dm && B.dm.parts && B.dm.parts.mirrors)); } else g.userData.dmg.paint.set(0, 0, 0, 0);
-      if (g.userData.bike) setBike(g, w); else { setDamage(g.userData.dmg, w.body, crash); const cr = g.userData.dmg.crush.x, wo = g.userData.dmg.wheelsOff; for (const o of g.userData.engine) o.position.z = o.userData.z0 - cr * 0.55; g.userData.hubs.forEach((o, i) => { o.visible = wo.getComponent(i) > 0.5; });
+      if (g.userData.bike) setBike(g, w); else { setDamage(g.userData.dmg, w.body, crash); if (w.door > 0 && g.userData.dmg.door) g.userData.dmg.door.x = 1; const cr = g.userData.dmg.crush.x, wo = g.userData.dmg.wheelsOff; for (const o of g.userData.engine) o.position.z = o.userData.z0 - cr * 0.55; g.userData.hubs.forEach((o, i) => { o.visible = wo.getComponent(i) > 0.5; });
         // a car on three wheels sits down on the corner that has none
         if (w.th === undefined) { const c = [wo.x, wo.y, wo.z, wo.w]; g.rotation.z += ((c[0] + c[2]) - (c[1] + c[3])) * 0.045; g.rotation.x += ((c[0] + c[1]) - (c[2] + c[3])) * 0.03; } }
       shed(e, w, g);

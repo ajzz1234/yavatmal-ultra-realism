@@ -3,6 +3,7 @@
 import { THREE, asset, bin, json, unpackMesh, lit } from './core.js';
 import { attribute, float, vec4, normalWorld } from 'three/tsl';
 import { createPeople } from './people3d.js';
+import { RIDER, BIKE } from './bikes.js';
 
 // the game asks this class for bodies and textures; the new characters bring their own, so nothing of the old ones is downloaded
 let stage = null;
@@ -38,8 +39,11 @@ export function createOriginalActorRenderer(scene, camera, world = () => null) {
     const m = roam.mode; if (last.m && m !== last.m && m !== 'tank' && last.m !== 'tank' && !hurt) { const d = Math.hypot(last.x - o.x, last.z - o.z); if (d < 5 && d > 0.05) Object.assign(go, { t: 0, x: last.x - o.x, y: last.y - o.y, z: last.z - o.z, th: wrap(last.th - o.th), dur: 0.42 + Math.min(0.2, d * 0.07) }); }
     Object.assign(last, { m, x: o.x, y: o.y, z: o.z, th: o.th }); if (go.t < go.dur) { go.t += dt; const u = Math.min(1, go.t / go.dur), e = 1 - u * u * (3 - 2 * u); o.x += go.x * e; o.y += go.y * e + Math.sin(Math.PI * u) * 0.2; o.z += go.z * e; o.th += go.th * e; o.noik = true; o.path = null; }
   }
-  // in a car nobody draws the hero: only the moment of getting in
-  function board() { if (!roam || !people.man || roam.mode !== 'auto' || (roam.auto.look && roam.auto.look.open)) return; const [x, y, z, th] = seat(roam.auto), o = { key: hero, look: 'heros', seed: 0.31, x, y, z, th, always: true, tint: null, scale: 1, t: 0, mode: 'assis' }; over(o, false); if (go.t < go.dur) people.person(o); }
+  // at the wheel of a closed car: both hands on it, seen through the panes
+  function board() { if (!roam || !people.man || roam.mode !== 'auto' || (roam.auto.look && roam.auto.look.open)) return; const D = roam.mounts && roam.mounts.doorOf && roam.mounts.doorOf(roam.auto), v = roam.auto, [x, y, z, th] = seat(v), o = { key: hero, look: 'heros', seed: 0.31, x, y, z, th, always: true, tint: null, scale: 1, t: 0, mode: 'assis' };
+    if (D && roam.board) { const r = roam.board.wheelman(D, v.braquage || 0, v.gas ? 1 : 0); Object.assign(o, { mode: 'moto', ride: r, lean: r.lean, scale: 0.95, y: (v.hy || 0) + (v.fy ?? 0.02), noik: true, speed: 0 }); if (last.m === 'auto') { Object.assign(last, { x, y: o.y, z, th }); people.person(o); return; } } over(o, false); if (D || go.t < go.dur) people.person(o); }
+  // whoever sits there before the hero does: the same person that is about to be pulled out
+  function atWheel(p, v, D) { const [x, , z, th] = seat(v), r = roam.board.wheelman(D, v.braquage || 0, 0); people.person({ key: p, look: p.look, seed: p.tirage, x, y: (v.hy || 0) + (v.fy ?? 0.02), z, th, scale: 0.95, mode: 'moto', ride: r, lean: r.lean, noik: true, speed: 0 }); }
   // what the street scenes add (street.js, paan.js): things in the hand, a mouth that chews, umbrellas in the rain
   const more = { put: null, rain: false }, CHEW = [0, 0, 0]; const jaw = (t, s = 0) => Math.max(0, Math.sin(t * 8.4 + s * 40)) * (0.45 + 0.55 * Math.max(0, Math.sin(t * 0.83 + s * 9)));
   const chews = (seed, look) => /^(civil[0246]|dada)$/.test(look) && (seed ?? 0.5) * 61.7 % 1 < 0.24, faceOf = (a, seed, look) => { if (a && a.face3) return a.face3; if (!chews(seed, look)) return null; CHEW[0] = jaw(time, seed); CHEW[1] = seed > 0.5 ? 0.8 : -0.8; CHEW[2] = 0.75; return CHEW; };
@@ -66,7 +70,7 @@ export function createOriginalActorRenderer(scene, camera, world = () => null) {
       if (roam.gait && roam.mode === 'pied' && !aiming) o.aim = roam.gait.aim;      // eyes, then shoulders, then hips go into a turn
       if (roam.cam && !aiming && !climb && !(roam.mode === 'pied' && roam.gait && roam.gait.moving)) { const y = roam.cam.yaw; o.lookAt = [a.x + Math.sin(y) * 8, o.y + 1.6 - Math.sin(roam.cam.pitch || 0) * 2.5, a.z + Math.cos(y) * 8]; o.lookFar = 20; }
       { const j = roam.j, x = j.act; o.face3 = j.face3 || null; o.nod = j.nod || 0; if (x && roam.mode === 'pied' && !climb) { o.bite = x.bite || 0; if (x.clip && mode === 'free' && !n.t && !(roam.gait && roam.gait.moving) && !o.jet) { mode = 'clip'; o.clip = x.clip; o.at01 = x.at01; o.lookAt = null; o.aim = undefined; o.noik = !!x.loose; } if (x.clip || x.bite) { weapon = null; aiming = false; } } }
-      if (o.jet && mode !== 'saut' && (a.y || 0) > (roam.sup || 0) + 0.3 && !n.t) mode = 'saut'; if (mode === 'moto') { const P = roam.mounts && roam.mounts.pose(), m = roam.moto; o.ride = P || (m.kind === 'moped' ? RIDE.moped : m.kind === 'scooter' ? RIDE.scoot : RX); o.y = (a.y || 0) + (m.fy || 0); o.lean = P ? P.lean : 0.08 + 0.5 * (n.allure || 0); if (P) o.roll = (m.penche || 0) - (m.sway || 0); }
+      if (o.jet && mode !== 'saut' && (a.y || 0) > (roam.sup || 0) + 0.3 && !n.t) mode = 'saut'; if (mode === 'moto') { const P = roam.mounts && roam.mounts.pose(), m = roam.moto; o.ride = P || rideOf(m.skin || m.kind || 'rx'); o.y = (a.y || 0) + (m.fy || 0); o.lean = P ? P.lean : 0.08 + 0.5 * (n.allure || 0); if (P) o.roll = (m.penche || 0) - (m.sway || 0); }
     } else {
       const j = roam && roam.j; if (j && !a.sport) { o.lookAt = [j.x, (j.y || 0) + 1.6, j.z]; o.lookFar = a.type === 'civil' ? 4 : 12; }
       if (a.type === 'police' || a.type === 'army' || a.look === 'police' || a.look === 'army') { if (a.cool > st.cool + 0.6 && a.etat === 'poursuit') st.fire = a.look === 'army' ? 1.6 : 2.4; st.cool = a.cool || 0; aiming = st.fire > 0; kick = aiming ? Math.max(0, 1 - ((a.look === 'army' ? 1.6 : 2.4) - st.fire) * 9) : 0; if (a.look === 'army') weapon = 'rifle'; else { weapon = aiming ? 'gun' : 'lathi'; if (mode === 'poing') mode = 'bat'; } if (j) pitch = Math.atan2((j.y || 0) - (o.y || 0), Math.max(2, Math.hypot(j.x - a.x, j.z - a.z))); }
@@ -76,7 +80,7 @@ export function createOriginalActorRenderer(scene, camera, world = () => null) {
       if (a.etat === 'ko' && a.pv > -20) up = Math.max(0, (a.t - 7.1) / 1.85); if (a.etat === 'releve') up = (0.9 + a.t) / 1.85; o.fight = a.etat === 'poursuit' || a.type === 'dada';
     }
     if (mode === 'chute' || mode === 'releve') { o.up = Math.min(1, up); if (weapon !== 'rifle') weapon = null; }
-    if (isHero && roam) over(o, mode === 'chute' || mode === 'joints');
+    if (isHero && roam && roam.board) { const P = roam.board.pose(dt); if (P) { mode = 'board'; Object.assign(o, { x: P.x, y: P.y, z: P.z, th: P.th, roll: P.tip, scale: P.scale || 1, board: P, noik: true, path: null, lookAt: null, aim: undefined, ground: undefined, speed: 0 }); weapon = null; aiming = false; Object.assign(last, { m: roam.board.state.out ? 'pied' : roam.board.state.W.two ? 'moto' : 'auto', x: P.x, y: P.y, z: P.z, th: P.th }); go.t = 9; } else over(o, mode === 'chute' || mode === 'joints'); } else if (isHero && roam) over(o, mode === 'chute' || mode === 'joints');
     Object.assign(o, { mode, weapon, aiming, kick, pitch, climb }); if (people.person(o) < 0) return;
     if (weapon && !climb && mode !== 'moto') carry(k, weapon === 'gun' ? 'pistol' : weapon, weapon === 'bat' || weapon === 'lathi' ? (mode === 'bat' ? 0.12 : null) : null);
     if (o.jet && people.socket(k, 'back', M)) put('jetpack', M); if (o.hands === BROLLY) hold(k, HELDUP); if (isHero && roam && roam.j.act && roam.j.act.has && roam.mode === 'pied') hold(k, roam.j.act.has);
@@ -90,9 +94,10 @@ export function createOriginalActorRenderer(scene, camera, world = () => null) {
   function thrown(r, x, z, th) { for (let i = 0; i < 14; i++) { RP[i * 3] = r.P[i * 3] - r.d; RP[i * 3 + 1] = r.P[i * 3 + 1] - (r.y || 0); RP[i * 3 + 2] = r.P[i * 3 + 2] - r.s; } people.person({ key: key(r.who || 'p' + r.k), look: r.look || 'civil' + (((r.perso % 8) + 8) % 8), seed: r.seed, x, y: r.y || 0, z, th, speed: 0, mode: 'joints', P: RP, floor: r.y || 0, scale: 1 + (r.seed - 0.5) * 0.07 }); }
   // on two wheels: rider, and sometimes somebody behind
   const RIDE = { rx: { seat: 0.93, back: -0.38, hands: [0.25, 0.98, 0.11], feet: [0.17, 0.30, 0.0] }, moto: { seat: 0.92, back: -0.36, hands: [0.25, 0.95, 0.10], feet: [0.17, 0.30, 0.0] }, scoot: { seat: 0.97, back: -0.44, hands: [0.35, 1.15, 0.20], feet: [0.12, 0.31, 0.10] }, moped: { seat: 1.16, back: -0.35, hands: [0.40, 1.40, 0.33], feet: [0.17, 0.34, 0.02] } }, RX = RIDE.rx, BACK = { moto: { seat: 0.93, back: -0.72, hands: [0.13, 1.03, -0.45], feet: [0.21, 0.34, -0.44], free: true }, scoot: { seat: 0.98, back: -0.80, hands: [0.13, 1.08, -0.52], feet: [0.37, 0.30, -0.40], free: true } };
+  const rideOf = (kind) => RIDER[BIKE[kind]] || RIDE[kind] || RIDE.moto, backOf = (kind) => RIDER[BIKE[kind] + '_2'] || BACK[kind] || BACK.moto;
   const RIDERS = ['civil2', 'civil7', 'civil4', 'civil6', 'civil2', 'civil3', 'civil7', 'civil4'], PILLION = ['civil3', 'civil7', 'civil4', 'civil2'];
   const riderOf = (id) => { const s = Math.abs(Math.sin(id * 12.9898) * 43758.5453) % 1; return { s, look: RIDERS[Math.floor(s * 8)], back: s * 7.7 % 1 < 0.34 ? PILLION[Math.floor(s * 97) % 4] : null }; };
-  function riders(kind, id, x, y, z, th, roll) { const r = riderOf(id), o = { x, y, z, th, roll, mode: 'moto', speed: 0 }; people.person({ ...o, key: key('r' + id), look: r.look, seed: r.s, ride: RIDE[kind] || RIDE.moto, lean: 0.1 }); if (r.back) people.person({ ...o, key: key('b' + id), look: r.back, seed: (r.s * 5.3) % 1, ride: BACK[kind] || BACK.moto, lean: 0.05 }); }
+  function riders(kind, id, x, y, z, th, roll) { const r = riderOf(id), o = { x, y, z, th, roll, mode: 'moto', speed: 0 }; people.person({ ...o, key: key('r' + id), look: r.look, seed: r.s, ride: rideOf(kind), lean: 0.1 }); if (r.back) people.person({ ...o, key: key('b' + id), look: r.back, seed: (r.s * 5.3) % 1, ride: backOf(kind), lean: 0.05 }); }
 
   // in rickshaws, on tractors and loads: the seats come with the vehicle (blender/desi.py). Who sits there depends on the vehicle's number alone, so nobody changes on the way
   const DRIVERS = ['civil2', 'civil4', 'civil6', 'civil6', 'civil2', 'civil4'], FARES = ['civil0', 'civil5', 'civil3', 'civil1', 'civil7', 'civil4', 'civil0', 'civil6', 'civil5', 'civil2'], hash = (n) => Math.abs(Math.sin(n * 12.9898) * 43758.5453) % 1, FIT = new Map();
@@ -107,8 +112,11 @@ export function createOriginalActorRenderer(scene, camera, world = () => null) {
   }
 
   // somebody the hero gives a lift: r.look, r.seed
-  function pillion(r, v) { const p = { key: key('lift'), look: r.look, seed: r.seed, x: v.x, y: v.hy || 0, z: v.z, th: v.th, roll: v.penche || 0, mode: 'moto', speed: 0, ride: BACK.moto, lean: 0.05 }; people.person(p); }
+  function pillion(r, v) { const p = { key: key('lift'), look: r.look, seed: r.seed, x: v.x, y: v.hy || 0, z: v.z, th: v.th, roll: v.penche || 0, mode: 'moto', speed: 0, ride: backOf(v.skin || v.kind || 'rx'), lean: 0.05 }; people.person(p); }
+
+  // a driver is pulled out: the same person goes on as somebody of the street; those who sat with them are handed back
+  function givenUp(kind, id, seats, npc) { const L = []; if (seats) { for (const p of aboard(seats, id, 0.72)) { if (p.s.kind === 'bars' || p.s.kind === 'wheel') { npc.look = p.look; npc.tirage = p.seed; same(npc, key(p.key)); } else if (p.s.kind !== 'floor') L.push({ look: p.look, seed: p.seed, key: key(p.key) }); } } else if (/^(moto|bullet|scoot)$/.test(kind)) { const r = riderOf(id); npc.look = r.look; npc.tirage = r.s; same(npc, key('r' + id)); if (r.back) L.push({ look: r.back, seed: (r.s * 5.3) % 1, key: key('b' + id) }); } return L; }
 
   stage = { people };
-  return { people, more, chews, jaw, extra, pillion, crew, aboard, still, same, board, step, stepping, resetFrame, commit, drawActor, walker, thrown, riders, riderOf, RIDE, hero, socket: people.socket, registerLook() {}, set eye(v) { eye = v; } };
+  return { people, more, chews, jaw, extra, pillion, crew, atWheel, aboard, still, same, board, step, stepping, resetFrame, commit, drawActor, walker, thrown, riders, riderOf, RIDE, givenUp, ground, hero, socket: people.socket, registerLook() {}, set eye(v) { eye = v; } };
 }
