@@ -65,6 +65,8 @@ python -m http.server 8767
 - Scanned townsfolk (`persos/`): Low Sun by Lovis Odin (used with permission for this project only)
 - Bodies, clothes and hair in `aaa/`: MakeHuman assets (CC0)
 - Motion capture in `aaa/`: the data used in this project was obtained from mocap.cs.cmu.edu; the database was created with funding from NSF EIA-0196217
+- Climbing clips (ladder, ledge) in `aaa/`: Mesh2Motion animation library (CC0)
+- Townspeople's walking, talking, sitting and riding clips in `aaa/`: Microsoft Rocketbox Avatar Library, Copyright (c) Microsoft Corporation (MIT, see `aaa/assets/anim-LICENSES.txt`)
 - Sounds in `aaa/assets/snd/`: public domain recordings (CC0) from freesound.org as collected in FSD50K, every one listed in `CREDITS.txt` there; engines at speed, lorry horns and the interface are computed (`blender/sounds.py`)
 - Songs in `aaa/assets/music/`: composed for this game with ACE-Step 1.5 (MIT), from the descriptions in `blender/songs.json`
 - Type: Teko and Mukta (SIL Open Font License, see `aaa/assets/fonts/`)

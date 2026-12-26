@@ -31,7 +31,7 @@ export async function buildFlora(scene, bush, progress = () => {}) {
     return w;
   })();
   const leafMat = (solo) => {
-    const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.DoubleSide, alphaTest: 0.36, roughness: 0.5 }), c = attribute('tcol', 'vec4'), T = texture(LA, uv()).bias(-0.7), N = texture(LN, uv()).bias(-0.7); m.positionNode = place(c.y, c.y, solo);
+    const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.DoubleSide, alphaTest: 0.36, roughness: 0.8 }), c = attribute('tcol', 'vec4'), T = texture(LA, uv()).bias(-0.7), N = texture(LN, uv()).bias(-0.7); m.positionNode = place(c.y, c.y, solo);
     const seed = solo ? float(0.4) : t1.y, tint = mix(vec3(0.60, 0.80, 0.62), vec3(0.95, 0.92, 0.72), fract(c.z.mul(1.7).add(seed.mul(5)))), alb = T.rgb.mul(tint).mul(mix(float(0.26), float(1.12), c.x.mul(c.x))); m.colorNode = alb;
     m.opacityNode = clamp(T.a.sub(0.36).div(max(fwidth(T.a), 0.08)).add(0.5), 0, 1).mul(step(0.1, T.a)); m.alphaTest = 0.5;
     // foliage right in front of the lens, or between it and the player, dissolves (not in the shadow pass, whose camera is far away)

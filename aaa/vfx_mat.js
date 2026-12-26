@@ -10,16 +10,18 @@ function noiseTex() {
 }
 const per = (k, d) => uniform(d).onObjectUpdate(({ object }) => object.userData[k] ?? d);
 const over = (m) => { m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide; m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; m.blendSrcAlpha = THREE.OneFactor; m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor; m.fog = false; return m; };
+// (a fragmentNode writes only one picture: where normals and roughness are drawn along, on High and Ultra, WebGL 2 then refuses the whole draw)
+const seen = (m, o) => { m.colorNode = vec4(o.rgb, 1); m.opacityNode = o.a; };
 export function makeSharedFireMat() {
   const m = over(new THREE.MeshBasicNodeMaterial()), k = per('k', 0), sd = per('s', 0);
-  m.fragmentNode = Fn(() => { const q = uv().sub(0.5).mul(2), r = length(q), T = texture(noiseTex()), o = vec2(sd, sd.mul(1.7)), a = T.sample(q.mul(0.23).add(o).sub(vec2(0, time.mul(0.32)))).r, b = T.sample(q.mul(0.62).add(o.yx).sub(vec2(0.05, 0.62).mul(time))).g, n = a.mul(0.62).add(b.mul(0.38));
-    const d = float(1).sub(r).add(n.sub(0.5).mul(1.5)).sub(k.mul(0.62)), body = smoothstep(0.08, 0.42, d).mul(smoothstep(1, 0.72, r)), h = clamp(d.mul(1.05).add(float(1).sub(k).mul(0.3)).sub(0.22), 0, 1), c = mix(mix(mix(vec3(0.03, 0.014, 0.01), vec3(0.62, 0.07, 0.01), smoothstep(0.08, 0.34, h)), vec3(1.7, 0.46, 0.05), smoothstep(0.3, 0.62, h)), vec3(3.4, 1.9, 0.62), smoothstep(0.62, 0.98, h)); const out = smoothstep(1, 0.6, k); return vec4(c.mul(body).mul(out), body.mul(0.8).mul(out)); })();
+  seen(m, Fn(() => { const q = uv().sub(0.5).mul(2), r = length(q), T = texture(noiseTex()), o = vec2(sd, sd.mul(1.7)), a = T.sample(q.mul(0.23).add(o).sub(vec2(0, time.mul(0.32)))).r, b = T.sample(q.mul(0.62).add(o.yx).sub(vec2(0.05, 0.62).mul(time))).g, n = a.mul(0.62).add(b.mul(0.38));
+    const d = float(1).sub(r).add(n.sub(0.5).mul(1.5)).sub(k.mul(0.62)), body = smoothstep(0.08, 0.42, d).mul(smoothstep(1, 0.72, r)), h = clamp(d.mul(1.05).add(float(1).sub(k).mul(0.3)).sub(0.22), 0, 1), c = mix(mix(mix(vec3(0.03, 0.014, 0.01), vec3(0.62, 0.07, 0.01), smoothstep(0.08, 0.34, h)), vec3(1.7, 0.46, 0.05), smoothstep(0.3, 0.62, h)), vec3(3.4, 1.9, 0.62), smoothstep(0.62, 0.98, h)); const out = smoothstep(1, 0.6, k); return vec4(c.mul(body).mul(out), body.mul(0.8).mul(out)); })());
   return m;
 }
 export function makeSharedSmokeMat() {
   const m = over(new THREE.MeshBasicNodeMaterial()), k = per('k', 0), sd = per('s', 0);
-  m.fragmentNode = Fn(() => { const q = uv().sub(0.5).mul(2), r = length(q), T = texture(noiseTex()), o = vec2(sd, sd.mul(1.7)), a = T.sample(q.mul(0.2).add(o).sub(vec2(0, time.mul(0.07)))).r, b = T.sample(q.mul(0.55).add(o.yx).sub(vec2(0.02, time.mul(0.13)))).g, n = a.mul(0.6).add(b.mul(0.4));
-    const d = float(1).sub(r).add(n.sub(0.5).mul(1.35)).sub(k.mul(0.3)), body = smoothstep(0.05, 0.6, d).mul(smoothstep(1, 0.7, r)).mul(smoothstep(0, 0.12, k)).mul(smoothstep(1, 0.45, k)).mul(0.62), sh = clamp(q.y.mul(0.35).add(n.mul(0.9)).add(0.05), 0, 1), day = U.night.mul(-0.86).add(1); return vec4(mix(vec3(0.035, 0.033, 0.034), vec3(0.30, 0.27, 0.25), sh).mul(day).add(U.boomCol.mul(0.004)).mul(body), body); })();
+  seen(m, Fn(() => { const q = uv().sub(0.5).mul(2), r = length(q), T = texture(noiseTex()), o = vec2(sd, sd.mul(1.7)), a = T.sample(q.mul(0.2).add(o).sub(vec2(0, time.mul(0.07)))).r, b = T.sample(q.mul(0.55).add(o.yx).sub(vec2(0.02, time.mul(0.13)))).g, n = a.mul(0.6).add(b.mul(0.4));
+    const d = float(1).sub(r).add(n.sub(0.5).mul(1.35)).sub(k.mul(0.3)), body = smoothstep(0.05, 0.6, d).mul(smoothstep(1, 0.7, r)).mul(smoothstep(0, 0.12, k)).mul(smoothstep(1, 0.45, k)).mul(0.62), sh = clamp(q.y.mul(0.35).add(n.mul(0.9)).add(0.05), 0, 1), day = U.night.mul(-0.86).add(1); return vec4(mix(vec3(0.035, 0.033, 0.034), vec3(0.30, 0.27, 0.25), sh).mul(day).add(U.boomCol.mul(0.004)).mul(body), body); })());
   return m;
 }
 // ---- energy (the hero's blast): a ball and a beam of light with a white-hot heart, soft edges and crawling filaments

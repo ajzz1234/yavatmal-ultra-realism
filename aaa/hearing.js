@@ -132,5 +132,5 @@ export function createHearing({ sound, vfx, kindOf, life = () => null, toast }) 
   let hornMe = -9; function honkMe() { if (now() - hornMe < 0.45) return; hornMe = now(); P(mode === 'moto' ? (roam.mounts && roam.mounts.legs ? 'bell_cycle' : 'horn_bike') : mode === 'tank' ? 'horn_truck' : 'horn_car_2', { gain: 0.9, send: 0.5, wild: 0 }); }
   function change(a, b) { if (a && a !== 'title' && b === 'pied') P('door', { gain: 0.6 }); gears.delete('me'); last.x = last.z = 0; radio.scene(b); }
 
-  return { ears, radio, play: P, frame, join, step, beast, honk: honkMe, set air(v) { air = v; }, get air() { return air; }, thunder: (k = 1) => P('thunder', { gain: 0.75 * k + 0.25, late: 0.25 + rnd() * 1.6, send: 0.3, bus: 'bed', wild: 0.1 }), hit: (n, g, r, p) => P(n, { x: p.x, y: p.y ?? 0.8, z: p.z, gain: g, rate: r, ref: 7, send: 0.25 }), win: (ok) => P(ok ? 'ui_win' : 'ui_lose', { bus: 'face' }) };
+  return { ears, radio, play: P, frame, join, step, beast, honk: honkMe, honkOf: honk, set air(v) { air = v; }, get air() { return air; }, thunder: (k = 1) => P('thunder', { gain: 0.75 * k + 0.25, late: 0.25 + rnd() * 1.6, send: 0.3, bus: 'bed', wild: 0.1 }), hit: (n, g, r, p) => P(n, { x: p.x, y: p.y ?? 0.8, z: p.z, gain: g, rate: r, ref: 7, send: 0.25 }), win: (ok) => P(ok ? 'ui_win' : 'ui_lose', { bus: 'face' }) };
 }

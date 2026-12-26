@@ -38,7 +38,7 @@ export function buildPost(renderer, scene, camera) {
       const a = float(i).add(j).div(steps), t = a.mul(a).mul(far), dt = a.mul(2).mul(far).div(steps), p = eye.add(dir.mul(t)), m = mapUV(p), w = dt.mul(exp(p.y.max(0).mul(-0.035).sub(t.mul(0.008))));
       sun.addAssign(smoothstep(-0.7, 0.7, p.y.sub(sunTex.sample(m).level(0).r.mul(51)).add(0.3)).mul(w)); const q = lampTex.sample(m).level(0).rgb; lamp.addAssign(q.mul(q).mul(smoothstep(8.5, 3, p.y)).mul(w));
     }); });
-    const c = max(dot(dir, U.sunDir), 0), ph = pow(c, 5).mul(1.1).add(pow(c, 28).mul(1.5)).add(0.10); return vec4(U.sunE.mul(sun).mul(ph).mul(U.haze).mul(0.00036).add(lamp.mul(U.night).mul(0.0048)), L.div(400));
+    const c = max(dot(dir, U.sunDir), 0), ph = pow(c, 5).mul(1.1).add(pow(c, 28).mul(1.5)).add(0.10); return vec4(U.sunE.mul(sun).mul(ph).mul(U.haze).mul(0.00036).add(lamp.mul(U.night).mul(U.mains).mul(0.0048)), L.div(400));
   })();
   const spread = (tex, depth, near) => Fn(() => { const res = vec3(0).toVar(); If(airy.greaterThan(0.001), () => { const L = length(spot(depth, screenUV)).div(400).toVar(), px = vec2(1).div(vec2(tex.size(int(0)))).toVar(), acc = vec4(0).toVar(); for (const [x, y] of near) { const s = tex.sample(screenUV.add(px.mul(vec2(x, y)))).toVar(), w = float(1).div(s.a.sub(L).abs().div(L.mul(0.12).add(0.002)).add(0.12)); acc.addAssign(vec4(s.rgb, 1).mul(w)); } res.assign(acc.rgb.div(acc.a)); }); return res; })();
   // the eye: in a shaded lane it opens up, out in the sun it closes again; metered on the light maps in front of the camera

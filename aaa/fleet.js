@@ -7,7 +7,7 @@ import { positionLocal, normalLocal, cameraPosition, cameraViewMatrix, normalize
 // what a body panel looks like painted p: bright, colourless parts of the model's texture take the colour, everything else stays
 export const repaint = (c, p) => { const hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b)), sat = hi.sub(lo).div(max(hi, 0.001)), mask = smoothstep(0.10, 0.26, hi).mul(float(1).sub(smoothstep(0.16, 0.36, sat))); return mix(c, p.mul(hi.mul(1.05).clamp(0.30, 0.84)), mask.mul(p.r.add(p.g).add(p.b).greaterThan(0))); };
 export const PAINTS = [0xe9e7e1, 0xe9e7e1, 0xdfe1e2, 0xb9bdc0, 0x9fa4a8, 0x5d6266, 0x1d2023, 0x7c1518, 0xa8231c, 0x1c3558, 0x33567a, 0x6b4a32, 0xcfc3a6, 0xe9e7e1, 0x24423a, 0xb87a1e].map((h) => new THREE.Color(h));
-export const paintOf = (c) => PAINTS[(((c.paint | 0) * 7 + (c.shape | 0) * 5 + 3) % PAINTS.length + PAINTS.length) % PAINTS.length];
+export const paintOf = (c) => c._tint || PAINTS[(((c.paint | 0) * 7 + (c.shape | 0) * 5 + 3) % PAINTS.length + PAINTS.length) % PAINTS.length];
 
 function lacquer(src) {
   const m = new THREE.MeshPhysicalNodeMaterial(); for (const k of ['name', 'color', 'map', 'roughness', 'metalness', 'roughnessMap', 'metalnessMap', 'normalMap', 'emissive', 'emissiveMap', 'emissiveIntensity', 'side', 'envMapIntensity']) if (src[k] !== undefined) m[k] = src[k] && src[k].isColor ? src[k].clone() : src[k];

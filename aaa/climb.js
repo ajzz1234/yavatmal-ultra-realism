@@ -49,7 +49,7 @@ export function createClimb(roam, { sound = () => {} } = {}) {
     const g = roam.grimpe, l = g.l, j = roam.j, fx = -Math.sin(l.a), fz = -Math.cos(l.a), th = l.a + Math.PI; g.t += dt; j.v = 0; j.vy = 0; j.action = null;
     if (C && C.kind === 'back') {      // from the roof: turn round at the edge, kneel, one leg down after the other
       C.t += dt; const T = 0.38, a = sm(0, T, C.t), z1 = g.edge + 0.1; j.th = wrap(g.th0 + wrap(th - g.th0) * a); if (C.t < T) { j.x = g.x0 + (l.x + fx * z1 - g.x0) * a; j.z = g.z0 + (l.z + fz * z1 - g.z0) * a; j.y = l.top; C.walk = true; return; }
-      C.walk = false; C.c = LEDGE.dur - (C.t - T) * 1.35; if (C.c <= 1.33) { C = null; g.y = l.top - (LEDGE.end - on(HIP, 1.33)); j.x = l.x; j.z = l.z; j.y = g.y; g.t = 9; return; }
+      C.walk = false; C.c = LEDGE.dur - (C.t - T) * 1.35; if (C.c <= 1.33) { C = null; g.y = l.top - (LEDGE.end - on(HIP, 1.33)); j.x = g.x0 = l.x; j.z = g.z0 = l.z; j.y = g.y; g.th0 = th; g.t = 0.04; return; }
       const q = on(HZ, C.c) - LEDGE.z + g.edge, k = sm(1.75, 1.35, C.c); j.y = l.top - (LEDGE.end - on(HIP, C.c)); j.x = l.x + fx * q * (1 - k); j.z = l.z + fz * q * (1 - k); return;
     }
     if (g.y === undefined) mount(g); const m = e.av, any = Math.abs(m) > 0.25; if (m < -0.25) g.auto = false; else if (g.auto && any) g.held = true; else if (g.held && !any) { g.auto = false; }      // takes hold and goes up by itself until told otherwise
@@ -62,7 +62,7 @@ export function createClimb(roam, { sound = () => {} } = {}) {
   function climb(dt, e) {
     const j = roam.j, E = roam.escalade; if (!C || C.kind === 'back') { roam.escalade = null; return; } C.t += dt; E.t = C.t; j.vy = 0; j.v = 0; j.action = null; j.phase += dt * 5; j.anim = { mode: 'marche', phase: j.phase, allure: 0 };
     if (C.kind === 'ledge') {
-      const leap = C.up > 0.03 ? 0.2 : C.roof ? 0 : 0.07, k = leap ? sm(0, leap, C.t) : 1; if (C.t > leap) C.c += dt * C.rate * (C.c > 1.9 ? 1.25 : 1); const c = Math.min(C.c, LEDGE.dur), al = C.roof ? 1 : sm(0, 0.2, C.t), a0 = C.d - LEDGE.z, p = (on(HZ, c) + a0) * al + (C.end - C.d - 0.1) * sm(0.95, 1.42, c);
+      const leap = C.up > 0.03 ? 0.2 : C.roof ? 0 : 0.07, k = leap ? sm(0, leap, C.t) : 1; if (C.t > leap) C.c += dt * C.rate * (C.c > 1.9 ? 1.25 : 1); const c = Math.min(C.c, LEDGE.dur), al = C.roof ? sm(C.c0, 1.92, c) : sm(0, 0.2, C.t), a0 = C.d - LEDGE.z, p = (on(HZ, c) + a0) * al + (C.end - C.d - 0.1) * sm(0.95, 1.42, c);
       const rise = on(HIP, c) - on(HIP, C.c0); j.y = C.y0 + C.up * (leap ? Math.sin(k * Math.PI / 2) : 1) + rise * (C.h - C.up) / Math.max(0.2, LEDGE.end - 0.05 - on(HIP, C.c0)); j.x = C.x0 + C.fx * p; j.z = C.z0 + C.fz * p; if (!C.snd && c > 1.45) { C.snd = 1; roam.fx('pas', { gain: 0.4, rate: 0.85 }); }
       if (c >= LEDGE.dur - 0.02 || (c > 2.15 && Math.hypot(e.av, e.cote) > 0.3)) { j.y = C.y0 + C.h; done(C.roof ? 0.6 : 0.8); if (!C2.roof) say(['Deewar chadh gaya, bhau! Ab kon rokega?', 'Kampound ki deewar kya cheez hai, Yavatmalkar sab chadhte!']); }
     } else {
@@ -87,7 +87,7 @@ export function createClimb(roam, { sound = () => {} } = {}) {
     }
     if (!C) return null; if (C.kind === 'back') { if (C.walk) return null; P.kind = 'ledge'; P.u = C.c; P.y = -(on(HIP, C.c) - 0.97); return P; }
     if (C.kind === 'ledge') { P.kind = 'ledge'; P.u = Math.min(C.c, LEDGE.dur); P.y = -(on(HIP, P.u) - 0.97); P.z = -on(HZ, P.u); return P; }
-    const c = Math.min(C.c, VAULT.dur), y = C.y0 + C.h - j.y; P.kind = 'vault'; P.u = c; P.y = -C.f * 1.02 + 0.03; P.z = -on(VZ, c); P.feet[1] = hold('f', 1, -0.09, y + 0.01, C.d + 0.2 - C.p, sm(0.1, 0.19, c) * sm(0.56, 0.5, c)); if (C.h > 0.62) P.hands[0] = hold('h', 0, 0.26, y + 0.02, C.d + 0.08 - C.p, sm(0.07, 0.14, c) * sm(0.37, 0.3, c) * sm(0.6, 0.8, C.h)); P.feet[0] = hold('f', 0, 0.1, Math.max(y + 0.06, 0), C.d + 0.1 - C.p, 0); return P;
+    const c = Math.min(C.c, VAULT.dur), y = C.y0 + C.h - j.y; P.kind = 'vault'; P.u = c; P.y = -C.f * 1.02 + 0.03; P.z = -on(VZ, c); P.feet[1] = hold('f', 1, -0.09, y + 0.01, C.d + 0.2 - C.p, sm(0.03, 0.21, c) * sm(0.56, 0.5, c)); if (C.h > 0.62) P.hands[0] = hold('h', 0, 0.26, y + 0.02, C.d + 0.08 - C.p, sm(0.07, 0.14, c) * sm(0.37, 0.3, c) * sm(0.6, 0.8, C.h)); P.feet[0] = hold('f', 0, 0.1, Math.max(y + 0.06, 0), C.d + 0.1 - C.p, 0); return P;
   }
   return { state, ahead, get now() { return C; }, start: { wall, vault } };
 }

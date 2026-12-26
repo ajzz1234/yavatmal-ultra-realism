@@ -1,6 +1,7 @@
 // written by blender/stamp.py: content mark and size of every file in assets/
-export const BUILD = "e7fd84";
+export const BUILD = "e4d7ae";
 export const V = {
+"anim-LICENSES.txt": "c2028f7ba3-1656",
 "fonts/LICENSE-Mukta.txt": "5de9205a3b-4861",
 "fonts/LICENSE-Teko.txt": "87373a80b1-4384",
 "fonts/mukta-latin-500-normal.woff2": "42fe1664fe-21236",
@@ -20,6 +21,8 @@ export const V = {
 "models/cycles.bin": "3e87a9081d-1036644",
 "models/cycles.json": "7e6ec7b260-1839",
 "models/erickshaw.glb": "eb965813e4-339932",
+"models/events.bin.gz": "6f6a1ad9f3-297674",
+"models/events.json": "7ed78f8d36-5831",
 "models/kiosk_tea.glb": "5b4ab9b15b-552680",
 "models/kit.bin": "1eba4ba438-74556",
 "models/kit.json": "1cbe28ea20-7263",
@@ -133,8 +136,8 @@ export const V = {
 "sky/sunset.webp": "bc11c558ea-134882",
 "sky/sunset_s.webp": "07d4e2f15e-31064",
 "snd/CREDITS.txt": "408cdfcd5f-7133",
-"snd/bank.bin": "51d5d10446-3037313",
-"snd/bank.json": "8c47780b0c-10561",
+"snd/bank.bin": "599f7d8eed-3198187",
+"snd/bank.json": "52071d5fc0-11097",
 "tex/00_a.webp": "5af13b2fc0-300476",
 "tex/00_n.webp": "2694d05983-98866",
 "tex/01_a.webp": "0ea51e686d-383134",
@@ -188,6 +191,7 @@ export const V = {
 "tex/car_m.webp": "d4a4c81259-1718",
 "tex/clutter_a.webp": "45fa3301a0-988194",
 "tex/clutter_a_s.webp": "eb7a84a475-396766",
+"tex/event_a.webp": "82ab235dbe-162322",
 "tex/grass_a.webp": "5433f9c6eb-484526",
 "tex/grass_a_s.webp": "d246c8b524-167394",
 "tex/imp_a.webp": "19aa62cf9a-854114",

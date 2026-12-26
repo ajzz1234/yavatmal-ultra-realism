@@ -13,7 +13,9 @@ import * as THREE from 'three/webgpu';
 
 // m: kg; vMin: slowest vehicle (m/s) that knocks it over (below it, a heavy one stops the car); pts: points; perte: share of the vehicle's
 // speed it takes; mat: chips & sound; topple: falls from its base; accroche: hangs on a facade (car can't reach it, facade hits drop it)
+import { SPECS } from './places.js';
 const SPEC = {
+  ...SPECS,
   crate:     { nom: 'Crate',          m: 15,  vMin: 1.0, pts: 60,  perte: 0.010, mat: 'bois' },
   pcrate:    { nom: 'Crate',          m: 3,   vMin: 0.8, pts: 40,  perte: 0.004, mat: 'plastique' },
   barrel:    { nom: 'Barrel',         m: 60,  vMin: 1.5, pts: 120, perte: 0.020, mat: 'metal' },

@@ -23,7 +23,7 @@ export const asset = (p) => { if (!RICH && SMALL.test(p)) p = p.replace('.webp',
 const blank = () => { const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); t.needsUpdate = true; return t; };
 
 export const U = {
-  night: uniform(0), wet: uniform(0), rain: uniform(0), flash: uniform(0),
+  night: uniform(0), mains: uniform(1), wet: uniform(0), rain: uniform(0), flash: uniform(0),
   sunDir: uniform(new THREE.Vector3(0.5, 0.5, -0.5)), sunColor: uniform(new THREE.Color(1, 0.9, 0.75)), fogColor: uniform(new THREE.Color(0.6, 0.7, 0.8)), fogSun: uniform(new THREE.Color(1, 0.8, 0.5)), fogD: uniform(0.0016), fogH: uniform(0.02),
   lod: uniform(new THREE.Vector3(1e6, 0, 1e6)), lodR: uniform(70),
   hlPos: uniform(new THREE.Vector3(0, -99, 0)), hlDir: uniform(new THREE.Vector3(0, 0, 1)), hlOn: uniform(0), boomPos: uniform(new THREE.Vector3(0, -999, 0)), boomCol: uniform(new THREE.Color(0, 0, 0)),
@@ -58,7 +58,7 @@ export const nightLight = (n = normalWorld) => {
   const p = positionWorld, up = max(n.y, 0), T = lampTex.sample(mapUV(p.add(vec3(n.x, 0, n.z).mul(0.8)))).rgb, pool = T.mul(T).mul(smoothstep(11, 2.5, p.y)).mul(up.mul(0.45).add(0.55)).mul(2.2);
   const v = p.sub(U.hlPos), d = length(v), q = v.div(max(d, 0.01)), c = dot(q, U.hlDir), beam = smoothstep(0.80, 0.985, c).mul(U.hlOn).mul(float(60).div(d.mul(d).mul(0.35).add(d.mul(2)).add(26))).mul(max(dot(n, q).negate(), 0).mul(1.6).add(0.14)).mul(smoothstep(75, 30, d));
   const w = U.boomPos.sub(p), r2 = dot(w, w), boom = U.boomCol.mul(float(1).div(r2.mul(0.6).add(9))).mul(max(dot(n, w.div(r2.max(0.01).sqrt())), 0).mul(0.75).add(0.25));      // blasts, muzzle flashes, energy beams
-  return pool.add(vec3(1, 0.93, 0.8).mul(beam)).mul(U.night).add(boom);
+  return pool.mul(U.mains).add(vec3(1, 0.93, 0.8).mul(beam)).mul(U.night).add(boom);
 };
 // (dense: things made of many small triangles, leaves above all, look the town's light up once per corner and not in every pixel)
 export function lit(m, ao = null, n, dense = false, floor = false) { const at = dense ? (x) => varying(x) : (x) => x, bo = at(bounced(n, floor)), sky = at(townAO(n)), e = diffuseColor.rgb.mul(at(nightLight(n)).add(ao ? bo.mul(ao) : bo)); m.emissiveNode = m.emissiveNode ? m.emissiveNode.add(e) : e; m.aoNode = ao ? sky.mul(ao) : sky; m.receivedShadowNode = received; return m; }

@@ -25,7 +25,7 @@ const PROPS = {
 };
 const BIG = new Set(['cow', 'buffalo', 'cart', 'cart2', 'stall', 'kiosk', 'parasol', 'pedicab', 'moped', 'scooter', 'moto']), HALF = Math.PI / 2;
 export const PROP_LIST = [];
-export async function buildProps(scene, dens = 1, spots = []) {
+export async function buildProps(scene, dens = 1, spots = [], taken = () => false) {      // taken(x, z): places that belong to somebody else (places.js)
   const want = {}, put = [], A = {}, add = (name, x, y, z, yaw, lean = 0) => { put.push([name, x, y, z, yaw, lean]); want[name] = (want[name] || 0) + 1; };
   const at = (name, s, d, yawOff = 0, dir = 1, lean = 0) => { along(s, d, dir, A); add(name, A.x, Math.abs(d) > 7.6 && Math.abs(d) < 10.8 ? 0.17 : Math.abs(d) <= 7.6 ? 0.035 : 0, A.z, A.yaw + yawOff, lean); }, R = (n) => Math.floor(rnd() * n), turn = () => rnd() * 6.28, kerb = () => { const a = rnd(), b = a * 2 % 1; return (a < 0.5 ? 0 : Math.PI) + (b - 0.5) * 0.9; };      // (cattle stand along the kerb, not with their heads in the traffic)
   const scenes = {
@@ -43,9 +43,9 @@ export async function buildProps(scene, dens = 1, spots = []) {
   }
   const used = [];
   for (const [name, n, len] of [['chai', 9, 7], ['cart', 11, 4], ['stall', 7, 5], ['shop', 30, 5], ['cattle', 9, 6], ['dogs', 9, 4], ['bins', 16, 3], ['cycles', 7, 6], ['roadwork', 5, 6], ['bikes', 46, 8]]) for (let made = 0, guard = 0; made < n * dens && guard < 500; guard++) {
-    const s = pickS(), e = rnd() < 0.5 ? 1 : -1; if (openAt(s) || openAt(s + len) || openAt(s - 4) || used.some(([u, q, l]) => q === e && s < u + l + 2.5 && u < s + len + 2.5)) continue; used.push([s, e, len]); scenes[name](s, e); made++;
+    const s = pickS(), e = rnd() < 0.5 ? 1 : -1; if (openAt(s) || openAt(s + len) || openAt(s - 4) || used.some(([u, q, l]) => q === e && s < u + l + 2.5 && u < s + len + 2.5)) continue; used.push([s, e, len]); const n0 = put.length; scenes[name](s, e); made++; if (put.slice(n0).some((q) => taken(q[1], q[3]))) for (const q of put.splice(n0)) want[q[0]]--;
   }
-  const fleets = {}; await Promise.all(Object.keys(want).map(async (name) => { try { const [file, spec] = PROPS[name], legs = name === 'cycle' || name === 'pedicab', f = legs ? await cycleFleet(scene, name, want[name]) : await makeFleetGLB(scene, { file: file.startsWith('http') ? file : P + file, ...spec }, want[name]); f.used = 0; if (!legs) for (const im of f.meshes) { im.castShadow = BIG.has(name); for (const m of [].concat(im.material)) coat(m, name); dress(im); } fleets[name] = f; } catch (e) { console.warn('prop', name, e.message); } }));
+  const fleets = {}; await Promise.all(Object.keys(want).filter((n) => want[n] > 0).map(async (name) => { try { const [file, spec] = PROPS[name], legs = name === 'cycle' || name === 'pedicab', f = legs ? await cycleFleet(scene, name, want[name]) : await makeFleetGLB(scene, { file: file.startsWith('http') ? file : P + file, ...spec }, want[name]); f.used = 0; if (!legs) for (const im of f.meshes) { im.castShadow = BIG.has(name); for (const m of [].concat(im.material)) coat(m, name); dress(im); } fleets[name] = f; } catch (e) { console.warn('prop', name, e.message); } }));
   for (const [name, x, y, z, yaw, lean] of put) { const f = fleets[name]; if (!f) continue; const i = f.used++; f.set(i, x, y, z, yaw, lean); PROP_LIST.push({ name: name === 'cart2' ? 'cart' : name, f, i, x, y, z, yaw }); } const L = Object.values(fleets); for (const f of L) f.commit();
   for (const f of L) f.hide = f.commit = () => { cx = 1e9; };      // breakables.js takes one away or puts it back: drawn again at the next cull
   let cx = 1e9, cz = 1e9, cR = 0; return { fleets, cull(x, z, R) { if (Math.hypot(x - cx, z - cz) < 6 && cR === R) return; cx = x; cz = z; cR = R; for (const f of L) { f.cull(x, z, R); for (const im of f.meshes) im.visible = im.count > 0; } }, dirty() { cx = 1e9; } };

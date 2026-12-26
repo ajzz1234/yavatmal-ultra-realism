@@ -13,9 +13,9 @@ export function town() {
   const R = []; for (let i = 0; i < MAP.n; i += 2) R.push(MAP.route[i * 3], MAP.route[i * 3 + 1]); g.strokeStyle = '#a9a69c'; g.lineWidth = 14 * K; path(R, true); g.stroke(); return c;
 }
 export const PLACES = [['Samata Maidan', 0, 0, 'green'], ['Shakti Armoury', -88.2, 376.4, 'gun'], ['City Police', ...MAP.lm.police, 'cop'], ['District Hospital', ...MAP.lm.hospital, 'med'], ['Collector Office', ...MAP.lm.collector, 'gov'], ['ST Bus Stand', ...MAP.lm.busstand, 'bus'], ['Jama Masjid', ...MAP.lm.masjid, 'dot'], ['Balaji Mandir', ...MAP.lm.balaji, 'dot'], ['Shivtirth', ...MAP.lm.shivaji, 'dot'], ['Head Post Office', ...MAP.lm.postoffice, 'gov']].map(([n, x, z, a, b]) => ({ n, x, z, k: b ?? a }));
-const COL = { gun: '#ffb238', cop: '#5aa9ff', med: '#ff6b61', gov: '#d9d4c6', bus: '#d9d4c6', dot: '#b7b2a5', green: '#dcbd8c', job: '#ffd23d', way: '#d56bff' };
+const COL = { gun: '#ffb238', cop: '#5aa9ff', med: '#ff6b61', gov: '#d9d4c6', bus: '#d9d4c6', dot: '#b7b2a5', green: '#dcbd8c', paan: '#6fd08a', oil: '#ff8a4a', meal: '#ffd98a', fare: '#8fe08a', job: '#ffd23d', way: '#d56bff' };
 // one mark: a letter or a shape on a dark disc
-const GLYPH = { gun: 'S', cop: 'P', med: 'H', bus: 'B', gov: '•', dot: '•', green: '', job: '★', way: '◆' };
+const GLYPH = { gun: 'S', cop: 'P', med: 'H', bus: 'B', gov: '•', dot: '•', green: '', paan: 'K', oil: 'F', meal: 'M', fare: '₹', job: '★', way: '◆' };
 function mark(g, x, y, k, s) { g.fillStyle = 'rgba(12,12,14,.86)'; g.beginPath(); g.arc(x, y, s, 0, 7); g.fill(); g.fillStyle = COL[k]; g.font = `600 ${s * 1.7}px Teko, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(GLYPH[k] || '•', x, y + s * 0.14); }
 
 export function drawMini(cv, g, rep, { zoom = 2.1, goals = [], wanted = 0, heli = null, t = 0 }) {

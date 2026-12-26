@@ -196,6 +196,50 @@ def garden():
     # the steel rung of a ladder under a hand or a shoe: a short dull ring of the pipe on top of the shoe's own knock
     put('rung', [fade(add((modes(.34, [(412 * d, .7, .055), (1130 * d, .5, .040), (2210 * d, .32, .024), (3620 * d, .18, .014)]), .42, .002), (lp(noise(.03, .007), 2600), .8, 0), (thump(150, 80, .09, .025), .7, 0)), .0008, .1) for d in (1, 1.06, .94, 1.11)], -23)
 
+def fair():
+    # ---- the drums of a procession: two heads of a dhol (the deep one with a sliding pitch, the thin one a dry slap of a cane), the small tasha rolling on top, brass clappers; four bars of eight
+    B = 60 / 132 / 2; n = int(32 * B * SR); T = np.zeros(n + SR)
+    def low(g, slide=1.0): return add((thump(128 * slide, 74, .42, .15), 1, 0), (modes(.3, [(148, .5, .09), (211, .25, .05), (302, .15, .03)]), .5, 0), (lp(noise(.02, .005), 2400), .55, 0)) * g
+    def high(g): return add((modes(.16, [(392, .9, .040), (611, .6, .028), (873, .45, .020), (1240, .3, .012)]), .7, 0), (bp(noise(.05, .010), 1500, 6500), .8, 0)) * g
+    def tasha(g): return add((bp(noise(.05, .009), 2200, 9000), 1, 0), (modes(.05, [(905, .5, .012), (1370, .4, .009)]), .5, 0)) * g
+    def brass(g): return hp(modes(.35, [(2950, .5, .09), (4310, .5, .07), (6120, .4, .05), (7900, .25, .03)]), 2000) * g
+    def at(x, step, late=0): k = int((step * B + late) * SR) % n; T[k:k + len(x)] += x[:len(T) - k]
+    for d in range(3):      # three drummers, never quite together
+        for bar in range(4):
+            for i, c in enumerate('D.tD.tDt' if bar < 3 else 'DtDtDDtt'):
+                late = rng.normal(0, .006) + d * .004 + .004
+                if c == 'D': at(low(rng.uniform(.8, 1.1), rng.uniform(.97, 1.05)), bar * 8 + i, late)
+                if c in 't' or i % 2: at(high(rng.uniform(.35, .75) if c == 't' else rng.uniform(.12, .25)), bar * 8 + i, late)
+    for i in range(64): at(tasha(.5 if i % 8 == 0 else .16 + .16 * (i % 2 == 0) + .3 * (i > 55)), i / 2, rng.normal(0, .003) + .003)
+    for i in range(0, 32, 2): at(brass(.16 if i % 4 else .26), i, .004)
+    T[:SR] += T[n:]; T = T[:n]; room = sum(np.roll(T, int(d * SR)) * g for d, g in ((.031, .22), (.057, .16), (.093, .10))); put('amb_dhol', [sat(T + lp(room, 3500), 1.5)], -17, 80)
+    # ---- the two-tone siren of an official car, a policeman's whistle with its pea
+    t = np.arange(int(1.6 * SR)) / SR; f = np.where((t % .8) < .4, 740., 988.); f = lp(np.pad(f, 400, mode='wrap'), 60)[400:-400]; ph = 2 * np.pi * np.cumsum(f) / SR; put('amb_siren', [bp(np.tanh(1.8 * np.sin(ph)) + .25 * np.sin(3 * ph), 380, 5200)], -20)
+    def whistle(parts):
+        out = []
+        for on, off in parts: m = int(on * SR); t = np.arange(m) / SR; am = .62 + .38 * np.sin(2 * np.pi * 31 * t + 1.5 * np.sin(2 * np.pi * 7 * t)); e = np.clip(t / .012, 0, 1) * np.clip((on - t) / .03, 0, 1); f = 2780 + 90 * np.sin(2 * np.pi * 31 * t) + 60 * (1 - np.exp(-t / .05)); out += [(np.sin(2 * np.pi * np.cumsum(f) / SR) + .35 * np.sin(2 * np.pi * np.cumsum(f * 1.19) / SR) + .5 * bp(rng.standard_normal(m), 2300, 5200)) * am * e, np.zeros(int(off * SR))]
+        return fade(np.concatenate(out), .002, .04)
+    put('whistle', [whistle([(.16, .06), (.55, .05)]), whistle([(.9, .02)])], -20)
+    # ---- a mouthful of paan juice: lips that part, a jet of air and wet, the splash on the tar
+    def spit(v):
+        n = int(.55 * SR); u = np.arange(n) / SR; jet = bp(noise(.55), 1000, 5600)[:n] * np.clip(u / .010, 0, 1) * np.exp(-np.maximum(0, u - .055) / .030); drops = np.zeros(n)
+        for _ in range(16): k = int(rng.uniform(.30, .44) * SR); f0 = rng.uniform(500, 1500); m = int(.018 * SR); w = np.arange(m) / SR; drops[k:k + m] += np.sin(2 * np.pi * f0 * w * (1 + 9 * w)) * np.exp(-w / .005) * rng.uniform(.1, .5)
+        return fade(add((jet, 1, 0), (thump(260 + 30 * v, 140, .05, .012), .8, 0), (lp(drops, 3000), .35, 0), (bp(noise(.05, .012), 300, 2400), .4, .36)), .001, .08)
+    put('spit', [spit(v) for v in range(3)], -22)
+    # ---- chewing: a crunch of areca nut under the teeth, then softer
+    def crunch(k): n = int(.16 * SR); x = np.zeros(n + 900); [x.__setitem__(slice(q, q + 260), x[q:q + 260] + noise(.0065, .0014)[:260] * rng.random() ** 2) for q in (rng.random(int(26 * k) + 5) ** 1.3 * n * .8).astype(int)]; return fade(bp(x, 500, 5200) + .4 * lp(x, 700), .003, .05)
+    put('chew', [crunch(1), crunch(.7), crunch(.4)], -28)
+    # ---- a crowd that cheers: fifty throats, each with its own pitch, vowel, start and length
+    def cheer(s, wild):
+        n = int(s * SR); x = np.zeros(n + SR); vow = [(620, 1050, 2500), (460, 880, 2400), (700, 1250, 2600)]
+        for q in range(46):
+            a = rng.uniform(0, .5) ** 1.4; l = rng.uniform(.5, s - .5); m = int(l * SR); t = np.arange(m) / SR; f0 = rng.choice([1, 1, 1, 1.7]) * rng.uniform(150, 260); f = f0 * (1 + wild * .22 * np.sin(np.pi * np.clip(t / l, 0, 1) ** .7)) * (1 + .012 * np.sin(2 * np.pi * rng.uniform(4, 7) * t)); g = signal.sawtooth(2 * np.pi * np.cumsum(f) / SR) + .3 * rng.standard_normal(m); v = vow[q % 3]; k = rng.uniform(.9, 1.12)
+            y = sum(w * bp(g, c * k * .86, c * k * 1.16) for c, w in zip(v, (1, .7, .35))); e = np.clip(t / .08, 0, 1) * np.clip((l - t) / .35, 0, 1); i = int(a * SR); x[i:i + m] += (y * e * rng.uniform(.4, 1))[:len(x) - i]
+        clap = np.zeros(n + SR)
+        for _ in range(int(34 * s)): i = int(rng.uniform(.15, s - .3) * SR); c = bp(noise(.03, .006), 900, 4200) * rng.uniform(.2, 1); clap[i:i + len(c)] += c
+        return fade(add((x[:n], 1 / np.abs(x).max(), 0), (clap[:n], .45 / np.abs(clap).max(), 0)), .03, .5)
+    put('cheer', [cheer(2.4, 1), cheer(1.9, .6)], -20)
+
 def pack():
     os.makedirs(OUT, exist_ok=True); names = list(BANK)
     def enc(n):
@@ -211,7 +255,7 @@ def pack():
     print(len(idx), 'sounds', round(sum(len(BANK[n][0]) for n in BANK) / SR), 's', len(blob) // 1024, 'KB', len(USED), 'recordings')
 if __name__ == '__main__':
     only = sys.argv[3].split(',') if len(sys.argv) > 3 else None
-    for f in (guns, booms, crashes, body, engines, horns, beasts, air, ui, cycle, garden):
+    for f in (guns, booms, crashes, body, engines, horns, beasts, air, ui, cycle, garden, fair):
         if only and f.__name__ not in only: continue
         f(); print(f.__name__, len(BANK), flush=True)
     if only:

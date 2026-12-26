@@ -26,7 +26,7 @@ export function createSolid(roam, D, { brk, world, crowd = () => null, life = ()
     const { hard, soft } = standing(D, parts, (x, z) => O.pousser(x, z, 0.02, 0, 0.35).choc); for (const s of hard) put(s); const leaf = { v: 0, leaf: 1 }; for (const s of soft) { s[7] = leaf; put(s); }
   }
   // street furniture: each piece with its own boxes. Something too heavy for a slow car stops it; faster, and it is knocked over (breakables.js)
-  function furnish(items) { for (const S of own.values()) for (const s of S) out(s); own.clear(); hops.clear(); for (const it of items) { const L = D.kinds[it.kind]; if (!L || !it.f || own.has(it)) continue; const beast = BEAST.test(it.kind), tag = { it, beast, v: HEAVY.test(it.kind) ? Infinity : beast ? 0 : it.spec.m >= 40 ? it.spec.vMin : 0, cam: /kiosk|stall|cart/.test(it.kind), m: it.spec.m }, S = L.map((e) => place(e, it.x, it.y, it.z, it.yaw, 1, 1, tag)); own.set(it, S); S.forEach(put); } }
+  function furnish(items) { for (const S of own.values()) for (const s of S) out(s); own.clear(); hops.clear(); for (const it of items) { const L = D.kinds[it.kind]; if (!L || !it.f || own.has(it)) continue; const beast = BEAST.test(it.kind), tag = { it, beast, v: HEAVY.test(it.kind) ? Infinity : beast ? 0 : it.spec.m >= 40 ? it.spec.vMin : 0, cam: /kiosk|stall|cart|paan|chowki/.test(it.kind), m: it.spec.m }, S = L.map((e) => place(e, it.x, it.y, it.z, it.yaw, 1, 1, tag)); own.set(it, S); S.forEach(put); } }
   function shift(it) { if (!own.has(it)) return; for (const s of own.get(it)) out(s); const L = it.lying ? [[it.lying * (it.f.size[1] / 2 - 0.05), 0, it.f.size[1] / 2 - 0.1, it.f.size[2] * 0.42, 0.42, 0]] : D.kinds[it.kind], tag = own.get(it)[0][7], S = L.map((e) => place(e, it.x, it.y, it.z, it.yaw, 1, 1, tag)); own.set(it, S); S.forEach(put); }
   // who is asking is told by the size of the disc: people 0.27 to 0.56, the car 0.88, a two-wheeler 0.26, the camera 0.18, a ball 0.11
   const stops = (t, r) => { if (t.it && t.it.gone) return false; if (t.leaf) return r === 0.3; if (r > 0.265 && r < 0.6) return true; if (r === 0.88 || r === 0.26) return hold !== null ? hold < t.v : Math.abs((r === 0.88 ? roam.auto : roam.moto).v) < t.v; if (r === 0.18) return !!t.cam; if (r > 1 && r < 2) return t.v === Infinity && !t.tank;      // (the size of the tank: it does not stand in its own way)
@@ -100,5 +100,6 @@ export function createSolid(roam, D, { brk, world, crowd = () => null, life = ()
   }
   // how deep somebody stands in a bush or the hedge on the divider: 0 beside it, 1 in the middle of it
   function leaves(x, z, y = 0) { let k = 0; const l = g.get(Math.floor(x / CASE) * 4096 + Math.floor(z / CASE)); if (l) for (const s of l) if (s[7] && s[7].leaf && s[5] > y + 0.3) k = Math.max(k, 1 - Math.hypot(x - s[0], z - s[1]) / (s[3] + 0.32)); return Math.min(1, k * 1.8); }
-  return { build, furnish, shift, step, smash, gather, dyn, own, pushed, leaves };
+  const fix = (boxes, x, y, z, yaw) => { for (const e of boxes) put(place(e, x, y, z, yaw)); };      // something built for good (the petrol pump)
+  return { fix, build, furnish, shift, step, smash, gather, dyn, own, pushed, leaves };
 }

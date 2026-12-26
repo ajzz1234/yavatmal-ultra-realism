@@ -36,14 +36,17 @@ import { createClimb } from './climb.js';
 import { createChase } from './chase.js';
 import { createHearing } from './hearing.js';
 import { createMounts, pedals } from './mounts.js';
+import { BOXES, SITES } from './places.js';
+import { createStreet } from './street.js';
 
 export function createGameBridge(scene, camera, controls, domCanvas, options = {}) {
-  const { onToggle = () => {}, getSharedVille = null, getProps = null, getFolk = () => [], crowdSize = null, getWorldBreakables = null, getSolid = null, getLife = () => null, minimap = () => {}, onReady = () => {}, dressAll = () => {}, onPause = null } = options;
+  const { onToggle = () => {}, getSharedVille = null, getProps = null, getFolk = () => [], crowdSize = null, getWorldBreakables = null, getSolid = null, getLife = () => null, minimap = () => {}, onReady = () => {}, dressAll = () => {}, onPause = null, ui = {} } = options; let street = null;
   // which model a car of the traffic is drawn with
   // (the game knows eight kinds of vehicle; which of our models a vehicle of a kind is, is settled once for each)
   const KINDS = new WeakMap(); let kindN = 0; const cle = (c) => {
+    if (c._kind) return (c._k = c._kind);
     const g = genre(c), was = KINDS.get(c); if (was && was.g === g) return was.k; const u = (++kindN * 0.6180339) % 1;
-    const k = g === 'auto' ? (u < 0.6 ? 'auto' : u < 0.8 ? 'erick' : 'tempo') : g === 'moto' ? ((c.paint | 0) % 2 ? 'moto' : 'scoot') : g === 'bus' ? (u < 0.4 ? 'bus' : u < 0.86 ? 'lorry' : 'truck') : g === 'tracteur' ? 'tractor' : g === 'bail' ? 'erick' : g === 'moderne' ? 'sedan' : g === 'ambassador' ? 'taxi' : ((c.paint | 0) + (c.shape | 0)) % 4 === 1 ? 'suv' : u < 0.3 ? 'mini' : 'car'; KINDS.set(c, { g, k }); return k; };
+    const k = g === 'auto' ? (u < 0.6 ? 'auto' : u < 0.8 ? 'erick' : 'tempo') : g === 'moto' ? ((c.paint | 0) % 2 ? 'moto' : 'scoot') : g === 'bus' ? (u < 0.4 ? 'bus' : u < 0.86 ? 'lorry' : 'truck') : g === 'tracteur' ? 'tractor' : g === 'bail' ? 'erick' : g === 'moderne' ? 'sedan' : g === 'ambassador' ? 'taxi' : ((c.paint | 0) + (c.shape | 0)) % 4 === 1 ? 'suv' : u < 0.3 ? 'mini' : 'car'; KINDS.set(c, { g, k }); return (c._k = k); };
   // what the hero may expect of each: its name, how the game drives it, its top speed (m/s)
   const MAKE = { auto: ['auto-rickshaw', 'auto', 0.65, 17], erick: ['e-rickshaw', 'auto', 0.65, 9], tempo: ['shared tempo', 'auto', 0.85, 15], tractor: ['tractor', 'car', 0.8, 9.5], lorry: ['painted lorry', 'bus', 1.7, 21], truck: ['water tanker', 'bus', 1.4, 21], bus: ['ST bus', 'bus', 1.8, 24], mini: ['mini truck', 'car', 0.85, 24], suv: ['SUV', 'car', 0.9], sedan: ['sedan', 'car', 0.9], taxi: ['taxi', 'car', 0.9], car: ['car', 'car', 0.9] };
   const WHITE = new THREE.Color(0xe9e7e1);
@@ -657,7 +660,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     // phones and tablets: the on-screen controls, as in the original (joystick on foot, gestures and NOS in the car)
     if (matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0) { document.body.classList.add('touch-ui'); const tb = document.getElementById('touch-btn'); if (tb) tb.classList.add('on'); }
     brk.clear();
-    if (getProps) brk.setProps(getProps());
+    if (getProps) brk.setProps(street ? getProps().concat(street.props) : getProps());
     if (getWorldBreakables) brk.setWorld(getWorldBreakables());
     solidify(true); brkLast.car = brkLast.moto = brkLast.auto = brkLast.tank = null;
     onToggle(true);
@@ -666,7 +669,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   function stop() {
     if (!active) return;
     active = false;
-    hideRoadLife();
+    hideRoadLife(); if (street) street.stop();
     if (mounts) mounts.reset(); brk.reset();      // back to the showcase: every prop stands where it was
     wrecks.clear(); debrisIM.count = 0; if (touch) touch.release(); carCam.heading = null;
     carMode = false;
@@ -723,7 +726,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     if (!active) await start();
     if (!roam) return;
     if (carMode) { exitCarMode(null); return; }
-    carMode = true; if (touch) touch.release();
+    carMode = true; if (touch) touch.release(); if (street) street.stop();
     roam.actif = false;
     roam.hud.classList.remove('on');
     if (roam.invite) roam.invite.classList.remove('on');
@@ -843,7 +846,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     for (const e of world.pietons) {
       if (e.plat) continue; const s = e.s + e.vel * (time - e.t0), dl = e.lat ? e.d0 + e.lat * (time - e.t0) : e.d; world.road.at(s, tmpP);
       const x = tmpP.x + Math.cos(tmpP.th) * dl, z = tmpP.z - Math.sin(tmpP.th) * dl; if ((x - c.x) ** 2 + (z - c.z) ** 2 > R2) continue;
-      actorRenderer.walker(e, x, e.y || 0, z, tmpP.th + (e.lat ? (e.lat > 0 ? Math.PI / 2 : -Math.PI / 2) : e.vel < 0 ? Math.PI : 0), Math.abs(e.vel || e.lat || 0));
+      actorRenderer.walker(e, x, e.y || 0, z, e.turn ?? tmpP.th + (e.lat ? (e.lat > 0 ? Math.PI / 2 : -Math.PI / 2) : e.vel < 0 ? Math.PI : 0), Math.abs(e.vel || e.lat || 0));
     }
     for (const r of world.ragdolls) {
       if (!r.P) continue; world.road.at(r.s, tmpP); const x = tmpP.x + Math.cos(tmpP.th) * r.d, z = tmpP.z - Math.sin(tmpP.th) * r.d; if ((x - c.x) ** 2 + (z - c.z) ** 2 < R2) actorRenderer.thrown(r, x, z, tmpP.th);
@@ -892,15 +895,15 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     buildT += dt;
     try {
       const quoi = world.needsBuild(buildT);
-      if (quoi === 'tout') world.build(buildT); else if (quoi) world.buildPeople(buildT);
+      if (quoi === 'tout') world.build(buildT); else if (quoi) world.buildPeople(buildT); if (quoi && street && (carMode || !active)) street.bystanders();
     } catch (e) { if (!buildWarned) { buildWarned = true; console.warn('world rebuild', e); } }
   }
   // everything that is drawn stops people and cars (solid.js); the heaps and stalls may still be on their way when the game begins
   let solidD = null, solidDone = {}; const BARE = new URLSearchParams(location.search).has('bare');      // (bare: the original city alone, for blender/solids.mjs)
-  const solidLoad = shapes().then((d) => { solidD = d; }, (e) => console.warn('solid', e.message));
+  const solidLoad = shapes().then((d) => { Object.assign(d.kinds, BOXES); solidD = d; }, (e) => console.warn('solid', e.message));
   function solidify(fresh = false) {
     if (!roam || !solidD || !getSolid || BARE) return; const q = getSolid(); if (!solid) { solid = createSolid(roam, solidD, { brk, world, crowd: () => crowd, life: getLife, say: (kind, o, loud) => { if (ears) ears.beast(kind, o, loud); } }); window.__solid = solid; fresh = true; }
-    if (!solidDone.town && q.F && q.W) { solidDone.town = 1; solid.build({ F: q.F, W: q.W }); } if (!solidDone.heaps && q.CL) { solidDone.heaps = 1; solid.build({ CL: q.CL }); } if (fresh) solid.furnish(brk.items().concat(brk.beasts()));
+    if (!solidDone.town && q.F && q.W) { solidDone.town = 1; solid.build({ F: q.F, W: q.W }); const p = SITES.find((e) => e.k === 'pump'); solid.fix(BOXES.pump, p.x, p.y, p.z, p.yaw); } if (!solidDone.heaps && q.CL) { solidDone.heaps = 1; solid.build({ CL: q.CL }); } if (fresh) solid.furnish(brk.items().concat(brk.beasts()));
   }
   function step(dt) {
     if (!active || !roam || !dt) return; if (!solidDone.heaps || !solidDone.town) solidify();
@@ -1050,7 +1053,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       if (solid) solid.step(cdt);
       // through a hedge or a bush: the branches give way, the legs get heavier, the leaves are heard
       if (solid) { const q = roam.mode === 'moto' ? roam.moto : roam.mode === 'auto' ? roam.auto : roam.j, me = roam.mode === 'pied', y = q.y || 0, k = me ? solid.leaves(q.x, q.z, y) : solid.leaves(q.x + Math.sin(q.th), q.z + Math.cos(q.th), 0), w = U.wake.value, e = 1 - Math.exp(-cdt * 3.4); gait.leaves = me ? k : 0; U.brush.value.set(q.x, y, q.z, me ? 1 : 1.9); if (Math.hypot(w.x - q.x, w.z - q.z) > 6) w.set(q.x, y, q.z, 0); w.x += (q.x - w.x) * e; w.y = y; w.z += (q.z - w.z) * e; w.w = me ? 0.75 : 1.4; const v = Math.abs(me ? gait.g.v : q.v || 0); if (k > 0.12 && v > 0.5 && (rustle -= cdt * (0.6 + v * 0.5)) <= 0) { rustle = 0.42; hearing.play('leaf', { x: q.x, y: y + 0.6, z: q.z, gain: 0.16 + 0.2 * Math.min(1, v / 5), rate: 0.9 + Math.random() * 0.25 }); } }
-      if (!crowd) { crowd = createCrowd(roam, brk.items, getFolk()); crowd.same = actorRenderer.same; window.__crowd = crowd; } if (crowdSize) { crowd.max = crowdSize.max; crowd.R = crowdSize.R; } crowd.step(cdt);
+      if (!crowd) { crowd = createCrowd(roam, brk.items, getFolk()); crowd.same = actorRenderer.same; window.__crowd = crowd; } if (crowdSize) { crowd.max = crowdSize.max; crowd.R = crowdSize.R; } crowd.step(cdt); if (street) street.step(cdt);
       // torn-off parts, engine fires and their fuses go on while the hero is on foot or riding, as in the original's main loop
       if (crash && crash.frame) { crash.scaleDt(cdt); try { crash.frame(cdt, cdt, crashCam()); } catch (e) { if (!crashFrameWarned) { crashFrameWarned = true; console.warn('crash.frame', e); } } if (crashCamRef.shake > 0) { camShake = Math.max(camShake, Math.min(0.5, crashCamRef.shake * 0.6)); crashCamRef.shake = 0; } }
       // the RX100 and the roam car knock street furniture over too
@@ -1110,7 +1113,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       // 3. Sync ALL 1-to-1 Original Photogrammetry 3D Characters (Hero + Rider + Police + Army + Dada + 8 Indian Crowds!)
       actorRenderer.resetFrame(cdt);
       const { gens } = roam.scene();
-      for (const g of gens) actorRenderer.drawActor(g, roam); if (crowd) crowd.draw(actorRenderer.still); actorRenderer.board();
+      if (street) street.begin(); for (const g of gens) if (!g.sc) actorRenderer.drawActor(g, roam); if (crowd) crowd.draw(actorRenderer.still); if (street) street.people(); actorRenderer.board();
       { const st = roam.mode === 'pied' && actorRenderer.step(); if (st) hearing.step(st); }
       drawRoadLife();
 
@@ -1425,15 +1428,15 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     { const v = carMode ? null : roam.mode === 'moto' ? roam.moto : roam.mode === 'auto' ? roam.auto : null, nuit = U.night.value > 0.3;
       if (carMode) { world.road.at(world.p.s, tmpAt); headlights(tmpAt.x + Math.cos(tmpAt.th) * world.p.d, 0, tmpAt.z - Math.sin(tmpAt.th) * world.p.d, tmpAt.th + (world.p.yaw || 0), nuit); }
       else headlights(v ? v.x : 0, v ? v.hy || 0 : 0, v ? v.z : 0, v ? v.th : 0, nuit && !!v && !v.wrecked); }
-    vfx.step(cdt); localLights(); actorRenderer.commit();
+    if (street) { if (carMode) { world.road.at(world.p.s, tmpAt); street.begin(); street.scenery(cdt, tmpAt.x + Math.cos(tmpAt.th) * world.p.d, tmpAt.z - Math.sin(tmpAt.th) * world.p.d); } street.draw(cdt); street.end(cdt); } vfx.step(cdt); localLights(); actorRenderer.commit();
   }
 
   // the town living its life behind the title screen: the same traffic and townsfolk as in the game, around the point s of the road
   let ready = false;
-  async function prepare() { await initGame(); await solidLoad; await acteurs.charger().catch((e) => console.warn('actors', e)); ready = true; dressAll(); onReady(); }
+  async function prepare() { await initGame(); await solidLoad; await acteurs.charger().catch((e) => console.warn('actors', e)); street = await createStreet({ scene, camera, roam, world, crash, actors: actorRenderer, hearing, vfx, brk, getLife, crowdSize: crowdSize || { max: 12, R: 45 }, ui }).catch((e) => { console.warn('street', e); return null; }); window.__street = street; ready = true; dressAll(); onReady(); }
   function attract(dt, s) {
     if (!ready || active || !dt) return; const cdt = Math.min(dt, 0.05), p = world.p; world.libre = true; p.s = s; p.d = 60; p.v = 0; p.yaw = 0;
-    rebuildWorld(cdt); world.stepLibre(cdt); actorRenderer.resetFrame(cdt); wreckQ = []; drawRoadLife(); drawTraffic(cdt, new Set()); wrecks.frame(wreckQ, crash, cdt); actorRenderer.commit(); U.hlOn.value = 0;
+    rebuildWorld(cdt); world.stepLibre(cdt); actorRenderer.resetFrame(cdt); wreckQ = []; drawRoadLife(); drawTraffic(cdt, new Set()); wrecks.frame(wreckQ, crash, cdt); if (street) { street.begin(); street.scenery(cdt, camera.position.x, camera.position.z); street.draw(cdt); street.end(cdt); } actorRenderer.commit(); U.hlOn.value = 0;
   }
 
   // what the hands and feet are doing to the vehicle, for its engine and tyres
@@ -1442,7 +1445,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
 
   return { cle,
     get actors() { return actorRenderer; },
-    prepare, attract(dt, s) { attract(dt, s); if (hearing) hearing.frame(camera, { mode: 'title', dt, input: null }); }, get hearing() { return hearing; }, get ready() { return ready; }, get mode() { return !active ? 'title' : carMode ? 'car' : roam ? roam.mode : ''; }, get roam() { return roam; }, get world() { return world; }, get camera() { return CAM_MODES[camModeIdx]; }, exitCarMode,
+    prepare, attract(dt, s) { attract(dt, s); if (hearing) hearing.frame(camera, { mode: 'title', dt, input: null }); }, get hearing() { return hearing; }, get street() { return street; }, get ready() { return ready; }, get mode() { return !active ? 'title' : carMode ? 'car' : roam ? roam.mode : ''; }, get roam() { return roam; }, get world() { return world; }, get camera() { return CAM_MODES[camModeIdx]; }, exitCarMode,
     // the engine stops only for the pause menu
     keys, get sound() { return sound; }, get smash() { return smashScore; }, get blows() { return smash; }, spawnExplosion, vfx,
     useTouch(act) { touch = createTouch({ canvas: domCanvas, game: this, act }); return touch; },
