@@ -39,6 +39,9 @@ Everything you see is made by the Python scripts in `blender/` (Blender 5.3 as t
 | `motion.py`, `mocap.py` | Walking, running, fighting, falling, from motion capture |
 | `vehicles.py`, `tank.py`, `weapons.py`, `cover.py` | ST bus, e-rickshaw, tank, weapons, arena cover |
 | `cars.py`, `cars_models.py`, `skyline.py` | The four cars (hatchback, saloon, SUV, old taxi) with cabins, lamps and a driver; the skyline that shines in their paint |
+| `twowheelers.py` | the RX100, the Bullet, scooter and moped, in parts that steer, spring and turn |
+| `events.py`, `bonfire.py` | what the street scenes need: drums, tents, stalls, snacks for the hand, the fire |
+| `goods.py`, `shops.py` | pictures of what the shops sell; which shop stands where |
 | `arena.mjs` | The survival arena's walls and walkable ground |
 
 Survival rooms run in `api/room.js`, a WebSocket function on Vercel. GitHub Pages can serve both pages, and the rooms then still run on Vercel. To play with your own room server: `npm install`, `npm run room`, then open `survival/?server=localhost:8790`.
@@ -46,11 +49,15 @@ Survival rooms run in `api/room.js`, a WebSocket function on Vercel. GitHub Page
 ## Controls
 - **`W A S D` / Arrows**: Move / Drive
 - **`Shift`**: Sprint (on foot) / **NOS Boost** (in vehicle)
-- **`Space`**: Jump (on foot) / Handbrake or Bail Out (in vehicle)
-- **`F`**: Ride RX100 / Enter or Steal Vehicle / Pick up Cricket Bat / Climb Ladder / Board Helicopter or Tank
-- **`E`**: Open Shakti Armoury Weapons & DBZ Powers Shop
-- **`Left Click` / `J`**: Punch / Swing Bat / Shoot / Fire RPG
-- **`Right Click` / `K`**: Kick / Sixer / Gunship Rocket
+- **`Space`**: Jump (on foot) / Skid (in vehicle); with the throttle open it burns rubber
+- **`X`**: Wheelie, with the brake a stoppie
+- **`F`**: Get on, get off / Enter or Steal Vehicle / Pick up Cricket Bat / Climb Ladder / Board Helicopter or Tank
+- **`E` / `Y`**: What the buttons on the screen offer: Shakti Armoury, shops, garage, tea, paan, fares, your room
+- **`Left Click` / `J`**: Punch / Swing Bat / Shoot / Fire RPG; also from the saddle
+- **`Right Click` / `K`**: Kick / Sixer / Gunship Rocket; also from the saddle
+- **`Tab`**: Your vehicles, brought to where you stand / **`I`**: Bag / **`L`**: The same thing again
+- **`V`**: Camera, first person too / **`0`**: Photo mode / **`R`**: Radio / **`T`**: Weather / **`M`**: Map
+- **Controller**: Left stick moves, right stick looks, triggers drive, A jumps or skids, X kicks, Y rides
 - **`1–5` / `U`**: Switch Weapons
 - **`Drag Mouse` / Scroll**: Orbit Camera / Zoom
 

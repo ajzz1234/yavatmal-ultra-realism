@@ -82,6 +82,7 @@ export function createOriginalActorRenderer(scene, camera, world = () => null) {
     }
     if (mode === 'chute' || mode === 'releve') { o.up = Math.min(1, up); if (weapon !== 'rifle') weapon = null; }
     if (isHero && roam && roam.board) { const P = roam.board.pose(dt); if (P) { mode = 'board'; Object.assign(o, { x: P.x, y: P.y, z: P.z, th: P.th, roll: P.tip, scale: P.scale || 1, board: P, noik: true, path: null, lookAt: null, aim: undefined, ground: undefined, speed: 0 }); weapon = null; aiming = false; Object.assign(last, { m: roam.board.state.out ? 'pied' : roam.board.state.W.two ? 'moto' : 'auto', x: P.x, y: P.y, z: P.z, th: P.th }); go.t = 9; } else over(o, mode === 'chute' || mode === 'joints'); } else if (isHero && roam) over(o, mode === 'chute' || mode === 'joints');
+    if (isHero && roam && roam.toss && roam.toss.on && roam.mode === 'pied' && mode === 'free') { weapon = null; aiming = false; if (roam.toss.pose(o, roam.board.upright)) mode = 'board'; }
     Object.assign(o, { mode, weapon, aiming, kick, pitch, climb }); if (people.person(o) < 0) return;
     if (weapon && !climb && mode !== 'moto') carry(k, weapon === 'gun' ? 'pistol' : weapon, weapon === 'bat' || weapon === 'lathi' ? (mode === 'bat' ? 0.12 : null) : null);
     if (o.jet && people.socket(k, 'back', M)) put('jetpack', M); if (o.hands === BROLLY) hold(k, HELDUP); if (isHero && roam && roam.j.act && roam.j.act.has && roam.mode === 'pied') hold(k, roam.j.act.has);

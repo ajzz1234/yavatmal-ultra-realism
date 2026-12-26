@@ -14,7 +14,8 @@ const MEN = ['civil0', 'civil2', 'civil4', 'civil6', 'civil7'], ALL = ['civil0',
 
 export async function createStreet({ scene, camera, roam, world, crash, actors, hearing, vfx, brk, getLife, crowdSize, ui }) {
   const kit = await buildKit(scene), acts = createActs(), talk = createSay(camera), spit = createSpit(scene, { roam, world, hearing }), T = {}, V = new THREE.Vector3(), M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), people = actors.people; actors.more.put = (n, m) => kit.put(n, m);
-  const at = (s, d, o = {}) => { world.road.at(s, T); o.x = T.x + Math.cos(T.th) * d; o.z = T.z - Math.sin(T.th) * d; o.th = T.th; return o; }, floor = (d) => (Math.abs(d) > 7.65 && Math.abs(d) < 10.8 ? 0.17 : 0.035), play = (n, o) => hearing.play(n, o), night = () => U.night.value > 0.5, wet = () => (hearing.air.rain || 0) > 0;
+  const at = (s, d, o = {}) => { world.road.at(s, T); o.x = T.x + Math.cos(T.th) * d; o.z = T.z - Math.sin(T.th) * d; o.th = T.th; return o; }, floor = (d) => (Math.abs(d) > 7.65 && Math.abs(d) < 10.8 ? 0.17 : 0.035), play = (n, o) => (n === 'cri' ? roam.fx('cri', { gain: (o.gain || 0.6) * Math.min(1, 9 / (1 + Math.hypot(o.x - camera.position.x, o.z - camera.position.z))), rate: 0.95 + Math.random() * 0.25 }) : hearing.play(n, o)),      // (screams are the original's own recordings)
+    night = () => U.night.value > 0.5, wet = () => (hearing.air.rain || 0) > 0;
   let time = 0, me = null, my = { x: 0, z: 0, v: 0, th: 0, veh: null, s: 0, d: 0 }; const cash = (n) => { roam.argent += n; if (n > 0) play('ui_cash', { gain: 0.6 }); };
 
   // ------------------------------------------------------------------ people of the scenes

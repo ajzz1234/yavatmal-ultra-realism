@@ -177,5 +177,5 @@ export function createBoard({ roam, mounts, actors, play, seatsOf, meshOf, keyOf
   }
   // how far the door of this car stands open now (eased: the swing slows down at the stop)
   const ajar = (v) => (door.v === v ? TURN * sm(0, TURN, door.a) : 0);
-  return { steer, pose, frame, crew, ajar, fallen, raise, wheelman, get on() { return !!B; }, get busy() { return !!(B && B.phase && B.phase !== 'walk' && B.phase !== 'brake'); }, get state() { return B; }, get phase() { return B ? B.phase : ''; }, stolen: (v) => !!(B && B.driver && B.v === v), reset() { if (B) { if (B.driver) cancel(); else done(); } door = { v: null, a: 0, goal: 0 }; }, along };
+  return { upright, steer, pose, frame, crew, ajar, fallen, raise, wheelman, get on() { return !!B; }, get busy() { return !!(B && B.phase && B.phase !== 'walk' && B.phase !== 'brake'); }, get state() { return B; }, get phase() { return B ? B.phase : ''; }, stolen: (v) => !!(B && B.driver && B.v === v), reset() { if (B) { if (B.driver) cancel(); else done(); } door = { v: null, a: 0, goal: 0 }; }, along };
 }
