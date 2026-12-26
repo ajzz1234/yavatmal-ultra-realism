@@ -29,9 +29,9 @@
 
 <div id="tour"><div class="shots" id="shots"></div><button data-do="title">Back</button></div>
 
-<div id="map"><canvas id="minimap" width="512" height="336"></canvas></div>
+<div id="map" data-do="map"><canvas id="minimap" width="512" height="336"></canvas></div>
 <div id="street-name"></div>
-<div id="task"><b></b><span></span><i></i></div>
+<div id="task"><b></b><span></span><i></i><u><s></s></u></div>
 <div id="score"><div id="sc-total">0</div><div id="sc-serie"><span id="sc-pts"></span><span id="sc-mult"></span></div><div id="sc-info"></div><div id="sc-pop"></div></div>
 <div id="speedo"><b id="sp-kmh">0</b><span>km/h</span><i id="nos"><em></em></i></div>
 <div id="smash-score"><b>0</b><span></span></div>
@@ -49,6 +49,9 @@
       <button data-do="resume">Resume</button>
       <button data-tab="map">Map</button>
       <button data-tab="jobs">Jobs</button>
+      <button data-tab="vehicles">Vehicles</button>
+      <button data-tab="bag">Bag</button>
+      <button data-do="photo" id="photo-btn">Photo</button>
       <button data-tab="settings">Settings</button>
       <button data-tab="keys">Controls</button>
       <button data-do="mode" id="mode-btn">Smash run</button>
@@ -56,8 +59,12 @@
     </nav>
   </aside>
   <div class="pane">
+    <div id="purse" hidden></div>
     <div class="tab" data-for="map"><canvas id="bigmap"></canvas><p>Tap to set a waypoint. Drag to move, scroll or pinch to zoom.</p></div>
     <div class="tab" data-for="jobs"><div id="jobs"></div></div>
+    <div class="tab" data-for="vehicles"><div id="vehicles" class="cards"></div></div>
+    <div class="tab" data-for="bag"><div id="bag" class="cards"></div></div>
+    <div class="tab" data-for="deal"><div id="deal" class="cards"></div></div>
     <div class="tab" data-for="settings">
       <div class="set"><h3>Weather</h3><div class="opts" id="sky-menu"></div></div>
       <div class="set"><h3>Graphics</h3><div class="opts" id="gfx"></div></div>

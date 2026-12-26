@@ -84,8 +84,8 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   // Original game engine instances
   let world, ville, sound, crash, score, acteurs, rx100, sports, weapons, forces, fixes, roam;
   const keys = new Set();
-  const CAM_MODES = ['Chase', 'Far chase', 'Low chase', 'Bonnet', 'Bumper', 'Cinematic', 'Drone', 'Explore'];
-  let camModeIdx = 0;
+  const CAM_MODES = ['Chase', 'Far chase', 'Low chase', 'First person', 'Bonnet', 'Bumper', 'Cinematic', 'Drone', 'Explore'];
+  let camModeIdx = 0, extra = null;      // extra: what belongs to the hero (more.js)
   let smashScore = 0, smashCombo = 0, smashComboT = 0;
 
   // Three.js visual representations synced 1-to-1 from the original simulation
@@ -235,7 +235,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   const flashes = [kameLight]; for (const o of [...scene.children]) if (o.isPointLight) { flashes.push(o); scene.remove(o); }
   function localLights() {
     kameLight.position.copy(kameGroup.position); let best = null; for (const l of flashes) if (l.intensity > 0.5 && (!best || l.intensity > best.intensity)) best = l;
-    if (best) { U.boomPos.value.copy(best.position); U.boomCol.value.copy(best.color).multiplyScalar(Math.min(best.intensity, 260) * 0.32); } else U.boomCol.value.setRGB(0, 0, 0);
+    if (best) { U.boomPos.value.copy(best.position); U.boomCol.value.copy(best.color).multiplyScalar(Math.min(best.intensity, 260) * 0.32); } else if (!extra || !extra.fest.shine(U.boomPos.value, U.boomCol.value)) U.boomCol.value.setRGB(0, 0, 0);      // no blast: a bonfire near by, a rocket's stars
   }
   // headlights of whatever the player drives, after dark
   const hlF = new THREE.Vector3();
@@ -646,7 +646,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     });
     hearing.join(roam, world, crash);
     // the throttle button of the bikes, cars and the tank counts as pushing the stick forwards
-    { const read = roam.entrees.bind(roam); roam.entrees = () => { const e = read(); if (pad.gas && ['moto', 'auto', 'tank'].includes(roam.mode)) e.av = 1; return gait.filter(board ? board.steer(e) : e); }; gait = createGait(roam); roam.gait = gait; roam.climber = createClimb(roam, { sound: (n) => { if (hearing) hearing.play(n, { x: roam.j.x, y: (roam.j.y || 0) + 1, z: roam.j.z, gain: 0.5, rate: 0.94 + Math.random() * 0.12 }); } }); createChase(roam);
+    { const read = roam.entrees.bind(roam); roam.entrees = () => { const e = read(); if (pad.gas && ['moto', 'auto', 'tank'].includes(roam.mode)) e.av = 1; if (extra) extra.pad.mix(e); return gait.filter(board ? board.steer(e) : e); }; gait = createGait(roam); roam.gait = gait; roam.climber = createClimb(roam, { sound: (n) => { if (hearing) hearing.play(n, { x: roam.j.x, y: (roam.j.y || 0) + 1, z: roam.j.z, gain: 0.5, rate: 0.94 + Math.random() * 0.12 }); } }); createChase(roam);
       board = roam.board = createBoard({ roam, mounts, actors: actorRenderer, play: (n, o) => hearing.play(n, o), seatsOf, meshOf: (k) => playerCarMeshes[k], keyOf: (c) => cle(c), tone: (c) => paintOf(c) }); mounts.doorOf = (v) => { const f = playerCarMeshes[(v.look && v.look.glbKey) || 'suv']; return (f && f.door) || null; };
       skids = createSkids(scene, { floor: mounts.floor, soft: (x, z) => maidanAt(x, z) > 0 }); { const own = crash.addSkid; crash.addSkid = function (x0, z0, x1, z1, w, a, kind) { own.call(this, x0, z0, x1, z1, w, a, kind); skids.strip(x0, z0, x1, z1, w, a, a, kind === 0 ? 0 : kind === 3 ? 2 : 1); }; }
       tricks = roam.tricks = createTricks({ roam, mounts, crash, world, skids, brk, play: (n, o) => hearing.play(n, o), honk: (c) => hearing.honkOf(c, 0.8), throwRiders, isTwo: (c) => TWO.test(cle(c)), hud: { live: (...a) => hud.live(...a), score: (...a) => hud.score(...a) } });
@@ -723,7 +723,15 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     if (btn) btn.textContent = nom;
     for (const b of document.querySelectorAll('#cam-menu button')) b.classList.toggle('on', Number(b.dataset.cam) === camModeIdx);
   }
-  function cycleCam() { setCamMode(camModeIdx + 1); }
+  // through the hero's own eyes: where the head was in the last picture, seen from the body, so that it neither lags behind nor shakes
+  const bars = () => roam.mode === 'moto' || (roam.mode === 'auto' && !!(roam.auto.look && roam.auto.look.open));      // bars to hold, not a wheel behind a bonnet: one looks further down, through a wider lens
+  const eyeAt = { x: 0, y: 1.6, z: 0.1, mode: '', roll: 0, pitch: 0 }, HEAD = new THREE.Vector3(), LOOK = new THREE.Vector3(); function eyes(cam, v, dt, sx, sy) {
+    const m = roam.mode; if (!['pied', 'moto', 'auto'].includes(m) || roam.message || !actorRenderer.people.joint(actorRenderer.hero, 'head', HEAD)) return false; const foot = m === 'pied', y0 = foot ? v.y || 0 : v.hy || 0, s = Math.sin(v.th), c = Math.cos(v.th), P = eyeAt.at || { x: v.x, z: v.z, y: y0, s, c }, dx = HEAD.x - P.x, dz = HEAD.z - P.z, lx = dx * P.c - dz * P.s, lz = dx * P.s + dz * P.c, ly = HEAD.y - P.y; if (Math.hypot(lx, lz) > 2.4 || ly < -0.4 || ly > 3) { eyeAt.at = { x: v.x, z: v.z, y: y0, s, c }; return false; }
+    const k = eyeAt.mode !== m ? 1 : 1 - Math.exp(-dt * (foot ? 16 : 9)); eyeAt.mode = m; eyeAt.x += (lx - eyeAt.x) * k; eyeAt.y += (ly - eyeAt.y) * k; eyeAt.z += (lz - eyeAt.z) * k; eyeAt.at = { x: v.x, z: v.z, y: y0, s, c };
+    const free = roam.cam.libre > 0 || foot ? 1 : 0, d = roam.cam.yaw - v.th, off = d - Math.PI * 2 * Math.round(d / Math.PI / 2); eyeAt.off = foot ? off : (eyeAt.off || 0) + (off * free - (eyeAt.off || 0)) * Math.min(1, dt * 7); const yaw = v.th + eyeAt.off, want = clampN(-(roam.cam.pitch - 0.16), -1.2, 1.1) * (foot || free ? 1 : 0.0) - (foot || free ? 0 : m === 'moto' ? 0.37 : bars() ? 0.29 : 0.05); eyeAt.pitch += (want - eyeAt.pitch) * Math.min(1, dt * 16); eyeAt.roll += ((m === 'moto' ? (v.penche || 0) * 0.55 : 0) - eyeAt.roll) * Math.min(1, dt * 9);
+    const cp = Math.cos(eyeAt.pitch), sp = Math.sin(eyeAt.pitch), fx = Math.sin(yaw) * cp, fz = Math.cos(yaw) * cp, ex = v.x + eyeAt.x * c + eyeAt.z * s, ez = v.z - eyeAt.x * s + eyeAt.z * c; const fwd = m === 'moto' ? -0.09 : 0.03, up = m === 'moto' ? 0.12 : bars() ? 0.05 : 0.085; camera.position.set(ex + Math.sin(yaw) * fwd + sx * 0.4, y0 + eyeAt.y + up + sy * 0.4, ez + Math.cos(yaw) * fwd); LOOK.set(camera.position.x + fx * 25, camera.position.y + sp * 25, camera.position.z + fz * 25); camera.lookAt(LOOK); camera.rotateZ(-eyeAt.roll); controls.target.copy(LOOK); return true;
+  }
+  const clampN = (x, a, b) => Math.min(b, Math.max(a, x)); function cycleCam() { setCamMode(camModeIdx + 1); }
 
   function nextRadio() {
     if (!sound) return;
@@ -1008,7 +1016,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
         camShake = Math.max(0, camShake - cdt * 1.4);
         const sx = camShake > 0.005 ? (Math.random() - 0.5) * camShake : 0;
         const sy = camShake > 0.005 ? (Math.random() - 0.5) * camShake : 0;
-        if (nomCam === 'Bonnet' || nomCam === 'Bumper') {
+        if (nomCam === 'Bonnet' || nomCam === 'Bumper' || nomCam === 'First person') {
           const ey = py + (nomCam === 'Bumper' ? 0.55 : 1.38), fwd = nomCam === 'Bumper' ? 1.8 : 0.45;
           camera.position.set(px + fx * fwd + sx, ey + sy, pz + fz * fwd);
           camera.lookAt(px + fx * 30, ey - 0.3, pz + fz * 30); controls.target.set(px + fx * 20, ey, pz + fz * 20);
@@ -1063,7 +1071,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       if (solid) solid.step(cdt);
       // through a hedge or a bush: the branches give way, the legs get heavier, the leaves are heard
       if (solid) { const q = roam.mode === 'moto' ? roam.moto : roam.mode === 'auto' ? roam.auto : roam.j, me = roam.mode === 'pied', y = q.y || 0, k = me ? solid.leaves(q.x, q.z, y) : solid.leaves(q.x + Math.sin(q.th), q.z + Math.cos(q.th), 0), w = U.wake.value, e = 1 - Math.exp(-cdt * 3.4); gait.leaves = me ? k : 0; U.brush.value.set(q.x, y, q.z, me ? 1 : 1.9); if (Math.hypot(w.x - q.x, w.z - q.z) > 6) w.set(q.x, y, q.z, 0); w.x += (q.x - w.x) * e; w.y = y; w.z += (q.z - w.z) * e; w.w = me ? 0.75 : 1.4; const v = Math.abs(me ? gait.g.v : q.v || 0); if (k > 0.12 && v > 0.5 && (rustle -= cdt * (0.6 + v * 0.5)) <= 0) { rustle = 0.42; hearing.play('leaf', { x: q.x, y: y + 0.6, z: q.z, gain: 0.16 + 0.2 * Math.min(1, v / 5), rate: 0.9 + Math.random() * 0.25 }); } }
-      if (!crowd) { crowd = createCrowd(roam, brk.items, getFolk()); crowd.same = actorRenderer.same; window.__crowd = crowd; } if (crowdSize) { crowd.max = crowdSize.max; crowd.R = crowdSize.R; } crowd.step(cdt); if (street) street.step(cdt);
+      if (!crowd) { crowd = createCrowd(roam, brk.items, getFolk()); crowd.same = actorRenderer.same; window.__crowd = crowd; } if (crowdSize) { crowd.max = crowdSize.max; crowd.R = crowdSize.R; } crowd.step(cdt); if (extra) extra.step(cdt); if (street) street.step(cdt);
       // torn-off parts, engine fires and their fuses go on while the hero is on foot or riding, as in the original's main loop
       if (crash && crash.frame) { crash.scaleDt(cdt); try { crash.frame(cdt, cdt, crashCam()); } catch (e) { if (!crashFrameWarned) { crashFrameWarned = true; console.warn('crash.frame', e); } } if (crashCamRef.shake > 0) { camShake = Math.max(camShake, Math.min(0.5, crashCamRef.shake * 0.6)); crashCamRef.shake = 0; } }
       // the RX100 and the roam car knock street furniture over too
@@ -1082,7 +1090,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       { const aspect = innerWidth / innerHeight;
         let tanY = aspect < 16 / 9 ? Math.min(Math.tan(37 * Math.PI / 180), Math.tan(32.5 * Math.PI / 180) / aspect) : Math.tan(32.5 * Math.PI / 180) * 9 / 16;
         roamNosFov += ((roam.nosActive ? 1.075 : 1) - roamNosFov) * (1 - Math.exp(-cdt * 6));
-        if (nomCam !== 'Explore') setFov(2 * Math.atan(tanY * roamNosFov) * 180 / Math.PI); }
+        const own = nomCam === 'First person' && ['pied', 'moto', 'auto'].includes(roam.mode) && !roam.message; actorRenderer.people.blind = own ? actorRenderer.hero : null; if (nomCam !== 'Explore') setFov(2 * Math.atan(Math.max(tanY, own ? (roam.mode === 'moto' ? 0.84 : bars() ? 0.80 : 0.62) : 0) * roamNosFov) * 180 / Math.PI); }
       if (nomCam === 'Explore') {
         controls.update();
       } else if (camState && camState.pos && camState.f) {
@@ -1095,7 +1103,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
         const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = -Math.cos(yaw), rz = Math.sin(yaw);
         const vy = v.y || v.hy || 0;
 
-        if (nomCam === 'Bonnet' || nomCam === 'Bumper') {
+        if (nomCam === 'First person' && eyes(camState, v, cdt, sx, sy)) { /* done */ } else if (nomCam === 'Bonnet' || nomCam === 'Bumper') {
           const ey = vy + (nomCam === 'Bumper' ? 0.58 : (roam.mode === 'pied' ? 1.62 : 1.40));
           const fwd = nomCam === 'Bumper' ? 1.35 : 0.35;
           camera.position.set(v.x + fx * fwd + sx, ey + sy, v.z + fz * fwd);
@@ -1121,7 +1129,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       }
 
       // 3. Sync ALL 1-to-1 Original Photogrammetry 3D Characters (Hero + Rider + Police + Army + Dada + 8 Indian Crowds!)
-      actorRenderer.resetFrame(cdt);
+      if (extra && extra.shooting) extra.aim(camera); actorRenderer.resetFrame(cdt);
       const { gens } = roam.scene();
       if (street) street.begin(); for (const g of gens) if (!g.sc) actorRenderer.drawActor(g, roam); if (crowd) crowd.draw(actorRenderer.still); if (street) street.people(); actorRenderer.board(); board.crew();
       { const st = roam.mode === 'pied' && actorRenderer.step(); if (st) hearing.step(st); }
@@ -1248,7 +1256,8 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       const th = tmpAt.th + (c.dir < 0 ? Math.PI : 0);
       const idx = counts[key]++; if (fl.paintable) fl.tint(idx, paintOf(c)); if (fl.car) { fl.set(idx, x, 0.035, z, th, 0, c.wheel || 0, 0, (c.cur || c.v || 0) < 0.4 || c.brake > 0.2 ? 1 : 0); aboard(c, key, x, z, th, false); continue; }
       {
-        fl.set(idx, x, 0.035, z, th, 0, (c.wheel || 0) * 0.3); if (TWO.test(key) && !c._thrown && (x - cx) ** 2 + (z - cz) ** 2 < 120 * 120) actorRenderer.riders(key, c._rid || (c._rid = ++ridN), x, 0.035, z, th, 0);
+        fl.set(idx, x, 0.035, z, th, 0, fl.two ? (c.wheel || 0) * 0.3 : 1);      // (two-wheelers: how far it has rolled; the others, the bus, take their size there)
+        if (TWO.test(key) && !c._thrown && (x - cx) ** 2 + (z - cz) ** 2 < 120 * 120) actorRenderer.riders(key, c._rid || (c._rid = ++ridN), x, 0.035, z, th, 0);
         trCol.setRGB(1, 1, 1);
         if (!fl.two) for (const m of fl.meshes) m.setColorAt(idx, trCol);
       }
@@ -1457,6 +1466,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     prepare, attract(dt, s) { attract(dt, s); if (hearing) hearing.frame(camera, { mode: 'title', dt, input: null }); }, get hearing() { return hearing; }, get street() { return street; }, get ready() { return ready; }, get mode() { return !active ? 'title' : carMode ? 'car' : roam ? roam.mode : ''; }, get roam() { return roam; }, get world() { return world; }, get camera() { return CAM_MODES[camModeIdx]; }, exitCarMode,
     // the engine stops only for the pause menu
     keys, get sound() { return sound; }, get smash() { return smashScore; }, get blows() { return smash; }, spawnExplosion, vfx,
+    get crash() { return crash; }, get brk() { return brk; }, get ui() { return ui; }, set extra(x) { extra = x; }, get extra() { return extra; }, get actors3() { return actorRenderer; },
     get tricks() { return tricks; }, get skids() { return skids; }, set hud(h) { hud = h; },
     useTouch(act) { touch = createTouch({ canvas: domCanvas, game: this, act }); return touch; },
     unlock() { if (sound && !sound.started) { sound.start(); sound.started = true; } },

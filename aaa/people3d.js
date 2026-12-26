@@ -147,6 +147,7 @@ export function createPeople(scene, first = ['heros', ...Array.from({ length: 8 
       const m = M9(FQ, b * 4), r = R[b], ox = FO[b * 3], oy = FO[b * 3 + 1], oz = FO[b * 3 + 2], tx = ox - (m[0] * r[0] + m[1] * r[1] + m[2] * r[2]), ty = oy - (m[3] * r[0] + m[4] * r[1] + m[5] * r[2]), tz = oz - (m[6] * r[0] + m[7] * r[1] + m[8] * r[2]), o = base + b * 12;
       for (let c = 0; c < 4; c++) { const X = c < 3 ? m[c] : tx, Y = c < 3 ? m[3 + c] : ty, Z = c < 3 ? m[6 + c] : tz, xx = X * cr + Y * sr, yy = -X * sr + Y * cr; data[o + c] = (cs * xx + sn * Z) * k; data[o + 4 + c] = yy * k; data[o + 8 + c] = (-sn * xx + cs * Z) * k; if (c === 3) { data[o + 3] += x; data[o + 7] += y; data[o + 11] += z; } }
     }
+    if (api.blind && state.get(api.blind) === s) { const n = PI.neck * 3, o = base + PI.head * 12, X = FO[n] * cr + FO[n + 1] * sr, Y = (-FO[n] * sr + FO[n + 1] * cr) * k + y; for (let c = 0; c < 12; c++) data[o + c] = 0; data[o + 3] = (cs * X + sn * FO[n + 2]) * k + x; data[o + 7] = Y - 0.02; data[o + 11] = (-sn * X + cs * FO[n + 2]) * k + z; }      // through one's own eyes: the head folds into the neck
     const g = L.lod[Math.min(lod, L.lod.length - 1)], i = g.n++, w = g.who.array; w[i * 4] = row; w[i * 4 + 1] = tint ? tint.r : 0; w[i * 4 + 2] = tint ? tint.g : 0; w[i * 4 + 3] = tint ? tint.b : 0; s.row = row; s.k = k; return row;
   }
 
@@ -352,5 +353,5 @@ export function createPeople(scene, first = ['heros', ...Array.from({ length: 8 
     const h = L.hand[what], X = crossv(h.th, h.f); mC.makeBasis(new THREE.Vector3(...X), new THREE.Vector3(...h.th), new THREE.Vector3(...h.f)); mC.setPosition(h.g[0] - j[0], h.g[1] - j[1], h.g[2] - j[2]); return out.copy(mA.multiply(mC));      // z out of the fist, y along the thumb
   }
   const joint = (key, bone, out) => { const s = state.get(key); if (!s || !s.O) return false; const [x, y, z, th, roll, k] = s.at, i = A[bone] * 3, X = s.O[i] * k, Y = s.O[i + 1] * k, Z = s.O[i + 2] * k, xx = X * Math.cos(roll) + Y * Math.sin(roll), yy = -X * Math.sin(roll) + Y * Math.cos(roll); return out.set(x + Math.cos(th) * xx + Math.sin(th) * Z, y + yy, z - Math.sin(th) * xx + Math.cos(th) * Z); };
-  return { ready, load, begin, commit, person, socket, joint, looks, state, get man() { return man; }, get clips() { return clips; }, get motion() { return MM; }, get rows() { return rows; }, bones };
+  const api = { blind: null, ready, load, begin, commit, person, socket, joint, looks, state, get man() { return man; }, get clips() { return clips; }, get motion() { return MM; }, get rows() { return rows; }, bones }; return api;
 }

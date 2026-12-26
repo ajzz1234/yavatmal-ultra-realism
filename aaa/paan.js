@@ -7,11 +7,13 @@ import { SITES, spot } from './places.js';
 const down = (hi, lo, x) => float(1).sub(smoothstep(lo, hi, x));      // 1 below lo, 0 above hi
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), sm = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, rnd = Math.random;
 // one helping, second by second: what the body does with it. kind: paan (into the mouth in one go) or kharra (rubbed in the palm first, a pinch goes into the cheek)
+const SNACK = { water: 'paani', biscuits: 'biscuit', samosa: 'samosa', sweets: 'pedha', fruit: 'narangi', medicine: 'goli' };      // (blender/events.py)
 export function eating(kind, t, out = {}) {
-  const k = kind === 'kharra', rub = k ? 3.4 : 0, a = 2.0 + rub; out.has = null; out.clip = null; out.at01 = undefined; out.bite = 0; out.in = false; out.done = t > a + 1.5;
-  if (t < 1.9) { out.clip = 'take'; out.at01 = t / 1.9; if (t > 1.0) out.has = [[k ? 'pudi' : 'leaf', 'R', 0]]; }
+  const k = kind === 'kharra', thing = k ? 'pudi' : 'leaf', rub = k ? 3.4 : 0, a = 2.0 + rub; out.has = null; out.clip = null; out.at01 = undefined; out.bite = 0; out.in = false; out.done = t > a + 1.5;
+  if (kind.startsWith('snack')) { const u = t % 1.45; out.has = [[SNACK[kind.slice(6)] || 'pudi', 'R', 0]]; out.bite = sm(0.1, 0.5, u) * (1 - sm(0.85, 1.3, u)); out.in = t > 0.5; out.done = t > 2.9; return out; }      // out of the bag: two bites of it
+  if (t < 1.9) { out.clip = 'take'; out.at01 = t / 1.9; if (t > 1.0) out.has = [[thing, 'R', 0]]; }
   else if (t < 1.9 + rub) { out.clip = 'warm'; out.has = [['pudi', 'L', 0]]; }
-  else { out.bite = sm(a, a + 0.45, t) * (1 - sm(a + 0.85, a + 1.4, t)); out.in = t > a + 0.7; if (!out.in) out.has = [[k ? 'pudi' : 'leaf', 'R', -0.5]]; }
+  else { out.bite = sm(a, a + 0.45, t) * (1 - sm(a + 0.85, a + 1.4, t)); out.in = t > a + 0.7; if (!out.in) out.has = [[thing, 'R', -0.5]]; }
   return out;
 }
 

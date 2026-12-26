@@ -42,7 +42,7 @@ export async function bikeFleet(scene, kind, count, { moving = false } = {}) {
     } for (const im of near) send(im, a); send(far, b); if (dark) send(dark, c); if (lamps) send(lamps, c); f.shown = [a, b];
   }
   const f = {
-    two: kind, info: I, count, size, meshes: [...near, far, ...(dark ? [dark, lamps] : [])], glb: true, paintable: true, stored: [], colour: (i) => S[i].c,
+    two: kind, info: I, count, size, meshes: [...near, far, ...(dark ? [dark, lamps] : [])], glb: true, paintable: true, stored: [], colour: (i) => S[i].c, dye(i, c) { S[i].c = c; },
     // (moving: the seventh number is how far it has rolled, in metres; standing: the size)
     set(i, x, y, z, yaw, lean = 0, n = moving ? 0 : 1) { const s = S[i]; s.x = x; s.y = y; s.z = z; s.yaw = yaw; s.lean = lean; if (moving) s.turn = n; else { s.sc = n; this.stored[i] = [x, y, z, yaw, lean, n]; } },
     tint(i, c) { if (moving) S[i].c = bikePaint(kind, c.r * 7 + c.g * 11 + c.b * 5); }, hide() {}, commit() {}, eye(c) { eye.x = c.position.x; eye.z = c.position.z; }, draw(n) { show(S.slice(0, n)); },
