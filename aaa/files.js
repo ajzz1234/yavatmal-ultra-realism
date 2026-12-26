@@ -1,5 +1,5 @@
 // written by blender/stamp.py: content mark and size of every file in assets/
-export const BUILD = "8ac852";
+export const BUILD = "20bd01";
 export const V = {
 "anim-LICENSES.txt": "c2028f7ba3-1656",
 "fonts/LICENSE-Mukta.txt": "5de9205a3b-4861",
@@ -213,22 +213,22 @@ export const V = {
 "tex/signs_shop.webp": "01abbc0f93-432918",
 "tex/signs_shop_s.webp": "8e41011101-206012",
 "tex/skyline.webp": "6d408f3d83-127114",
-"world/city.bin.gz": "95615e5d1a-4012308",
-"world/city.json": "96dfcef604-335858",
-"world/cover.webp": "0d978bd03d-198188",
+"world/city.bin.gz": "21d0e82c56-5320857",
+"world/city.json": "434cb1889d-440466",
+"world/cover.webp": "316271f5ee-284912",
 "world/cover_s.webp": "1846b20d94-133496",
-"world/gi.json": "d38e17eec9-183",
-"world/gi_clear_a.webp": "67859b5fcf-226704",
-"world/gi_clear_d.webp": "10ac2115e2-131794",
-"world/gi_dull_a.webp": "fb0df55245-185324",
-"world/gi_dull_d.webp": "873fa0f468-100612",
-"world/gi_sunset_a.webp": "62c7fa19c8-216010",
-"world/gi_sunset_d.webp": "d22b26d76e-149238",
+"world/gi.json": "045f8b47e9-186",
+"world/gi_clear_a.webp": "02e768a54b-302738",
+"world/gi_clear_d.webp": "6b93bc67a7-184454",
+"world/gi_dull_a.webp": "e44c6aaeba-236878",
+"world/gi_dull_d.webp": "de3d0b6f8a-132546",
+"world/gi_sunset_a.webp": "b67ee1a891-293340",
+"world/gi_sunset_d.webp": "8764e5e575-208618",
 "world/ground.webp": "454da4fdfc-258376",
 "world/ground_s.webp": "334c8dc321-681960",
 "world/light.json": "e779218071-87",
-"world/sky.webp": "cd5111a52b-330128",
-"world/sun_clear.webp": "8c3cbc29bf-136244",
-"world/sun_night.webp": "c98e9b32a4-139870",
-"world/sun_sunset.webp": "2d46685339-145494"
+"world/sky.webp": "5c7a0c6b12-462122",
+"world/sun_clear.webp": "656dd28631-186784",
+"world/sun_night.webp": "18adca3433-194678",
+"world/sun_sunset.webp": "2fdface222-202302"
 };

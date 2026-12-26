@@ -2,7 +2,7 @@
   python city.py <build dir> <kit dir> <out world dir>
 city.bin/json : facade bays (16 bytes each, per 128 m tile), static tiles, rails, signs, poles + wires, tanks, bushes
 Everything keeps the exact place of the game's collision boxes."""
-import sys, os, json, math, time; import numpy as np
+import re, sys, os, json, math, time; import numpy as np
 B, KIT, OUT = sys.argv[1:4]; os.makedirs(OUT, exist_ok=True); T0 = time.time(); log = lambda *a: print(f'[{time.time() - T0:5.1f}]', *a, flush=True)
 D = json.load(open(f'{B}/faces.json')); MAP = json.load(open(f'{B}/map.json')); SOL = json.load(open(f'{B}/solids.json')); TAGS, F = D['tags'], D['faces']; NAMES = json.load(open(f'{KIT}/kit_names.json')); PI = {n: i for i, n in enumerate(NAMES)}; rng = np.random.default_rng(29)
 # The blocks that stood for hawkers, tables and people in the game's builder are left out here; the places go into city.json, where
@@ -35,6 +35,7 @@ log('loaded', len(F))
 
 # ---------------------------------------------------------------- buildings as boxes, on a grid, to find party walls
 BL = MAP['buildings']; CELL = 12.0; GRID = {}
+LMK = json.load(open(f'{B}/landmarks.json')) if os.path.exists(f'{B}/landmarks.json') else None; NL = len(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'landmarks.json')))['mass']) if LMK else 0      # the modelled landmarks (blender/landmarks.py) stand at the head of the list
 boxes = [(b[0], b[1], b[2], b[3] / 2, b[4] / 2, b[5] * 3.2 + .9) for b in BL]
 for i, (x, z, a, hw, hd, h) in enumerate(boxes):
     r = math.hypot(hw, hd)
@@ -54,7 +55,7 @@ def covered(x, z, y, skip, m=.05):
 hf = sorted({f[1] for f in F if TAGS[f[0]] == 'buildHouse'}); assert len(hf) == len(BL), (len(hf), len(BL)); BI = {fr: i for i, fr in enumerate(hf)}
 TRADES = ['kirana', 'medical', 'cloth', 'mobile', 'chai', 'hardware', 'sweets', 'salon']; SHUT = ['shut_plain', 'shut_paint', 'shut_rust', 'shut_half', 'glassfront']
 # lime-washed walls of a Vidarbha town: many creams and off-whites, some strong colours (teal, pink, ochre, lilac, sky blue)
-PAINT = [(c, w) for w, L in ((10, ['#e6dcc6', '#ece4d2', '#ddd3bf', '#e9e4da', '#d6cdbd', '#cfc3ae']), (5, ['#e3cba6', '#dcb98c', '#e2c1a0', '#cfd3c6']), (2.2, ['#8fb7b4', '#d99c8a', '#d9a441', '#a9bfd6', '#b7a4c6', '#9dbb8c', '#c96f4a', '#7fa6c9', '#e0b7b7'])) for c in L]
+PAINT = [(c, w) for w, L in ((10, ['#e6dcc6', '#ece4d2', '#ddd3bf', '#e9e4da', '#d6cdbd', '#cfc3ae']), (5, ['#e3cba6', '#dcb98c', '#e2c1a0', '#cfd3c6']), (2.2, ['#8fb7b4', '#d99c8a', '#d9a441', '#a9bfd6', '#b7a4c6', '#9dbb8c', '#c4886c', '#7fa6c9', '#e0b7b7'])) for c in L]
 PW = np.array([w for _, w in PAINT]); PW /= PW.sum(); PC = np.array([hexc(c) for c, _ in PAINT])
 bays = []        # x y z yaw sx sy panel paint r g b seed
 housepaint = {}; shops = []; nwall = ncul = 0
@@ -76,7 +77,7 @@ def wall(P0, P1, y0, h, N, col, seed, bi, kind, side, floors, R, st):
             tint = col; paint = st['paint']; q = R.random()
             if f == nf: p = 'blank'
             elif kind == 2: p = ('gov_arcade' if side == 0 else 'gov_win') if f == 0 else ('gov_win' if side < 2 or q < .7 else 'office')
-            elif kind == 3: p = pick(R, ['blank', 'vent', 'win_wood', 'blank_pipe'], [.5, .2, .2, .1])            # halls and yards of the landmarks
+            elif kind == 3: p = pick(R, ['blank', 'vent', 'win_wood', 'blank_pipe'], [.4, .15, .32, .13] if floors > 1 else [.5, .2, .2, .1])            # halls and yards of the landmarks
             elif side == 0 and kind == 0 and f == 0:
                 if i % 2 == 0 or trade is None: trade = pick(R, TRADES + SHUT, [.12, .07, .11, .09, .07, .08, .07, .05, .08, .09, .05, .06, .06]); tpaint = int(R.integers(0, 12))
                 p = trade; paint = tpaint; shops.append((bi, i, trade)) if i % 2 == 0 else None
@@ -84,7 +85,7 @@ def wall(P0, P1, y0, h, N, col, seed, bi, kind, side, floors, R, st):
             elif side == 0: p = (st['balc'] if (i in st['bset'] or n < 2) and st['balc'] else pick(R, [st['win'], 'win_twin', 'win_cooler', 'win_ac', 'win_big', 'jali'], [.52, .14, .1, .1, .1, .04]))
             elif st['brick'] and side > 1: p = 'brickwall' if q < .82 else 'win_wood'
             elif side == 1: p = pick(R, ['blank', 'vent', 'blank_pipe', 'win_wood', 'win_cooler', 'jali', st['win']], [.3, .16, .14, .14, .06, .06, .14])
-            else: p = pick(R, ['blank', 'blank_pipe', 'vent', st['win'], 'win_wood'], [.54, .1, .1, .16, .1])
+            else: p = pick(R, ['blank', 'blank_pipe', 'vent', st['win'], 'win_wood'], [.54, .1, .1, .16, .1] if bi >= 0 and DR[bi] > 170 else [.3, .1, .1, .3, .2])      # real houses stand apart: their sides are seen
             if f == 0 and st['dado'] is not None and p in ('blank', 'win_ground', 'win_wood', 'win_alu', 'win_twin', 'vent', 'blank_pipe'): tint = st['dado']
             G[f, i] = [p, tint, paint, yb, hh]
     # plain stretches of wall become one panel, up to two bays wide and two storeys high
@@ -104,14 +105,38 @@ def style(bi, b):
     bset = set(range(n)) if R.random() < .3 else {i for i in range(n) if R.random() < .5}
     return dict(col=np.clip(c, 0, 1), paint=int(R.integers(0, 12)), door=int(R.integers(0, 9)), win=['win_alu', 'win_wood', 'win_twin', 'win_big'][int(R.choice(4, p=[.42, .24, .2, .14]))], balc=None if floors < 2 or R.random() < .22 else ('balcony' if R.random() < .62 else 'balcony_solid'), bset=bset, brick=k == 1 and R.random() < .13, dado=dado, rim=0 if (k == 1 and floors == 1 and b[8] < .55) or DR[bi] > 260 else (.42 if (bi * .7548) % 1 < .75 else .8)), R
 for i, b in enumerate(BL): styles[i] = style(i, b)
-cnt = {}; other = []
+cnt = {}; other = []; slabs = []
+# the named shops (src/boutiques.js) stand on real ground plans now: their walls get storeys, windows and floor slabs like every other house
+STYLE = {m_[0]: m_[1] for m_ in re.findall(r"^  (\w+): \[.*'(\w+)'\],?\s*$", open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../src/boutiques.js')).read(), re.M)}; FRM = json.load(open(f'{B}/frames.json')); SHOP = {}
+for q in FRM:
+    for s_ in MAP['shops']:
+        if q[5] == 'buildTown' and abs(q[1] - s_[1]) < .02 and abs(q[2] - s_[2]) < .02 and abs(math.remainder(q[3] - s_[3], math.tau)) < .01: SHOP[q[0]] = s_
+assert len(SHOP) == len(MAP['shops']), (len(SHOP), len(MAP['shops']))
+def shopwall(P, N, h, s_, fr, k, base):
+    key, x, z, a, w, d, fl = s_[:7]; R = np.random.default_rng(fr * 7 + k); front = N[0] * math.sin(a) + N[2] * math.cos(a) > .9; style_ = STYLE.get(key, 'simple'); P0, P1 = np.array(P[0]), np.array(P[1]); w_ = float(np.hypot(*(P1 - P0)[[0, 2]])); n = max(1, round(w_ / 3.2)); D = (P1 - P0) / w_; yaw = math.atan2(N[0], N[2]); look = fr % 4
+    red = np.array([.72, .07, .09]); cream = np.array([.91, .89, .84]); base = cream if style_ == 'bazaar' else base
+    for i in range(n):
+        for f in range(fl + 1):
+            y = f * 3.4; hh = 3.4 if f < fl else h - fl * 3.4; c = P0 + D * (w_ / n * (i + .5)); tint, pt = base, 100 + fr % 12 if style_ == 'bazaar' else fr % 12
+            if covered(c[0] + N[0] * .32, c[2] + N[2] * .32, y + hh * .8, -1): continue
+            if f == fl or (front and (f == 0 or style_ == 'grande')): nm = 'blank'
+            elif style_ == 'bazaar' and front: nm = 'blank' if f < 3 else 'office'; tint = red if f < 3 else cream
+            elif front: nm = [['office', 'office', 'win_big'], ['win_big', 'win_twin', 'win_ac'], ['glassfront', 'office', 'glassfront'], ['balcony', 'win_twin', 'win_big']][look][(i + f) % 3]
+            elif style_ == 'bazaar': nm = pick(R, ['office', 'blank', 'win_big', 'vent'], [.45, .25, .2, .1])
+            else: nm = pick(R, ['blank', 'blank_pipe', 'vent', 'win_twin', 'win_wood', 'win_cooler', 'win_ac'], [.26, .1, .12, .2, .14, .08, .1] if f else [.4, .12, .12, .12, .16, .04, .04])
+            bays.append((c[0], y, c[2], yaw, w_ / n / 3.2, hh / 3.2, PI[nm], pt, *tint, (fr * .137 + i * .137 + f * .31) % 1))
+    slabs.append((s_, h, front, 'F' if front else 'B' if N[0] * math.sin(a) + N[2] * math.cos(a) < -.9 else 'R' if N[0] * math.cos(a) - N[2] * math.sin(a) > 0 else 'L', style_))
+SBI = {q[0] for q in FRM if NL and abs(q[1] - MAP['lm']['sbi'][0]) < .02 and abs(q[2] - MAP['lm']['sbi'][1]) < .02 and q[0]}
 for f in F:
     t, fr, m = TAGS[f[0]], f[1], f[2]
-    if t in ('buildGround', 'buildStreets'): continue
+    if t in ('buildGround', 'buildStreets') or (fr in SBI and m != 5): continue      # the game's old bank is a plain box inside the modelled one: only its board stays
+    if fr in SHOP and m in (0, 1) and len(f[7]) == 4 and not isinstance(f[8][0], list) and abs(f[8][1]) < .01 and f[7][0][1] == 0 and abs(max(p_[1] for p_ in f[7]) - (SHOP[fr][6] * 3.4 + .9)) < .01: k = cnt.get(fr, 0); cnt[fr] = k + 1; shopwall(f[7], f[8], SHOP[fr][6] * 3.4 + .9, SHOP[fr], fr, k, np.clip(srgb(f[3]), 0, 1)); continue
     if m in (1, 2, 3) and len(f[7]) == 4 and abs(f[8][1]) < .01 if not isinstance(f[8][0], list) else False:
         P = f[7]; k = cnt.get(fr, 0); cnt[fr] = k + 1
         if t == 'buildHouse':
-            bi = BI[fr]; b = BL[bi]; st, R = styles[bi]; col = st['col'] if b[6] != 2 else np.clip(srgb(f[3]) * .96, 0, 1); wall(P[0], P[1], P[0][1], P[2][1] - P[0][1], f[8], col, f[6], bi, b[6], k, b[5], R, st)
+            bi = BI[fr]; b = BL[bi]
+            if bi < NL: continue
+            st, R = styles[bi]; col = st['col'] if b[6] != 2 else np.clip(srgb(f[3]) * .96, 0, 1); wall(P[0], P[1], P[0][1], P[2][1] - P[0][1], f[8], col, f[6], bi, b[6], k, b[5], R, st)
         else:
             R = np.random.default_rng(fr * 7 + k); wall(P[0], P[1], P[0][1], P[2][1] - P[0][1], f[8], np.clip(srgb(f[3]), 0, 1), f[6], -1, 0 if m == 2 else 2 if m == 3 else 3, 0 if m == 2 else min(3, k % 4), 1, R, dict(paint=fr % 12, door=0, win='win_alu', balc=None, bset=set(), brick=False, dado=None))
     else: other.append(f)
@@ -144,6 +169,12 @@ def tube(a, b, r, col, layer, seg=6, r1=None, **k):
     a, b = np.array(a, float), np.array(b, float); d = b - a; L = np.linalg.norm(d); d /= L; u = np.cross(d, (0, 1, 0) if abs(d[1]) < .9 else (1, 0, 0)); u /= np.linalg.norm(u); w = np.cross(d, u); r1 = r if r1 is None else r1; t = np.arange(seg + 1) / seg * math.tau; O = np.outer(np.cos(t), u) + np.outer(np.sin(t), w)
     P = np.concatenate([a + O * r, b + O * r1]); N = np.concatenate([O, O]); uv = np.concatenate([np.stack([t * r, 0 * t], 1), np.stack([t * r, 0 * t + L], 1)]); tr = [v for i in range(seg) for v in (i, i + 1, i + seg + 2, i, i + seg + 2, i + seg + 1)]; put(P, N, uv, col, layer, tris=tr, **k)
 
+for (key, x, z, a, w, d, fl, *_), h, front, sd, style_ in slabs:      # floor slabs, uprights and the coping of the shops
+    fr_ = frame(x, z, a); C1 = np.array([.72, .69, .63]); o = .55 if front else .32
+    for f in range(2 if front else 1, fl + 1):
+        y = f * 3.4; e = (-w / 2, w / 2, d / 2, d / 2 + o) if sd == 'F' else (-w / 2, w / 2, -d / 2 - o, -d / 2) if sd == 'B' else (w / 2, w / 2 + o, -d / 2, d / 2) if sd == 'R' else (-w / 2 - o, -w / 2, -d / 2, d / 2)
+        if not (front and style_ in ('grande', 'bazaar') and f < fl): box(fr_, e[0], e[1], y - .09, y + .06, e[2], e[3], C1, 5)
+
 LAY = {0: (0, .86, 0), 4: (2, .9, 0), 8: (16, .4, 0), 9: (6, .5, .55), 10: (16, .34, .9), 11: (7, .85, 0), 12: (8, .85, 0), 19: (5, .88, 0), 21: (16, .06, .1), 22: (12, .55, .35), 23: (14, .4, 0), 24: (5, .85, 0), 25: (13, .85, 0), 26: (16, .9, 0), 18: (16, .05, 0), 20: (16, .9, 0), 16: (15, .95, 0), 17: (15, .95, 0), 13: (9, .95, 0)}
 rails, signs, tanks, leafbox, dropped = [], [], {}, {}, 0
 from collections import defaultdict
@@ -151,9 +182,11 @@ seenbalc = 0
 for f in other:
     t, fr, m, col, w, h, seed, P, N, uv, tris = TAGS[f[0]], *f[1:]; c = srgb(col); P = np.array(P, np.float32); Nn = np.array(N, np.float32); smooth = Nn.ndim == 2; ext = float(np.ptp(P, axis=0).max())
     if m == 7: g = leafbox.setdefault((t, fr, round(seed, 3), tuple(np.round(P.mean(0)[[0, 2]] / 2.2).astype(int))), []); g.append(P); continue
+    if m == 5 and fr in SBI: P = P + Nn.reshape(-1, 3)[:1] * .42
     if m == 5: signs.append((P, Nn if not smooth else Nn[0], uv, 0)); continue
     if t == 'buildHouse':
         if m == 9 or (smooth and m == 9): tanks.setdefault((fr,), []).append(P); continue                                   # tanks: remodelled
+        if BI[fr] < NL and P[:, 1].max() < BL[BI[fr]][5] * 3.2 + 1.9: continue                                               # of a landmark only the stair head on the roof
         bi = BI[fr]; b = BL[bi]; st, _ = styles[bi]; x, z, a, bw, bd = b[:5]; lz = (P[:, 0] - x) * math.sin(a) + (P[:, 2] - z) * math.cos(a); H = b[5] * 3.2 + .9
         if m == 6 or (lz.max() > bd / 2 + .95 and P[:, 1].max() < H): seenbalc += 1; continue                             # the kit has its own balconies
         if m == 0: c = st['col'] * (.97 if P[:, 1].min() > 3.4 else 1)
@@ -177,6 +210,10 @@ from math import hypot
 signed = {f[1] for f in F if f[2] == 5 and TAGS[f[0]] == 'buildHouse'}; awn = {f[1] for f in F if f[2] == 22 and TAGS[f[0]] == 'buildHouse'}
 TINT = [hexc(c) for c in ('#c9c6bd', '#3b7ba6', '#a9472d', '#3f7a52', '#d9d2be', '#8a8f92')]
 for bi, b in enumerate(BL):
+    if bi < NL:
+        q_ = np.concatenate(tanks.get((hf[bi],), [np.zeros((0, 3))]))[:, [0, 2]]      # the game's own tanks on that roof stay where they are solid
+        while len(q_): k_ = np.hypot(*(q_ - q_[0]).T) < 1.25; c_ = (q_[k_].min(0) + q_[k_].max(0)) / 2; tk.append((c_[0], b[5] * 3.2 + .9, c_[1], .4, 1, 0)); q_ = q_[~k_]
+        continue
     x, z, a, w, d, fl, kind = b[:7]; st, R = styles[bi]; fr = frame(x, z, a); H = fl * 3.2 + .9; tiled = kind == 1 and fl == 1 and b[8] < .55; c = st['col']; dr = float(np.hypot(RP[:, 0] - x, RP[:, 1] - z).min())
     if tiled: continue
     ph = st['rim']; q = .13; cc = np.clip(c * 1.02, 0, 1)
@@ -202,6 +239,15 @@ for bi, b in enumerate(BL):
         for sx in (-1, 1):
             for k in range(4): px, pz = sx * (w / 2 - .3) + (k % 2 - .5) * .22, -d / 2 + .3 + (k // 2 - .5) * .22; tube(fr(px, H, pz), fr(px + .03 * k, H + .7 + .35 * R.random(), pz), .014, [.36, .2, .13], 16, 3, rough=.8, metal=.2, det=1)
 log('house details; new boards', boards, 'tanks', len(tk))
+
+# ---------------------------------------------------------------- the landmarks
+if LMK:
+    LZ = np.load(f'{B}/landmarks.npz'); o_ = np.concatenate([[0], np.cumsum(LZ['n'])]); LP, LN = LZ['P'], LZ['N']; mt = {k: (np.array(hexc(v[0])), *v[1:]) for k, v in LMK['mat'].items()}
+    for i, m in enumerate(LMK['m']):
+        P, N = LP[o_[i]:o_[i + 1]], LN[o_[i]:o_[i + 1]]; c, lay, ro, me, fx = mt[m]; put(P, N, off(planar(P, N), LS[lay] if lay < 16 else 1), c, lay, ro, me, fx, det=int(np.ptp(P, axis=0).max() < .75))
+    for X, Y, Z, yaw, sx, sy, nm, paint, r_, g_, b_, sd in LMK['bays']: bays.append((X, Y, Z, yaw, sx, sy, PI[nm], paint, r_, g_, b_, sd))
+    for P, N, uv in LMK['signs']: signs.append((np.array(P, np.float32), np.array(N, np.float32), uv, 0))
+    log('landmarks', len(LMK['m']), 'faces', len(LMK['bays']), 'panels', len(LMK['signs']), 'boards')
 
 # ---------------------------------------------------------------- the main loop: median, footpaths, kerbs, lane paint
 R3 = np.array(RI).reshape(-1, 3); nR = len(R3); OPEN = MAP['open']; ds = MAP['L'] / nR

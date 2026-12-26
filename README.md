@@ -27,6 +27,8 @@ Everything you see is made by the Python scripts in `blender/` (Blender 5.3 as t
 | Script | Makes |
 | --- | --- |
 | `export_world.mjs`, `city.py`, `light.py` | The town, its roads, and the baked sky light and long shadows |
+| `realmap.py` | the real buildings: about 9,400 outlines and their measured heights, cut into boxes, turned to their streets (writes `aaa/realmap.js`) |
+| `landmarks.py` | Westend Mall, State Bank Chowk, the Tanga Chowk market hall and the Durga shrine, modelled on their real ground plans |
 | `bicycles.py` | the Indian roadster cycle and the cycle rickshaw, in parts that turn |
 | `sounds.py`, `music.py` | the sound bank and the songs of the radio |
 | `solids.mjs` | what is drawn is solid: boxes measured on the real meshes |
@@ -60,6 +62,7 @@ python -m http.server 8767
 
 ## Credits & Licences
 - Map data: © OpenStreetMap contributors (ODbL)
+- Building outlines: [Google Open Buildings v3](https://sites.research.google/open-buildings/); building heights: [Open Buildings 2.5D Temporal](https://sites.research.google/gr/open-buildings/temporal/) by Google Research (both CC BY 4.0; adapted: simplified to boxes, moved to fit the streets, heights rounded to storeys)
 - PBR textures, HDRIs & props: Poly Haven (CC0)
 - Vehicles, props & palms: mint.gg (CC0)
 - Scanned townsfolk (`persos/`): Low Sun by Lovis Odin (used with permission for this project only)

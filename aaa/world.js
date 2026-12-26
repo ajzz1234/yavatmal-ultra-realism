@@ -41,19 +41,20 @@ function facadeMaterial(near, fine = true) {
   })();
   const pl = positionLocal, uvA = near ? uv() : (() => { const x = attribute('uv', 'vec2'); return vec2(mod(panel, 8).add(x.x.mul(0.994).add(0.003)).div(8), floor(panel.div(8)).add(float(1).sub(x.y).mul(0.994).add(0.003)).div(4)); })();
   const A0 = texture(KA, uvA), N = texture(KN, uvA), M = texture(KM, uvA), wp = positionWorld, side = near ? smoothstep(0.8, 0.55, dot(normalWorld, vec3(sy, 0, cy))) : float(0), deep = wp.x.mul(sy).add(wp.z.mul(cy)).mul(side), along = wp.x.mul(cy).sub(wp.z.mul(sy)).add(deep), wuv = vec2(along, wp.y.add(near ? deep.mul(step(0.5, abs(normalWorld.y))) : 0)).div(3.1).add(seed.mul(7.3));
-  const A = near ? mix(A0, texture(KA, uvA).level(RICH ? 5 : 4), side.mul(0.85)) : A0, pick = float(3).sub(step(seed, 0.5).mul(3)).sub(step(0.8, seed).mul(2)).toVar(), P = texture(ARR, wuv).depth(int(pick)), Pn = texture(ARN, wuv).depth(int(pick));
+  const fresh = step(99.5, round(a1.w.mul(255)));      // (new buildings: 100 is added to the number of the paint)
+  const A = near ? mix(A0, texture(KA, uvA).level(RICH ? 5 : 4), side.mul(0.85)) : A0, pick = float(3).sub(step(seed, 0.5).mul(3)).sub(step(0.8, seed).mul(2)).mul(fresh.oneMinus()).toVar(), P = texture(ARR, wuv).depth(int(pick)), Pn = texture(ARN, wuv).depth(int(pick));
   const st = texture(ARR, vec2(along.mul(0.19).add(seed.mul(3)), wp.y.mul(0.043))).depth(int(1)).r.div(0.52), mask = A.a;
   // lime wash, rain streaks from the top, splashed red dust at the foot
   const soil = vec3(0.30, 0.205, 0.13), foot = smoothstep(1.25, 0.05, wp.y.add(st.sub(1).mul(1.1))).mul(0.62);
   // one age per house: its colour tells the houses apart, so that stains run on from one bay to the next
-  const age = varying(fract(sin(dot(floor(a2.xyz.mul(255).add(0.5)), vec3(12.9898, 78.233, 37.719))).mul(437.5853)), 'vAge'), tint = vivid(sRGB2(a2.xyz), 1.38), wash = tint.mul(mix(vec3(1), P.rgb.div(layerMean(pick)), age.mul(0.4).add(0.45))).mul(mix(float(1), clamp(st, 0.35, 1.15), age.mul(0.38).add(0.16))).mul(A.rgb.div(0.604)), aged = (() => {
+  const age = varying(fract(sin(dot(floor(a2.xyz.mul(255).add(0.5)), vec3(12.9898, 78.233, 37.719))).mul(437.5853)).mul(fresh.oneMinus()).add(fresh.mul(0.05)), 'vAge'), tint = vivid(sRGB2(a2.xyz), 1.38), wash = tint.mul(mix(vec3(1), P.rgb.div(layerMean(pick)), age.mul(0.4).add(0.45))).mul(mix(float(1), clamp(st, 0.35, 1.15), age.mul(0.38).add(0.16))).mul(A.rgb.div(0.604)), aged = (() => {
     if (!fine) return wash;
     // old walls: black mould where the rain runs, plaster gone from the brick in places
     const big = texture(ARR, vec2(along, wp.y).div(13).add(age.mul(3.1))).depth(int(2)).r.div(0.59), mould = texture(ARR, wuv.mul(0.9)).depth(int(16)).rgb.div(0.45), bare = texture(ARR, vec2(along, wp.y).div(2.4)).depth(int(18)).rgb;
     const mk = smoothstep(1.02, 0.72, big.add(st.sub(1).mul(0.35))).mul(age.mul(0.75).add(0.2)), bk = smoothstep(0.62, 0.55, big.mul(st.mul(0.5).add(0.5)).add(age.sub(0.82).mul(-0.3)).add(0.05)).mul(step(0.82, age)).mul(0.72);
     return mix(wash.mul(mix(vec3(1), mould.mul(mould).mul(vec3(0.62, 0.64, 0.6)), mk)), bare.mul(vec3(1.35, 1.3, 1.3)), bk);
   })(), wall = mix(aged, soil.mul(P.r.div(0.5)), foot);
-  const paint = PAINTS_U.element(int(round(a1.w.mul(255)))), other = mix(A.rgb, A.rgb.mul(paint).mul(1.75), M.b).mul(mix(float(1), P.r.div(layerMean(pick).x).mul(0.6).add(0.3), side));
+  const paint = PAINTS_U.element(int(round(a1.w.mul(255)).sub(fresh.mul(100)))), other = mix(A.rgb, A.rgb.mul(paint).mul(1.75), M.b).mul(mix(float(1), P.r.div(layerMean(pick).x).mul(0.6).add(0.3), side));
   const charred = vRuin.mul(0.86); m.colorNode = mix(mix(other, wall, mask), vec3(0.035, 0.031, 0.028), charred);
   m.roughnessNode = mix(mix(N.b, clamp(Pn.b.mul(1.05), 0.62, 1), mask).sub(U.wet.mul(0.18)), float(0.95), charred).clamp(0.05, 1); m.metalnessNode = float(0);
   const nd = N.rg.mul(2).sub(1).add(Pn.rg.mul(2).sub(1).mul(mask.mul(0.8))).mul(near ? 1 : 1.15), front = near ? smoothstep(0.55, 0.85, dot(normalWorld, vec3(sy, 0, cy))) : float(1);

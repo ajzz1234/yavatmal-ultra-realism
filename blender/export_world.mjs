@@ -9,7 +9,9 @@ const ctx2d = new Proxy({}, { get: (t, k) => (k === 'measureText' ? () => ({ wid
 globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => ctx2d, style: {} }), fonts: null, getElementById: () => null, querySelectorAll: () => [], addEventListener() {} };
 globalThis.window = globalThis; globalThis.location = { search: '' }; globalThis.addEventListener = () => {};
 const gl = new Proxy({}, { get: (t, k) => (k === 'getShaderParameter' ? () => 1 : k === 'getProgramParameter' ? (p, q) => (q === 'n' ? 0 : 1) : k === 'getExtension' ? () => null : k === 'getActiveUniform' || k === 'getActiveAttrib' ? () => ({ name: 'u', type: 1, size: 1 }) : typeof k === 'string' && /^[A-Z_0-9]+$/.test(k) ? (k === 'ACTIVE_UNIFORMS' ? 'n' : 1) : () => ({})) });
+await import('../aaa/fix.js');      // the real outlines of the buildings (aaa/realmap.js) and the few other changes to the map
 const V = await import('../src/ville.js'); const { MAP } = await import('../src/mapdata.js');
+if (process.env.EMPTY) for (const k of ['buildings', 'shops', 'walls', 'trees']) MAP[k].length = 0;      // only the places built by hand: blender/realmap.py keeps the real outlines clear of them
 
 const F = []; let frameNo = 0, tag = 'ground';
 const B = V.Builder.prototype, face0 = B.face, frame0 = B.frame;
@@ -31,3 +33,5 @@ fs.writeFileSync(path.join(out, 'solids.json'), JSON.stringify(ville.solids.map(
 fs.writeFileSync(path.join(out, 'places.json'), JSON.stringify({ armoury: V.ARMOURY, pois: V.POIS, premacha: V.PREMACHA, galli: V.GALLI, echelles: V.ECHELLES, fusees: V.FUSEES, benches: V.BENCHES }));
 const by = {}; for (const q of F) { const k = TAGS[q.g] + ':' + q.m; by[k] = (by[k] || 0) + 1; }
 console.log(F.length, 'faces', Date.now() - t0, 'ms; solids', ville.solids.length); console.log(JSON.stringify(by));
+{ const src = fs.readFileSync(new URL('../src/ville.js', import.meta.url), 'utf8') + fs.readFileSync(new URL('../src/boutiques.js', import.meta.url), 'utf8'), uv = {}, n0 = F.length, b = new V.Builder(), f = b.frame(0, 0, 0);      // where each painted board lies in the picture of the boards, for blender/landmarks.py
+  for (const [, k] of src.matchAll(/^  (\w+): \['/gm)) { F.length = n0; f.sign(0, 0, 0, 1, 1, k); uv[k] = F[n0].UV; } F.length = n0; fs.writeFileSync(path.join(out, 'signuv.json'), JSON.stringify(uv)); }
