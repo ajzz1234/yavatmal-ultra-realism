@@ -840,12 +840,12 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       set(kn, X + sd * 0.10 * k, seat - 0.10 * k, Z + dir * 0.40 * k); set(an, X + sd * 0.09 * k, seat - 0.50 * k, Z + dir * 0.27 * k); set(el, sx + sd * 0.08 * k, sy - 0.20 * k, sz + dir * 0.17 * k); set(ha, sx + sd * 0.06 * k, sy - 0.26 * k, sz + dir * 0.41 * k);
     }
   }
-  // a hard knock empties an open vehicle: those who sat there fly out of it, after a light one they stay where they are
+  // a hard knock empties an open vehicle: those who sat there tumble out at the side (there is a roof over them), after a light one they stay where they are
   function spill(c, k) {
     if (c._thrown) return; const b = crash.bodies.find((q) => q.ref === c), S = seatsOf(k), D = b && b.dm, sum = D ? (D.front || 0) + (D.rear || 0) + (D.left || 0) + (D.right || 0) : 9; if (b && sum < 0.22 && !b.explose && Math.abs(b.roll || 0) < 0.5 && !(b.R && b.R[4] < 0.8)) return;
     c._thrown = true; const id = c._rid || (c._rid = ++ridN), vs = b ? b.vs || 0 : 0, vd = b ? b.vd || 0 : 0, v = Math.hypot(vs, vd) || 1; let n = 0;
     for (const m of actorRenderer.aboard(S, id)) { if (n++ > 3) break; const dir = c.dir || 1, key = 3e6 + id * 12 + m.i; world.pietons.push({ k: key, s: (b ? b.s : c.s) + m.s.z * dir, d: (b ? b.d : c.d) + m.s.x * dir, y: 0.5, h: 1.66, seed: m.seed, vel: 0, t0: (world._tGen || 0) + (world.tTrafic || 0), perso: +m.look.slice(5) });
-      const r = world.projeter(key, vs * 0.7 + (Math.random() - 0.5) * 3, vd * 0.7 + (Math.random() - 0.5) * 3 + Math.sign(m.s.x || 1) * dir * 1.4, 1.4 + Math.min(3, v * 0.14) + Math.random(), { ns: vs / v, nd: vd / v, v, bas: 0.35, cote: Math.random() * 2 - 1 }); if (r) { r.look = m.look; r.who = m.key; sitDown(r, dir, false); } }
+      const r = world.projeter(key, vs * 0.7 + (Math.random() - 0.5) * 3, vd * 0.7 + (Math.random() - 0.5) + Math.sign(m.s.x || (n % 2 ? 1 : -1)) * dir * (2.4 + Math.random() * 1.2), 0.7 + Math.min(0.9, v * 0.05) + Math.random() * 0.5, { ns: vs / v, nd: vd / v, v, bas: 0.35, cote: Math.random() * 2 - 1 }); if (r) { r.look = m.look; r.who = m.key; sitDown(r, dir, false); } }
   }
   function throwRiders(c) {
     const k = cle(c); if (seatsOf(k)) return spill(c, k); if (c._thrown || !TWO.test(k)) return; c._thrown = true; const id = c._rid || (c._rid = ++ridN), R = actorRenderer.riderOf(id), b = crash.bodies.find((q) => q.ref === c) || {}, vs = b.vs ?? c.v ?? 0, vd = b.vd ?? 0, v = Math.hypot(vs, vd) || 1;

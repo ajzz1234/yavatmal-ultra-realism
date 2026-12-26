@@ -28,7 +28,7 @@ export function createSkids(scene, { floor, soft = () => false }) {
   const cloud = new THREE.Mesh(q, s); cloud.frustumCulled = false; cloud.renderOrder = 7; cloud.name = 'tyre-smoke'; cloud.visible = false; scene.add(cloud);
   // grow: how much wider it is at the end; col: [r, g, b, how dense]
   function smoke(x, y, z, vx, vy, vz, size, grow, life, col) { if (L.length >= M) L.shift(); const a = Math.random() * 6.283; L.push({ x, y, z, vx, vy, vz, size, grow, life, t: 0, r: col[0], g: col[1], b: col[2], a: col[3], sx: Math.cos(a), sy: Math.sin(a), spin: (Math.random() - 0.5) * 0.7, th: a }); }
-  const WHITE = [0.86, 0.86, 0.88, 0.42], EARTH = [0.80, 0.62, 0.44, 0.5];
+  const WHITE = [0.86, 0.86, 0.88, 0.42], EARTH = [0.98, 0.72, 0.47, 0.74];
 
   function frame(dt) {
     if (dirty) { pos.needsUpdate = true; ink.needsUpdate = true; dirty = false; } mesh.visible = used > 0; let n = 0;
@@ -41,8 +41,9 @@ export function createSkids(scene, { floor, soft = () => false }) {
   function tyre(T, x, z, scrub, w, dt, vx = 0, vz = 0) {
     const on = scrub > 1.1, black = Math.min(0.78, 0.16 + scrub * 0.055), dirt = soft(x, z); if (!on) { T.on = false; T.ink = 0; return; }
     if (!T.on) { T.on = true; T.x = x; T.z = z; T.ink = 0; T.far = Math.random() * 9; T.puff = 0; } const d = Math.hypot(x - T.x, z - T.z); if (d > 6) { T.x = x; T.z = z; T.ink = 0; }
-    else if (d > 0.24) { if (!dirt) strip(T.x, T.z, x, z, w, T.ink, black, 0, T.far); T.far += d; T.x = x; T.z = z; T.ink = black; }
-    T.puff -= dt * Math.min(1.6, 0.3 + scrub / 9) * (TOUCH ? 15 : 24); while (T.puff < 0) { T.puff += 1; const R = Math.random, wet = U.wet.value > 0.3; if (dirt) smoke(x + (R() - 0.5) * 0.3, 0.16, z + (R() - 0.5) * 0.3, vx * 0.22 + (R() - 0.5), 0.5 + R() * 0.7, vz * 0.22 + (R() - 0.5), 0.26 + w * 0.5, 3.0, 1.1 + R() * 0.8, EARTH); else if (scrub > 2.2) smoke(x + (R() - 0.5) * 0.2, 0.12, z + (R() - 0.5) * 0.2, vx * 0.16 + (R() - 0.5) * 0.8, 0.45 + R() * 0.7, vz * 0.16 + (R() - 0.5) * 0.8, 0.16 + w * 0.6, 3.4, 0.8 + R() * 0.8, [WHITE[0], WHITE[1], WHITE[2], WHITE[3] * Math.min(1, scrub / 9) * (wet ? 0.4 : 1)]); }
+    else if (d > 0.24) { strip(T.x, T.z, x, z, dirt ? w * 1.5 : w, dirt ? T.ink * 0.34 : T.ink, dirt ? black * 0.34 : black, 0, T.far);      // (on bare earth only a scraped track)
+      T.far += d; T.x = x; T.z = z; T.ink = black; }
+    T.puff -= dt * Math.min(1.6, 0.3 + scrub / 9) * (TOUCH ? 15 : 24) * (dirt ? 1.35 : 1); while (T.puff < 0) { T.puff += 1; const R = Math.random, wet = U.wet.value > 0.3; if (dirt) smoke(x + (R() - 0.5) * 0.3, 0.16, z + (R() - 0.5) * 0.3, vx * 0.22 + (R() - 0.5), 0.7 + R() * 1.1, vz * 0.22 + (R() - 0.5), 0.34 + w * 0.8, 4.4, 1.3 + R() * 1.1, EARTH); else if (scrub > 2.2) smoke(x + (R() - 0.5) * 0.2, 0.12, z + (R() - 0.5) * 0.2, vx * 0.16 + (R() - 0.5) * 0.8, 0.45 + R() * 0.7, vz * 0.16 + (R() - 0.5) * 0.8, 0.16 + w * 0.6, 3.4, 0.8 + R() * 0.8, [WHITE[0], WHITE[1], WHITE[2], WHITE[3] * Math.min(1, scrub / 9) * (wet ? 0.4 : 1)]); }
   }
   return { strip, smoke, tyre, frame, clear, mesh, cloud };
 }

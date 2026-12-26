@@ -173,10 +173,12 @@ export function createPeople(scene, first = ['heros', ...Array.from({ length: 8 
     s.q0.set(s.q); s.q.set(Q); for (let i = 0; i < 3; i++) { s.h0[i] = s.h[i]; s.h[i] = hip[i]; } s.qdt = dt;
   }
 
-  // The same body seen from another frame: whoever climbs on is first drawn round their own feet and then round the machine. What the body remembers is told anew, so that nothing jumps
-  const RB = ['moto', 'board', 'assis'], RQ = new Float32Array(8);
+  // The same body seen from another frame: whoever climbs on is first drawn round their own feet and then round the machine. A body that is thrown is drawn round its hips. What the body remembers is told anew, so that nothing jumps
+  const RB = ['moto', 'board', 'assis', 'joints'], RQ = new Float32Array(8);
   function rebase(s, L, o) {
-    const m = o.mode || 'free'; if (!s.mode || m === s.mode || !s.at || !s.qdt || !(RB.includes(m) || RB.includes(s.mode)) || m === 'joints' || s.mode === 'joints') return; const [X, Y, Z, a, , k] = s.at, d = wrap(a - o.th), dx = X - o.x, dz = Z - o.z; if (Math.hypot(dx, dz) > 2.6) return;
+    const m = o.mode || 'free'; if (!s.mode || m === s.mode || !s.at || !s.qdt || !(RB.includes(m) || RB.includes(s.mode))) return; const [X, Y, Z, a, , k] = s.at, d = wrap(a - o.th), dx = X - o.x, dz = Z - o.z; if (Math.hypot(dx, dz) > 2.6) return;
+    // hands and feet on a machine are put there after the pose is mixed: a fall starts from what was really seen, bent knees and all
+    if (m === 'joints' && s.S) { for (let b = 0; b < NA; b++) { const p = PAR[b] * 4; if (p < 0) { s.q.set(s.S.subarray(0, 4), 0); continue; } tq[0] = -s.S[p]; tq[1] = -s.S[p + 1]; tq[2] = -s.S[p + 2]; tq[3] = s.S[p + 3]; qmul(s.q, b * 4, tq, 0, s.S, b * 4); } s.q0.set(s.q); }
     const c = Math.cos(o.th), n = Math.sin(o.th), f = 1 / (k * L.leg), lx = (c * dx - n * dz) * f, lz = (n * dx + c * dz) * f, ly = (Y - o.y) * f, cd = Math.cos(d), sd = Math.sin(d); qaxis(RQ, 0, 0, 1, 0, d);
     for (const h of [s.h, s.h0]) { const x = h[0], z = h[2]; h[0] = cd * x + sd * z + lx; h[1] += ly; h[2] = cd * z - sd * x + lz; } for (const q of [s.q, s.q0]) { qmul(RQ, 4, RQ, 0, q, 0); q.set(RQ.subarray(4, 8), 0); } s.x = o.x; s.z = o.z; s.y = o.y; s.th = s.face = o.th; s.yo = 0; lift(s);
   }

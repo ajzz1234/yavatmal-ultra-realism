@@ -130,3 +130,4 @@ body.touch-ui #style b, body.touch-ui #style em { font-size: 30px; } body.touch-
 #photo p { position: absolute; left: 0; right: 0; top: var(--st); text-align: center; font-size: 14px; text-shadow: 0 1px 6px #000; pointer-events: none; } body.photo::after { content: ''; position: fixed; inset: 0; z-index: 41; background: #fff; opacity: 0; pointer-events: none; transition: opacity .3s; } body.photo.flash::after { opacity: .9; transition: none; } body.touch-ui.libre #map, body.touch-ui.carmode #map { pointer-events: auto; }
 /* the job box sits in the middle at the foot of the screen, the name of the street gives way to it; the line of the vehicle gives way to the title of the song */
 @media (max-width: 1280px) { body:not(.touch-ui):has(#task.on) #street-name { bottom: calc(var(--sb) + 52px); } }
+@media (orientation: landscape) { body.touch-ui:has(#roam-invite.on) #radio-toast { top: calc(var(--st) + 50px); } }
