@@ -1,6 +1,6 @@
 // The town's cars (blender/cars.py): hatchback, saloon, SUV and the old round taxi. Each is one body and one set of panes in two levels of detail, drawn many at a
 // time: lacquer over any paint, road dust that gathers low down, wheels that roll and steer, somebody at the wheel, lamps that burn after dark.
-import { THREE, U, TOUCH, RICH, asset, bin, json, tex2D, texRaw, unpackMesh, lit, toView } from './core.js';
+import { THREE, U, TOUCH, RICH, asset, bin, json, tex2D, texRaw, unpackMesh, lit, toView, grounded } from './core.js';
 import { lampMesh } from './fleet.js';
 import { Fn, If, attribute, texture, uv, varying, uniform, vec3, vec4, float, mix, select, smoothstep, clamp, max, abs, dot, sin, cos, sign, step, cross, normalize, pow, atan, reflect, vec2, faceDirection, positionGeometry, normalGeometry, positionWorld, cameraPosition, mx_noise_float } from 'three/tsl';
 
@@ -59,7 +59,7 @@ function materials() {
   // part 0: the whole car, 1: without the door, 2: the door alone
   const body = (part) => { const B = new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide }); B.name = 'CarBody'; B.userData.car = 'body'; B.clearcoat = 1; B.clearcoatRoughness = 0.035; const n = placed(B, 'vCarN', part === 2), s = surface(varying(attribute('paint', 'vec3'), 'vCarPaint'), ex.z, ex.w), g = mirrored(n, 0.6), face = part === 2 ? step(0, faceDirection) : float(1); B.colorNode = vec4(part === 2 ? mix(vec3(0.045, 0.042, 0.040), s.color, face) : s.color, 1); B.roughnessNode = part === 2 ? mix(float(0.82), s.rough, face) : s.rough; B.metalnessNode = s.metal.mul(face); B.clearcoatNode = s.coat.mul(g.w.mul(0.75).oneMinus()).mul(face); B.normalNode = toView(n); B.clearcoatNormalNode = B.normalNode; B.emissiveNode = s.glow.add(g.rgb.mul(max(s.coat, s.metal.mul(s.on.oneMinus()).mul(4))).mul(1.6)).mul(face); lit(B, s.ao, n); if (part) { const q = ofDoor(varying(positionGeometry, 'vDoorP')); B.maskNode = part === 1 ? q.and(swing.greaterThan(0.002)).not() : q; } return B; };
   const glass = (part) => { const G = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false }); G.name = 'CarGlass'; G.userData.car = 'glass'; const n = placed(G, 'vPaneN', part === 2); G.colorNode = vec4(vec3(0.012, 0.016, 0.017), 1); G.opacityNode = pane(n); G.roughnessNode = float(0.03); G.metalnessNode = float(0); G.normalNode = toView(n); const g = mirrored(n); G.emissiveNode = g.rgb.mul(2.0); lit(G, g.w.mul(0.8).oneMinus(), n); if (part) { const q = ofDoor(varying(positionGeometry, 'vDoorP')); G.maskNode = part === 1 ? q.and(swing.greaterThan(0.002)).not() : q; } return G; };
-  BODY = body(0); GLASS = glass(0); CUT = [body(1), glass(1)]; LEAF = [body(2), glass(2)];
+  BODY = grounded(body(0)); GLASS = glass(0); CUT = [grounded(body(1)), glass(1)]; LEAF = [grounded(body(2)), glass(2)];
   SHADE = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }); placed(SHADE, 'vShadeN'); { const d = abs(uv().mul(2).sub(1)); SHADE.colorNode = vec4(0, 0, 0, smoothstep(1, 0.5, d.x).mul(smoothstep(1, 0.66, d.y)).mul(0.66)); }
 }
 // ---- who sees them: set once per frame, before the fleets are drawn

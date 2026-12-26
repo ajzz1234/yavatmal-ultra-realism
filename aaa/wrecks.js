@@ -8,7 +8,7 @@ import {
 } from 'three/tsl';
 import { repaint } from './fleet.js';
 import { pose, surface, mirrored, pane as film } from './cars.js';
-import { lit } from './core.js';
+import { lit, grounded } from './core.js';
 import { bikePaint } from './bikes.js';
 
 // the original car's frame (sh_carmesh.js): front at +2.35 m, rear at -2.34 m, roof ≈ 1.40 m, half width 0.96 m
@@ -109,7 +109,7 @@ function damageMaterial(src) {
   const c = m.colorNode; m.colorNode = Fn(() => { gone.discard(); return c; })();
   if (S) { m.emissiveNode = S.glow.mul(vDmg.oneMinus()).mul(soot.oneMinus()).add(shine.rgb.mul(max(coat, S.metal.mul(S.on.oneMinus()).mul(4).mul(soot.oneMinus()))).mul(1.6)); return lit(m, S.ao, vec3(0, 1, 0)); }
   if (car) m.emissiveNode = shine.rgb.mul(clamp(uBurn.y.mul(0.8).add(soot), 0, 1).oneMinus()).mul(2.0);
-  return lit(m, null, vec3(0, 1, 0));
+  return grounded(lit(m, null, vec3(0, 1, 0)));
 }
 
 // where the axles of each model are: front z, rear z, wheel radius (as shares of the length)

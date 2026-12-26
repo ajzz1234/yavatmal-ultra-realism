@@ -2,7 +2,7 @@
 // how high the long shadows reach), photo texture layers, and the ruin zones left by rockets and blasts.
 import * as THREE from 'three/webgpu';
 import { varying, Fn, vec2, vec3, vec4, float, uniform, uniformArray, texture, mix, smoothstep, clamp, max, min, abs, dot, pow, exp, distance, length, normalize, step, sin, fract,
-  positionWorld, normalWorld, cameraPosition, cameraViewMatrix, fog, Loop, int, If, diffuseColor, materialEmissive } from 'three/tsl';
+  positionWorld, positionLocal, modelWorldMatrixInverse, normalWorld, cameraPosition, cameraViewMatrix, fog, Loop, int, If, diffuseColor, materialEmissive } from 'three/tsl';
 
 import { V, BUILD } from './files.js';
 export { BUILD };
@@ -66,6 +66,10 @@ export function lit(m, ao = null, n, dense = false, floor = false) { const at = 
 const dressed = new WeakSet();
 // phones run out of memory long before they run out of speed: the maps that come inside vehicle files are halved there before they reach the GPU
 const slimmed = new WeakSet(); function slim(t, cap) { const im = t && t.image, w = im && (im.naturalWidth || im.width); if (!t || !t.source || slimmed.has(t.source) || !w || w <= cap || t.isDataTexture || t.isCompressedTexture || t.isRenderTargetTexture || t.isVideoTexture) return; if (!(im instanceof HTMLImageElement || (typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap))) return; slimmed.add(t.source); const k = cap / w, c = canvas(cap, Math.max(1, Math.round((im.naturalHeight || im.height) * k))); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); t.image = c; t.needsUpdate = true; if (im.close) im.close(); }
+// The sun's shadow keeps a safety distance of 17 cm along the light, or walls and kerbs would be striped. For tyres and shoes that is far too much: the shadow would
+// begin a hand's breadth away and everything would seem to hover. So whatever moves throws its shadow from 13 cm nearer to the sun, and looks itself up there as well.
+const REACH = 0.13, firm = new WeakSet();
+export function grounded(m) { if (Array.isArray(m)) { m.forEach(grounded); return m; } if (!m || firm.has(m) || m.isMeshBasicMaterial || m.isMeshBasicNodeMaterial || !m.isNodeMaterial) return m; firm.add(m); const to = U.sunDir.mul(REACH); m.castShadowPositionNode = vec3(m.positionNode || positionLocal).add(modelWorldMatrixInverse.mul(vec4(to, 0)).xyz); m.receivedShadowPositionNode = positionWorld.add(to); return m; }
 export function dress(root) { root.traverse((o) => { if (!o.isMesh && !o.isSkinnedMesh) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) { if (!m || dressed.has(m)) continue; dressed.add(m); if (TOUCH && !m.isShaderMaterial) { slim(m.map, 1024); for (const k of ['normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) slim(m[k], 512); } if (m.isMeshBasicMaterial || m.isMeshBasicNodeMaterial || m.aoNode || m.receivedShadowNode || !('roughness' in m)) continue; m.aoNode = townAO(vec3(0, 1, 0)); m.receivedShadowNode = received; if (!m.emissiveNode) m.emissiveNode = materialEmissive.add(diffuseColor.rgb.mul(nightLight(normalWorld).add(bounced(normalWorld)))); m.needsUpdate = true; } }); }
 
 // ---- world-space normal from a map: x along the surface, y up it

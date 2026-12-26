@@ -1,6 +1,6 @@
 // Animals on the move (cattle ambling along the road edge, a herd of goats, street dogs), birds over the roofs, and customers on the
 // chairs of the tea stalls. The animals are the still models of the props; their legs are swung in the vertex shader.
-import { THREE, U, asset, dress, lit } from './core.js';
+import { THREE, U, asset, dress, lit, grounded } from './core.js';
 import { makeFleetGLB } from './fleet.js';
 import { PATH, along, nearestS, PROP_LIST } from './props.js';
 import { Fn, vec3, float, attribute, positionLocal, positionGeometry, sin, cos, max, abs, smoothstep, step, mix, select, varying, int, instanceIndex, texture, uv, dot, pow, time, mx_noise_float } from 'three/tsl';
@@ -34,7 +34,7 @@ export async function buildLife(scene, low = false) {
   await Promise.all(Object.entries(KIND).map(async ([name, [file, size, n0, pace, stride, hip, swing, trot]]) => {
     const n = low ? Math.ceil(n0 * 0.6) : n0, f = await makeFleetGLB(scene, { file: P + file, ...size }, n), box = new THREE.Box3(), at = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); at.setUsage(THREE.DynamicDrawUsage);
     for (const im of f.meshes) { im.geometry.computeBoundingBox(); box.union(im.geometry.boundingBox); } const H = box.max.y;
-    for (const im of f.meshes) { im.geometry.setAttribute('gait', at); im.castShadow = true; im.frustumCulled = false; const ms = [].concat(im.material).map((m) => { const c = m.clone(); walkMaterial(c, H, hip, trot, box.max.z - box.min.z, name === 'cow' || name === 'buffalo' ? 0.105 : 0); coat(c, name, H); return c; }); im.material = Array.isArray(im.material) ? ms : ms[0]; dress(im); }
+    for (const im of f.meshes) { im.geometry.setAttribute('gait', at); im.castShadow = true; im.frustumCulled = false; const ms = [].concat(im.material).map((m) => { const c = m.clone(); walkMaterial(c, H, hip, trot, box.max.z - box.min.z, name === 'cow' || name === 'buffalo' ? 0.105 : 0); coat(c, name, H); return c; }); im.material = Array.isArray(im.material) ? ms : ms[0]; dress(im); grounded(im.material); }
     herds.push({ name, f, at, n, pace, stride, swing, trot, list: Array.from({ length: n }, (_, i) => ({ s: null, i, e: 1, dir: 1, d: 0, off: 0, v: 0, ph: rnd() * 6, wait: 0, go: 4 + rnd() * 9, head: 0, yaw: 0, scare: 0 })) });
   }));
   // birds: two wings and a body each, wheeling over the street

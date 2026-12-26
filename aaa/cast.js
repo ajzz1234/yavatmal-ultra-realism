@@ -1,6 +1,6 @@
 // Who is on stage: turns the game's own people (hero, police, soldiers, strongmen, players, passers-by, riders, bodies thrown by a car)
 // into the characters of people3d.js, and puts in their hands what they carry.
-import { THREE, asset, bin, json, unpackMesh, lit } from './core.js';
+import { THREE, asset, bin, json, unpackMesh, lit, grounded } from './core.js';
 import { attribute, float, vec4, normalWorld } from 'three/tsl';
 import { createPeople } from './people3d.js';
 import { RIDER, BIKE } from './bikes.js';
@@ -11,7 +11,7 @@ export class Acteurs { constructor() { this.pret = false; this.scan = true; this
 
 const HELD = { bat: 4, lathi: 14, pistol: 16, rifle: 14, rpg: 2, knife: 2, phone: 24, jetpack: 2, shotgun: 6, katta: 6, rocket: 6 };
 export async function loadGear() {
-  const [b, m] = await Promise.all([bin(asset('models/weapons.bin')), json(asset('models/weapons.json'))]), mat = new THREE.MeshStandardNodeMaterial(), c = attribute('tcol', 'vec4'); mat.colorNode = vec4(c.rgb.mul(c.rgb), 1); mat.roughnessNode = c.a; mat.metalnessNode = attribute('layer', 'float').div(100); lit(mat, null, normalWorld);
+  const [b, m] = await Promise.all([bin(asset('models/weapons.bin')), json(asset('models/weapons.json'))]), mat = new THREE.MeshStandardNodeMaterial(), c = attribute('tcol', 'vec4'); mat.colorNode = vec4(c.rgb.mul(c.rgb), 1); mat.roughnessNode = c.a; mat.metalnessNode = attribute('layer', 'float').div(100); grounded(lit(mat, null, normalWorld));
   const glow = new THREE.MeshStandardNodeMaterial(); glow.colorNode = mat.colorNode; glow.roughnessNode = c.a; glow.metalnessNode = float(0); glow.emissiveNode = c.rgb.mul(c.rgb).mul(c.b.greaterThan(0.8).select(float(0.9), float(0))); lit(glow, null, normalWorld);
   return { names: Object.keys(m.meshes), geo: (n) => unpackMesh(b, m.meshes[n]), mat, glow };
 }

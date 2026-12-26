@@ -1,6 +1,6 @@
 // Vehicle fleets of the Blender edition: the loader of showcase/vehicles.js, with real car paint (any colour per car, in clear lacquer)
 // and the town's own light and shadows.
-import { THREE, U, dress, lit } from './core.js';
+import { THREE, U, dress, lit, grounded } from './core.js';
 import { makeFleetGLB as base } from '../showcase/vehicles.js';
 import { positionLocal, normalLocal, cameraPosition, cameraViewMatrix, normalize, varying, uv, length, exp, attribute, materialColor, vec3, vec4, float, max, min, mix, smoothstep, dot, abs, select, Fn } from 'three/tsl';
 
@@ -33,7 +33,7 @@ export async function makeFleetGLB(scene, spec, count, palette) {
   for (const im of f.meshes) {
     const ms = Array.isArray(im.material) ? im.material : [im.material]; if (ms[0].isMeshBasicNodeMaterial) continue;
     if (spec.lacquer) { const out = ms.map((m) => (/glass|window|wind|tire|tyre|rubber|wheel|lamp|light|chrome|black|dark|interior|seat/i.test(m.name || '') || m.transparent ? m : lacquer(m))); if (out.some((m, i) => m !== ms[i])) { const a = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3); a.setUsage(THREE.DynamicDrawUsage); im.geometry.setAttribute('paint', a); body.push(a); } im.material = Array.isArray(im.material) ? out : out[0]; }
-    dress(im);
+    dress(im); grounded(im.material);
   }
   if (spec.vehicle && !spec.parked) { const im = lampMesh(f.size, count, f.size[0] < 1.05); scene.add(im); f.meshes.push(im); }
   f.tint = (i, c) => { for (const a of body) { a.setXYZ(i, c.r, c.g, c.b); a.needsUpdate = true; } };

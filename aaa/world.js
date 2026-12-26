@@ -159,7 +159,9 @@ function groundMaterial(fine) {
   m.roughnessNode = mix(mix(mix(nd.b, na.b.mul(0.84).sub(track.mul(0.16)).sub(oil.mul(0.14)).add(dusty.mul(0.2)), isRoad), float(0.34), damp.mul(1.6).mul(isRoad.mul(0.6).add(0.4))), float(0.03), pud).clamp(0.03, 1); m.metalness = 0; lit(m, null, vec3(0, 1, 0), false, true); m.aoNode = m.aoNode.mul(mix(float(1), float(0.6), cv.b.mul(cv.b))); return m;
 }
 function buildGround(scene, skin) {
-  const g = new THREE.PlaneGeometry(5200, 5200).rotateX(-PI / 2); g.translate(-147, 0.02, -146); const m = skin(groundMaterial, (k) => { o.material = k; });
+  // (in tiles of 25 m where one walks: on one sheet 5 km wide the depth is too coarse close to the camera, and the ground stood in front of tyres and shoes)
+  const g = new THREE.PlaneGeometry(2, 2, 60, 60).rotateX(-PI / 2); { const P = g.attributes.position, far = (t) => { const a = Math.abs(t) * 30; return Math.sign(t) * (a <= 24 ? a * 25 : 600 + (a - 24) / 6 * (0.2 + 0.8 * ((a - 24) / 6) ** 2) * 2000); }; for (let i = 0; i < P.count; i++) P.setXYZ(i, far(P.getX(i)), 0, far(P.getZ(i))); g.computeBoundingSphere(); }
+  g.translate(-147, 0.02, -146); const m = skin(groundMaterial, (k) => { o.material = k; });
   const o = new THREE.Mesh(g, m); o.receiveShadow = true; o.name = 'ground'; o.renderOrder = 0; scene.add(o);
   // the low hills around Yavatmal
   const noise = (t) => Math.sin(t * 3.1) * 0.5 + Math.sin(t * 7.7 + 1.3) * 0.3 + Math.sin(t * 17.3 + 4.1) * 0.2, H = 220, pos = [], idx = [], cl = [];

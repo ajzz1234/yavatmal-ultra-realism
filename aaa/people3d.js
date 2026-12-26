@@ -1,7 +1,7 @@
 // The people of Yavatmal: sixteen characters built in Blender (blender/people.py) moved by real motion recordings (blender/motion.py).
 // Every person on screen is one row of a small texture that holds the 36 bones; the graphics card bends the skin, so a whole street costs a few draws.
 // Steps follow the ground really covered (no sliding feet), hands reach what they hold, bodies lean into turns, flinch under blows, fall and get up.
-import { THREE, U, TOUCH, RICH, asset, bin, json, tex2D, texRaw, lit, toView } from './core.js';
+import { THREE, U, TOUCH, RICH, asset, bin, json, tex2D, texRaw, lit, toView, grounded } from './core.js';
 import { createMotion, TIMES } from './motion.js';
 import { distance, Fn, vec3, vec4, float, int, ivec2, attribute, uv, texture, textureLoad, varying, positionLocal, positionWorld, normalLocal, normalize, cross, dot, mix, max, dFdx, dFdy, inverseSqrt, faceDirection, smoothstep, pow, cameraPosition, positionGeometry, mx_noise_float } from 'three/tsl';
 
@@ -78,7 +78,7 @@ export function createPeople(scene, first = ['heros', ...Array.from({ length: 8 
     const hair = float(1).sub(smoothstep(0.006, 0.022, lum)), strand = mx_noise_float(vec3(positionGeometry.x.mul(150), positionGeometry.y.mul(24), positionGeometry.z.mul(150))).mul(0.5).add(0.5), skin = mix(T.rgb, dye, on).add(vec3(0.020, 0.014, 0.010).mul(hair).mul(strand.mul(1.7).add(0.15))).toVar(), G = positionGeometry, lips = down(0.0165, 0.007, G.y.sub(hy + LIPY).abs()).mul(down(0.034, 0.018, G.x.abs())).mul(smoothstep(0.045, 0.06, G.z.sub(hz))).mul(vR).mul(float(1).sub(hair.mul(0.7))), col = mix(skin, vec3(0.20, 0.020, 0.012).mul(lum.mul(1.6).add(0.55)), lips.mul(0.5)).toVar(); mat.colorNode = vec4(col.mul(float(1).sub(dot(col, vec3(0.3)).mul(0.36))), T.a); mat.alphaTest = 0.42; mat.normalNode = toView(n); mat.roughnessNode = mix(M.g, strand.mul(0.25).add(0.62), hair).sub(U.wet.mul(0.22)).clamp(0.12, 1);
     // light that passes through ears, noses and thin cloth at the edge of the body, against the sun
     const V = normalize(cameraPosition.sub(P)), rim = pow(float(1).sub(max(dot(V, n), 0)), 3.5).mul(max(dot(V.negate(), U.sunDir), 0)).mul(0.5); mat.emissiveNode = T.rgb.mul(U.sunColor).mul(rim);
-    return lit(mat, M.r, n);
+    return grounded(lit(mat, M.r, n));
   }
 
   // ---- one frame
