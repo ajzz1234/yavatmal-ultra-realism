@@ -6,7 +6,7 @@ import { TOUCH } from './core.js';
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), rnd = Math.random, near = (o, x, z) => Math.hypot(o.x - x, o.z - z);
 // firings a second at idle and at full revs, and the speeds where the next gear comes (m/s)
 const BOX = { car: { lo: 28, hi: 190, up: [0, 6, 12, 19, 27, 38, 60] }, jeep: { lo: 26, hi: 140, up: [0, 5, 10, 16, 24, 34, 50] }, truck: { lo: 22, hi: 88, up: [0, 4, 8, 13, 19, 26, 36] }, rx: { lo: 23, hi: 142, up: [0, 6, 11, 17, 24, 34] }, auto: { lo: 17, hi: 76, up: [0, 4, 8, 13, 20] }, tank: { lo: 30, hi: 78, up: [0, 5, 11, 20] } };
-const MAKE = { auto: 'auto', erick: 'erick', moto: 'rx', scoot: 'auto', bus: 'truck', truck: 'truck', jeep: 'jeep', bolero: 'jeep', suv: 'jeep' }, HORN = { auto: 'horn_auto', erick: 'horn_auto', moto: 'horn_bike', scoot: 'horn_bike', bus: 'horn_truck', truck: 'horn_truck' };
+const MAKE = { auto: 'auto', erick: 'erick', tempo: 'auto', tractor: 'truck', lorry: 'truck', mini: 'car', moto: 'rx', scoot: 'auto', bus: 'truck', truck: 'truck', jeep: 'jeep', bolero: 'jeep', suv: 'jeep' }, HORN = { auto: 'horn_auto', erick: 'horn_auto', tempo: 'horn_auto', tractor: 'horn_auto', lorry: 'horn_truck', moto: 'horn_bike', scoot: 'horn_bike', bus: 'horn_truck', truck: 'horn_truck' };
 
 export function createHearing({ sound, vfx, kindOf, life = () => null, toast }) {
   const ears = createEars(), P = ears.play, radio = createRadio(ears, sound, toast), A = {}, old = new Map(); let roam = null, world = null, crash = null, at = null, boomT = -9, paused = false, air = { rain: 0, night: 0 }, T = 0;

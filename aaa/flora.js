@@ -26,7 +26,9 @@ export async function buildFlora(scene, bush, progress = () => {}) {
     const p = positionLocal.toVar(), n = normalLocal.toVar(); if (solo) return p.add(vec3(sin(time.mul(2).add(p.y)).mul(sway).mul(0.02), 0, 0));
     p.y.mulAssign(t1.z); const c = cos(t1.x), s = sin(t1.x), q = vec3(p.x.mul(c).add(p.z.mul(s)), p.y, p.z.mul(c).sub(p.x.mul(s))).mul(t0.w).toVar(); normalLocal.assign(vec3(n.x.mul(c).add(n.z.mul(s)), n.y, n.z.mul(c).sub(n.x.mul(s))));
     const gust = sin(time.mul(0.7).add(t0.x.mul(0.05)).add(t0.z.mul(0.04))).mul(0.5).add(0.6).mul(U.rain.mul(1.6).add(1)), a = sin(time.mul(1.35).add(t1.y.mul(20)).add(q.y.mul(0.25))).mul(gust).mul(sway).mul(0.13), f = sin(time.mul(4.6).add(q.x.mul(2.1)).add(q.z.mul(1.7)).add(t1.y.mul(40))).mul(flutter).mul(gust).mul(0.035);
-    return q.add(vec3(a.add(f), f.mul(0.8), a.mul(0.55).sub(f))).add(t0.xyz);
+    // branches give way to whoever walks through, and spring back behind them
+    const w = q.add(vec3(a.add(f), f.mul(0.8), a.mul(0.55).sub(f))).add(t0.xyz).toVar(); for (const P of [U.brush, U.wake]) { const d = w.xz.sub(P.xz), r = length(d), k = smoothstep(P.w.mul(0.62).add(0.34), 0.05, r).mul(smoothstep(0.02, 0.5, w.y.sub(P.y))).mul(smoothstep(2.3, 1.5, w.y.sub(P.y))).mul(min(P.w, 1)); w.addAssign(vec3(d.x.div(r.max(0.06)), -0.35, d.y.div(r.max(0.06))).mul(k.mul(0.42))); }
+    return w;
   })();
   const leafMat = (solo) => {
     const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.DoubleSide, alphaTest: 0.36, roughness: 0.5 }), c = attribute('tcol', 'vec4'), T = texture(LA, uv()).bias(-0.7), N = texture(LN, uv()).bias(-0.7); m.positionNode = place(c.y, c.y, solo);

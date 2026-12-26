@@ -39,20 +39,21 @@ export function createOriginalActorRenderer(scene, camera, world = () => null) {
     Object.assign(last, { m, x: o.x, y: o.y, z: o.z, th: o.th }); if (go.t < go.dur) { go.t += dt; const u = Math.min(1, go.t / go.dur), e = 1 - u * u * (3 - 2 * u); o.x += go.x * e; o.y += go.y * e + Math.sin(Math.PI * u) * 0.2; o.z += go.z * e; o.th += go.th * e; o.noik = true; o.path = null; }
   }
   // in a car nobody draws the hero: only the moment of getting in
-  function board() { if (!roam || !people.man || roam.mode !== 'auto') { return; } const [x, y, z, th] = seat(roam.auto), o = { key: hero, look: 'heros', seed: 0.31, x, y, z, th, always: true, tint: null, scale: 1, t: 0, mode: 'assis' }; over(o, false); if (go.t < go.dur) people.person(o); }
+  function board() { if (!roam || !people.man || roam.mode !== 'auto' || (roam.auto.look && roam.auto.look.open)) return; const [x, y, z, th] = seat(roam.auto), o = { key: hero, look: 'heros', seed: 0.31, x, y, z, th, always: true, tint: null, scale: 1, t: 0, mode: 'assis' }; over(o, false); if (go.t < go.dur) people.person(o); }
   // the people of the game itself: a.anim says what they are doing
   function drawActor(a, ctx) {
     if (!people.man) return; if (ctx) roam = ctx; const isHero = /^(heros|jet|jetfeu)$/.test(a.look), look = isHero ? 'heros' : a.look, k = isHero ? hero : a, n = a.anim || {}, st = k.st || (k.st = { fire: 0, cool: 0 }), w = roam && roam.weapons; let mode = n.mode || 'repos', weapon = null, aiming = false, up = 0, kick = 0, pitch = 0, climb = false;
     if (mode === 'repos' || mode === 'marche' || mode === 'course') mode = 'free'; st.fire = Math.max(0, st.fire - dt);
     const o = { key: k, look, seed: isHero ? 0.31 : a.tirage, x: a.x, y: (a.y || 0) + (a.sport ? 0 : a.alt || 0), z: a.z, th: a.th, roll: a.penche || 0, t: n.t || 0, side: n.bras, variant: n.var, scale: isHero ? 1 : 1 + ((a.tirage ?? 0.5) - 0.5) * 0.06, always: isHero, tint: isHero ? null : undefined, jet: a.look !== 'heros' && isHero, vy: a.vy, chair: !!(a.spot && a.spot.sit) };
     if (isHero && roam) {
-      climb = !!(roam.grimpe || roam.escalade); const act = w ? w.active : 'fist', j = roam.j; if (roam.mode === 'pied') { weapon = act === 'gun' || act === 'knife' || act === 'rpg' ? act : roam.bat ? 'bat' : null; if (n.mode === 'bat') weapon = 'bat'; }
+      climb = (roam.climber && roam.climber.state()) || false; const act = w ? w.active : 'fist', j = roam.j; if (roam.mode === 'pied') { weapon = act === 'gun' || act === 'knife' || act === 'rpg' ? act : roam.bat ? 'bat' : null; if (n.mode === 'bat') weapon = 'bat'; }
       if (n.mode === 'gun' || n.mode === 'rpg') { mode = 'free'; st.fire = 1.3; kick = Math.max(0, 1 - (n.t || 0) * 2.4); weapon = n.mode; const tr = roam.gun && roam.gun.traits; if (tr && tr.length) { const q = tr[tr.length - 1]; st.pitch = Math.atan2(q.y1 - q.y0, Math.hypot(q.x1 - q.x0, q.z1 - q.z0)) || 0; } } pitch = Math.max(-0.7, Math.min(0.7, st.pitch || 0)); aiming = st.fire > 0 || weapon === 'rpg';
       if (roam.mode === 'pied') { if (roam.gait && roam.gait.on) o.path = roam.gait.path; o.ground = ground; }
       if (roam.gait && roam.gait.roll && roam.mode === 'pied' && !n.t && !o.jet) { mode = 'roll'; o.t = roam.gait.roll.t; }
+      if (climb) { mode = 'climb'; o.path = null; o.ground = undefined; o.noik = true; }
       if (n.mode === 'chute' && j.action && !roam.message) up = Math.max(0, (j.action.t - j.action.dur - 0.25) / 1.75); if (n.mode === 'releve' && j.action) up = (0.85 + j.action.t) / 1.75;
       if (roam.gait && roam.mode === 'pied' && !aiming) o.aim = roam.gait.aim;      // eyes, then shoulders, then hips go into a turn
-      if (roam.cam && !aiming && !(roam.mode === 'pied' && roam.gait && roam.gait.moving)) { const y = roam.cam.yaw; o.lookAt = [a.x + Math.sin(y) * 8, o.y + 1.6 - Math.sin(roam.cam.pitch || 0) * 2.5, a.z + Math.cos(y) * 8]; o.lookFar = 20; }
+      if (roam.cam && !aiming && !climb && !(roam.mode === 'pied' && roam.gait && roam.gait.moving)) { const y = roam.cam.yaw; o.lookAt = [a.x + Math.sin(y) * 8, o.y + 1.6 - Math.sin(roam.cam.pitch || 0) * 2.5, a.z + Math.cos(y) * 8]; o.lookFar = 20; }
       if (o.jet && mode !== 'saut' && (a.y || 0) > (roam.sup || 0) + 0.3 && !n.t) mode = 'saut'; if (mode === 'moto') { const P = roam.mounts && roam.mounts.pose(), m = roam.moto; o.ride = P || (m.kind === 'moped' ? RIDE.moped : m.kind === 'scooter' ? RIDE.scoot : RX); o.y = (a.y || 0) + (m.fy || 0); o.lean = P ? P.lean : 0.08 + 0.5 * (n.allure || 0); if (P) o.roll = (m.penche || 0) - (m.sway || 0); }
     } else {
       const j = roam && roam.j; if (j && !a.sport) { o.lookAt = [j.x, (j.y || 0) + 1.6, j.z]; o.lookFar = a.type === 'civil' ? 4 : 12; }
@@ -79,6 +80,18 @@ export function createOriginalActorRenderer(scene, camera, world = () => null) {
   const riderOf = (id) => { const s = Math.abs(Math.sin(id * 12.9898) * 43758.5453) % 1; return { s, look: RIDERS[Math.floor(s * 8)], back: s * 7.7 % 1 < 0.34 ? PILLION[Math.floor(s * 97) % 4] : null }; };
   function riders(kind, id, x, y, z, th, roll) { const r = riderOf(id), o = { x, y, z, th, roll, mode: 'moto', speed: 0 }; people.person({ ...o, key: key('r' + id), look: r.look, seed: r.s, ride: RIDE[kind] || RIDE.moto, lean: 0.1 }); if (r.back) people.person({ ...o, key: key('b' + id), look: r.back, seed: (r.s * 5.3) % 1, ride: BACK[kind] || BACK.moto, lean: 0.05 }); }
 
+  // in rickshaws, on tractors and loads: the seats come with the vehicle (blender/desi.py). Who sits there depends on the vehicle's number alone, so nobody changes on the way
+  const DRIVERS = ['civil2', 'civil4', 'civil6', 'civil6', 'civil2', 'civil4'], FARES = ['civil0', 'civil5', 'civil3', 'civil1', 'civil7', 'civil4', 'civil0', 'civil6', 'civil5', 'civil2'], hash = (n) => Math.abs(Math.sin(n * 12.9898) * 43758.5453) % 1, FIT = new Map();
+  function fit(s) { let r = FIT.get(s); if (!r) FIT.set(s, (r = s.kind === 'bars' || s.kind === 'wheel' ? { seat: s.h, back: s.z, hands: s.hands, feet: s.feet } : { seat: s.h, back: 0, sit: true, hold: s.hold, hands: [0.30, s.h + 0.10, 0.16], feet: [s.feet ? s.feet[0] : 0.1, s.feet ? s.feet[1] : 0, s.feet ? s.feet[2] : 0.4] })); return r; }
+  const aboard = (seats, id, full = 0.72) => seats.map((s, i) => { const h = hash(id * 7.31 + i * 3.77 + 1), drives = s.kind === 'bars' || s.kind === 'wheel'; return drives || h <= full ? { i, s, seed: h, key: 'c' + id + '.' + i, look: drives ? DRIVERS[Math.floor(h * 97) % 6] : FARES[Math.floor(h * 977) % 10] } : null; }).filter(Boolean);
+  function crew(seats, id, x, y, z, th, roll = 0, { full = 0.72, all = true, driver = true, me = false, steer = 0 } = {}) {
+    const c = Math.cos(th), n = Math.sin(th); for (let i = 0; i < seats.length; i++) {
+      const s = seats[i], drives = s.kind === 'bars' || s.kind === 'wheel', h = hash(id * 7.31 + i * 3.77 + 1); if (drives ? !driver : !all || h > full) continue; const hero_ = me && drives, p = { key: hero_ ? hero : key('c' + id + '.' + i), look: hero_ ? 'heros' : drives ? DRIVERS[Math.floor(h * 97) % 6] : FARES[Math.floor(h * 977) % 10], seed: hero_ ? 0.31 : h, y, speed: 0, roll, scale: hero_ ? 1 : 1 + (h - 0.5) * 0.07, always: hero_, tint: hero_ ? null : undefined, noik: true };
+      if (drives) Object.assign(p, { x: x + c * s.x, z: z - n * s.x, th: th + steer * 0.05, mode: 'moto', ride: fit(s), lean: 0.05 }); else { p.x = x + c * s.x + n * s.z; p.z = z - n * s.x + c * s.z; p.th = th + s.yaw; if (s.kind === 'floor') { p.mode = 'assis'; p.y = y + s.h; } else { p.mode = 'moto'; p.ride = fit(s); } if (hero.at) { p.lookAt = hero.at; p.lookFar = 5; } }
+      if (hero_) over(p, false); people.person(p);
+    }
+  }
+
   stage = { people };
-  return { people, still, same, board, step, stepping, resetFrame, commit, drawActor, walker, thrown, riders, riderOf, RIDE, hero, socket: people.socket, registerLook() {}, set eye(v) { eye = v; } };
+  return { people, crew, aboard, still, same, board, step, stepping, resetFrame, commit, drawActor, walker, thrown, riders, riderOf, RIDE, hero, socket: people.socket, registerLook() {}, set eye(v) { eye = v; } };
 }

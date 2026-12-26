@@ -1,4 +1,4 @@
-"""The way people move: real recordings (Carnegie Mellon motion capture) put on the game's skeleton.   python motion.py <people dir> <out dir>
+"""The way people move: real recordings (Carnegie Mellon motion capture, Microsoft Rocketbox) put on the game's skeleton.   CMU=<clone> ROCKETBOX=<clips.glb, unpacked> python motion.py <people dir> <out dir>
 Each clip holds, 30 times a second, the turn of 22 bones and the place of the hips. Walks and runs become seamless cycles that start on the left heel;
 blows are cut so that the blow lands at a known moment; falls and get-ups keep their real path."""
 import sys, os, json, math
@@ -83,6 +83,11 @@ def action(rig, name, a, hit, b, aim=None, start=(0, 0), end=(0, 0), keep=False,
     if not keep: t = np.linspace(0, 1, n + 1)[:, None]; h1[:, [0, 2]] -= h1[:1, [0, 2]] * (1 - t) + h1[-1:, [0, 2]] * t; h1[:, [0, 2]] += np.array(start) * (1 - t) + np.array(end) * t
     elif keep == 'end': h1[:, [0, 2]] -= h1[-1, [0, 2]]
     h1 = ground(rig, S1, h1) if not keep else floor(rig, S1, h1); Q = quats(local(S1)); m = max(6, round(n / 120 * FPS / slow)); q, h = at(Q, h1, np.arange(m + 1) / m * n); return dict(q=q, h=h, loop=0, dur=n / 120, hit=(hit - a) / n, src=(name, a, b))
+def rocket(rig, name, fps=15):
+    """a clip of the Rocketbox set: a cycle of steps as measured in locomotion.py, or a stretch of standing, sitting, talking"""
+    import library, locomotion as Lo; src = os.environ['ROCKETBOX']
+    if name.startswith(('walk', 'jog', 'run', 'sprint')): e = Lo.strides(rig, src, name, 32 if name.startswith('walk') else 24); return dict(q=e['q'], h=e['h'], loop=1, dur=e['dur'], stride=float(e['v'][0, 1]) * e['dur'] / rig.leg, src=('rocketbox', name, 0))
+    S, h, *_ = library.retarget(rig, src, name, 120); T = len(h) - 1; h = ground(rig, S, h - h.mean(0) * [1, 0, 1]); n = round(T / 120 * fps); q, h = at(quats(local(S)), h, np.arange(n) / n * T); return dict(q=q, h=h, loop=1, dur=T / 120, src=('rocketbox', name, 0))
 def back(c, dur): return {**c, 'q': c['q'][::-1][::3], 'h': c['h'][::-1][::3], 'dur': dur, 'hit': .8}      # going down on hands and knees is getting up, played backwards and faster
 def floor(rig, S, h):
     """lying and falling people: nothing below the ground"""
@@ -90,9 +95,12 @@ def floor(rig, S, h):
 def make(rig):
     A, L, C = lambda *a, **k: action(rig, *a, **k), lambda *a, **k: loop(rig, *a, **k), lambda *a, **k: cycle(rig, *a, **k); LH, RH, LF, RF = 'LeftHand', 'RightHand', 'LeftFoot', 'RightFoot'
     return {
-        'walk': lambda: C('35_01', 4, 358, .9, 1.4), 'walk2': lambda: C('104_19', 180, 700, .9, 1.5), 'walkW': lambda: C('91_29', 400, 2000, .9, 1.7), 'walkShy': lambda: C('91_20', 900, 2700, .9, 1.7), 'swagger': lambda: C('132_42', 170, 690, 1.0, 1.7), 'heavy': lambda: C('17_08', 300, 6100, .9, 1.8), 'old': lambda: C('91_21', 500, 3500, 1.0, 2.2), 'stoop': lambda: C('137_33', 300, 2900, 1.0, 2.6), 'boss': lambda: C('104_44', 300, 900, .9, 1.6), 'march': lambda: C('138_02', 100, 2000, .8, 1.5),
-        'jog': lambda: C('35_17', 4, 167, .55, .95), 'run': lambda: C('09_01', 4, 148, .5, .8),
-        'idle': lambda: L('140_06', 70, 290, .5), 'idle2': lambda: L('111_28', 120, 900), 'idle3': lambda: L('137_28', 120, 1080), 'idle4': lambda: L('40_10', 400, 1500), 'phone': lambda: L('79_36', 200, 900), 'talk': lambda: L('18_08', 900, 1800), 'sit': lambda: L('82_05', 860, 1640),
+        # getting about, standing, talking, sitting: the Rocketbox clips
+        **{k: (lambda n=n: rocket(rig, n)) for k, n in dict(walk='walk', walk2='walk2', walkW='walk_f', walkW2='walk_f2', walkShy='walk_f_slow', swagger='walk_cool', cool2='walk_cool2', heavy='walk_tired', old='walk_old', fast='walk_fast', jog='run', run='sprint',
+            idle='idle', idle2='idle2', idle3='idle3', idle4='idle_uncle', idleF='idle_f', look='look_around', phone='phone_text', call='phone', talk='talk', talk2='talk2', talkF='talk_f', angry='talk_angry', listen='listen', chai='chai', wave='wave', point='point', cheer='cheer', clap='clap', sit='sit_ground', sitC='sit_chair', dance='dance', give='give', take='take', write='write', handsup='hands_up', tray='carry_tray', excited='talk_excited', warm='warm_hands_stand').items()},
+        # the wedding procession (an Indian dancer), the policeman on the crossing, the sweeper
+        'dance2': lambda: L('94_10', 560, 1330, .4, 20), 'dance3': lambda: L('94_02', 150, 980, .4, 20), 'traffic': lambda: L('14_24', 110, 1000, .5, 12), 'sweep': lambda: L('13_23', 150, 820, .5, 15),
+        'boss': lambda: C('104_44', 300, 900, .9, 1.6), 'march': lambda: C('138_02', 100, 2000, .8, 1.5),
         'guard': lambda: L('14_01', 140, 285, .35, 30), 'guard2': lambda: L('13_17', 100, 230, .3, 30),
         'punchL1': lambda: A('143_23', 556, 602, 660, LH), 'punchR1': lambda: A('143_23', 266, 317, 372, RH), 'punchL2': lambda: A('14_01', 565, 610, 650, LH), 'punchR2': lambda: A('13_17', 1690, 1753, 1815, RH), 'punchR3': lambda: A('13_17', 2570, 2620, 2680, RH), 'punchL3': lambda: A('143_23', 180, 228, 280, LH),
         'kick1': lambda: A('144_05', 505, 590, 690, RF), 'kick2': lambda: A('135_04', 300, 376, 455, RF), 'kick3': lambda: A('113_13', 900, 990, 1100, RF), 'bat': lambda: A('124_07', 285, 352, 450, LH), 'bat2': lambda: A('124_07', 965, 1036, 1130, LH),
@@ -104,7 +112,7 @@ if __name__ == '__main__':
     global _one
     def _one(k): return k, make(rig)[k]()
     import multiprocessing as mp
-    with mp.get_context('fork').Pool(3) as p: res = dict(p.map(_one, names, 1))
+    with mp.get_context('fork').Pool(4) as p: res = dict(p.map(_one, names, 1))
     np.save(f'{out}/clips.npy', res, allow_pickle=True)
     import gzip
     blob, meta = bytearray(), {}

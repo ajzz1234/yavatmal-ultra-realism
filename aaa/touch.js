@@ -68,12 +68,11 @@ export function createTouch({ canvas, game, act }) {
   B.monter.textContent = 'USE';
   function frame() {
     const m = roam.mode, foot = m === 'pied'; if (m !== mode) { mode = m; if (m !== 'pied' && roam.courir) { roam.courir = false; B.courir.classList.remove('on'); } for (const k of ['nos', 'frein']) if (![...down.values()].includes(B[k])) B[k].classList.remove('on'); }
-    if (roam.grimpe) { const off = () => { roam.grimpe = null; if (roam.j) roam.j.vy = 0; }; roam.inviteAction = off; if (roam.manette.y < -.6) off(); }
     if (!body.classList.contains('touch-ui')) return;
     const wheels = m === 'moto' || m === 'auto' || m === 'tank'; gas.style.display = wheels ? '' : 'none'; horn.style.display = wheels && m !== 'tank' ? '' : 'none'; const legs = m === 'moto' && roam.mounts && roam.mounts.legs, w = legs ? 'PEDAL' : 'GAS'; if (gas.textContent !== w) { gas.textContent = w; horn.textContent = legs ? 'BELL' : 'HORN'; } B.monter.style.display = foot ? '' : 'none'; const a = roam.j, far = foot && a && !jetty() && !roam.grimpe && !roam.escalade && !roam.assis && !roam.message && (roam.moto.wrecked || Math.hypot(roam.moto.x - a.x, roam.moto.z - a.z) > 7); bike.style.display = far ? '' : 'none';
     let t = invite.dataset.t || '', say = t, free = true; const n = (t.match(/<kbd>/g) || []).length;
     if (m === 'heli') say = ''; else if (m === 'tank') { const tk = roam.forces.tank; say = `${/LOCKED/.test(t) ? 'Locked on the chopper' : tk && tk.fireCd > 0 ? 'Loading' : 'Cannon ready'}, armour ${Math.round(tk ? tk.hp : 0)}`; free = false; } else if (wheels) { const q = /HP (\d+)%/.exec(t); say = q ? `Condition ${q[1]}%` : ''; free = false; }
-    else if (foot && jetty() && t.includes('Drop')) { say = `Jetpack ${Math.ceil(roam.jet.t)} s`; free = false; } else if (n > 1) say = '';
+    else if (foot && jetty() && t.includes('Drop')) { say = `Jetpack ${Math.ceil(roam.jet.t)} s`; free = false; } else if (roam.grimpe) { say = 'Stick up or down. JUMP lets go'; free = false; } else if (n > 1) say = '';
     if (!say || !free) roam.inviteAction = null; const plain = say === t; if (!plain && say && invite.textContent !== say) invite.textContent = say; if (!plain && !say) invite.classList.remove('on'); B.monter.classList.toggle('on', foot && plain && !!t && n === 1 && t.startsWith('<kbd>F') || foot && t.includes('Armoury'));
   }
   return { frame, release, get busy() { return down.size + held.size + swipe.size + (thumb ? 1 : 0); } };

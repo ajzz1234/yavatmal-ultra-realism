@@ -6,10 +6,10 @@ from common import *
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
-WORK, OUT = sys.argv[1:3]; WHICH = sys.argv[3].split(',') if len(sys.argv) > 3 and sys.argv[3] != '-' else ['hatch', 'saloon', 'suv', 'taxi']; PREVIEW = 'preview' in sys.argv; os.makedirs(WORK, exist_ok=True)
+WORK, OUT = sys.argv[1:3]; WHICH = sys.argv[3].split(',') if len(sys.argv) > 3 and sys.argv[3] != '-' else ['hatch', 'saloon', 'suv', 'taxi', 'tuk', 'erick', 'tempo', 'lorry', 'tractor', 'trolley', 'mini']; PREVIEW = 'preview' in sys.argv; os.makedirs(WORK, exist_ok=True)
 
 # ------------------------------------------------------------------ the picture all cars share: swatches (one colour each) and painted parts
-AW, AH = 2048, 1024; SW = {}; ATLAS = Image.new('RGB', (AW, AH), (20, 20, 20)); MR = Image.new('RGB', (AW, AH), (0, 200, 0))      # MR: r = body paint, g = roughness, b = metal
+AW, AH = 2048, 2048; SW = {}; ATLAS = Image.new('RGB', (AW, AH), (20, 20, 20)); MR = Image.new('RGB', (AW, AH), (0, 200, 0))      # MR: r = body paint, g = roughness, b = metal
 def swatch(n, col, rough, metal=0, paint=0):
     i = len(SW); x, y = (i % 16) * 32, AH - 32 - (i // 16) * 32; c = tuple(int(col.lstrip('#')[k:k + 2], 16) for k in (0, 2, 4)); ATLAS.paste(c, (x, y, x + 32, y + 32)); MR.paste((int(paint * 255), int(rough * 255), int(metal * 255)), (x, y, x + 32, y + 32)); SW[n] = ((x + 16) / AW, (y + 16) / AH)
 for a in [('paint', '#d6d6d6', .34, .1, 1), ('gap', '#0a0a0b', .95), ('black', '#141516', .5), ('gloss', '#08090a', .12), ('plastic', '#25272a', .72), ('chrome', '#d9dcde', .12, 1), ('satin', '#a9adb0', .32, .9), ('alloy', '#b4b8bb', .3, .85), ('gun', '#3d4145', .34, .8), ('tyre', '#17171a', .9),
@@ -153,6 +153,7 @@ class Parts:
     def __init__(s): s.L = {'body': [], 'glass': []}
     def add(s, P, N, T, uv, to='body', wheel=0, mirror=True, uvm=None):
         P, N = np.asarray(P, float).reshape(-1, 3), np.asarray(N, float).reshape(-1, 3); T = np.asarray(T, int).reshape(-1, 3); uv = np.tile(SW[uv], (len(P), 1)) if isinstance(uv, str) else np.asarray(uv, float).reshape(-1, 2); a = P[T]; g = np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]); keep = np.linalg.norm(g, axis=1) > 1e-10; T, g = T[keep], g[keep]; back = (g * N[T].mean(1)).sum(1) < 0; T[back] = T[back][:, ::-1]
+        assert np.isfinite(P).all() and np.isfinite(N).all(), 'a piece has corners that are not numbers'
         s.L[to].append((P, N, T, uv, np.full(len(P), wheel)))
         if mirror: m = np.array([-1, 1, 1]); s.L[to].append((P * m, N * m, T[:, ::-1], uv if uvm is None else np.asarray(uvm, float).reshape(-1, 2), np.full(len(P), wheel)))
     def quads(s, P, N, uv, **k):      # a grid of points (rows, columns, 3)
@@ -170,8 +171,8 @@ def soft(x0, x1, y0, y1, z0, z1, r, seg=2, warp=None):
         for v in bm.verts: v.co = warp(v.co)
     bm.to_mesh(me); bm.free(); me.polygons.foreach_set('use_smooth', [True] * len(me.polygons)); o = bpy.data.objects.new('b', me); bpy.context.scene.collection.objects.link(o); md = o.modifiers.new('n', 'WEIGHTED_NORMAL'); md.keep_sharp = True; bpy.context.view_layer.update(); return o
 def pipe(G, pts, r, mat, seg=8, **k):
-    P = np.array(pts, float); t = np.gradient(P, axis=0); t /= np.linalg.norm(t, axis=1, keepdims=True); up = np.array([0, 0, 1.]) if abs(t[0][2]) < .9 else np.array([1., 0, 0]); R, N = [], []; rr = np.broadcast_to(r, len(P))
-    for p, d, q in zip(P, t, rr): a = np.cross(d, up); a /= np.linalg.norm(a); b = np.cross(d, a); c = [a * math.cos(w) + b * math.sin(w) for w in np.linspace(0, math.tau, seg + 1)]; N.append(c); R.append([p + v * q for v in c])
+    P = np.array(pts, float); t = np.gradient(P, axis=0); t /= np.maximum(np.linalg.norm(t, axis=1, keepdims=True), 1e-9); up = np.array([0, 0, 1.]) if abs(t[0][2]) < .9 else np.array([1., 0, 0]); R, N = [], []; rr = np.broadcast_to(r, len(P)); a = np.cross(t[0], up)
+    for p, d, q in zip(P, t, rr): a = a - d * (a @ d); a /= np.linalg.norm(a); b = np.cross(d, a); c = [a * math.cos(w) + b * math.sin(w) for w in np.linspace(0, math.tau, seg + 1)]; N.append(c); R.append([p + v * q for v in c])
     G.quads(np.array(R), np.array(N), mat, **k)
 def lathe(G, prof, seg, x0, y, z, mat, wheel=0, sm=True, **k):
     """turns a profile [(x, radius)] round the axle through (y, z)"""
@@ -320,10 +321,11 @@ def finish(G, D, q):
                 d = h + m * 1.02; d /= np.linalg.norm(d, axis=1, keepdims=True); o_ = Vector(p + m * .006); a = 0
                 for r in d: x = bvh.ray_cast(o_, Vector(r), 1.6)[3]; a += 1 if x is None else min(1, x / 1.6) ** .6
                 ao[i] = a / n
-        P2 = P - np.array([0, L / 2, 0]); col = np.stack([ao, wh / 8, ao * 0, ao * 0 + 1], 1)
+        P2 = P - np.array([0, L / 2, 0]); own = (wh % 1); col = np.stack([ao, np.floor(wh) / 8, own, ao * 0 + 1], 1)
         out[to] = {'pos': game_axes(P2), 'nrm': game_axes(N), 'uv': uv, 'col': col, 'idx': T}
     print(D['name'], 'near' if q else 'far', {k: (len(v['pos']), len(v['idx'])) for k, v in out.items()}, flush=True); return out
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cars_models.py')).read())
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'desi.py')).read())
 
 # ------------------------------------------------------------------ out: one pack for all cars, two pictures; and a look at each
 def shade(out, name, views):
@@ -332,17 +334,27 @@ def shade(out, name, views):
         m = out[to]; p = m['pos']; me = bpy.data.meshes.new(to); me.from_pydata(np.stack([p[:, 0], -p[:, 2], p[:, 1]], 1).tolist(), [], m['idx'].tolist()); uvl = me.uv_layers.new(name='UVMap'); vi = np.asarray(m['idx']).ravel(); uv = m['uv'][vi].copy(); uv[:, 1] = 1 - uv[:, 1]; uvl.data.foreach_set('uv', uv.ravel()); nn = m['nrm']; me.polygons.foreach_set('use_smooth', [True] * len(me.polygons)); me.normals_split_custom_set_from_vertices(np.stack([nn[:, 0], -nn[:, 2], nn[:, 1]], 1).tolist()); ob = bpy.data.objects.new(to, me); sc.collection.objects.link(ob)
         x = bpy.data.materials.new(to); x.use_nodes = True; nt = x.node_tree; b = nt.nodes['Principled BSDF']; me.materials.append(x)
         if to == 'glass': b.inputs['Base Color'].default_value = (.02, .03, .03, 1); b.inputs['Roughness'].default_value = .02; b.inputs['Alpha'].default_value = .5; continue
-        t = nt.nodes.new('ShaderNodeTexImage'); t.image = im; r = nt.nodes.new('ShaderNodeTexImage'); r.image = mr; s = nt.nodes.new('ShaderNodeSeparateColor'); mx = nt.nodes.new('ShaderNodeMix'); mx.data_type = 'RGBA'; nt.links.new(r.outputs[0], s.inputs[0]); nt.links.new(s.outputs[0], mx.inputs['Factor']); nt.links.new(t.outputs[0], mx.inputs[6]); mx.inputs[7].default_value = (*srgb({'hatch': '#8d1218', 'saloon': '#b9bdc1', 'suv': '#e6e5e0', 'taxi': '#e4dfd0'}[name]), 1); nt.links.new(mx.outputs[2], b.inputs['Base Color']); nt.links.new(s.outputs[1], b.inputs['Roughness']); nt.links.new(s.outputs[2], b.inputs['Metallic']); nt.links.new(s.outputs[0], b.inputs['Coat Weight']); b.inputs['Coat Roughness'].default_value = .03
+        t = nt.nodes.new('ShaderNodeTexImage'); t.image = im; r = nt.nodes.new('ShaderNodeTexImage'); r.image = mr; s = nt.nodes.new('ShaderNodeSeparateColor'); mx = nt.nodes.new('ShaderNodeMix'); mx.data_type = 'RGBA'; nt.links.new(r.outputs[0], s.inputs[0]); nt.links.new(s.outputs[0], mx.inputs['Factor']); nt.links.new(t.outputs[0], mx.inputs[6]); mx.inputs[7].default_value = (*srgb({'hatch': '#8d1218', 'saloon': '#b9bdc1', 'suv': '#e6e5e0', 'taxi': '#e4dfd0', 'tuk': '#16181a', 'erick': '#0f6f66', 'tempo': '#e6e2d6', 'lorry': '#d9531c', 'tractor': '#b3161b', 'mini': '#ecebe6'}.get(name, '#ffffff')), 1); nt.links.new(mx.outputs[2], b.inputs['Base Color']); nt.links.new(s.outputs[1], b.inputs['Roughness']); nt.links.new(s.outputs[2], b.inputs['Metallic']); nt.links.new(s.outputs[0], b.inputs['Coat Weight']); b.inputs['Coat Roughness'].default_value = .03
     w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; sky = w.node_tree.nodes.new('ShaderNodeTexSky'); sky.sun_elevation = .7; sky.sun_rotation = 2.4; w.node_tree.links.new(sky.outputs[0], w.node_tree.nodes['Background'].inputs[0]); w.node_tree.nodes['Background'].inputs[1].default_value = .12
     bpy.ops.mesh.primitive_plane_add(size=80); gr = bpy.context.object; gm = bpy.data.materials.new('g'); gm.use_nodes = True; gm.node_tree.nodes['Principled BSDF'].inputs[0].default_value = (.16, .13, .1, 1); gr.data.materials.append(gm)
     c = bpy.data.cameras.new('c'); c.lens = 50; co = bpy.data.objects.new('c', c); sc.collection.objects.link(co); sc.camera = co; cycles(sc, 20, 720, 440, True, 5); sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'
     for i, (a, d, h, tz) in enumerate(views): p = Vector((math.sin(a) * d, -math.cos(a) * d, h)); co.location = p; co.rotation_euler = (Vector((0, 0, tz)) - p).to_track_quat('-Z', 'Y').to_euler(); sc.render.filepath = f'{WORK}/{name}_{i}.png'; bpy.ops.render.render(write_still=True)
 ATLAS.save(f'{WORK}/car_a.png'); MR.save(f'{WORK}/car_m.png'); pack, info = {}, {}
 import pickle
+def job(n):
+    if n in DESI:
+        D = {**DESI[n], 'name': n}; o = desi(D, 1); R = max(5.4, D['L'] * 1.32 + 1.4); t = D['height'] * .46
+        if PREVIEW: shade(o, n, [(.70, R, 1.9, t), (2.45, R, 2.3, t), (math.pi / 2, R * 1.05, 1.2, t), (0.0, R * .8, 1.3, t)]); return n, D, o, None
+        return n, D, o, desi(dict(D), 0)
+    D = {**CARS[n], 'name': n}; o = car(D, 1)
+    if PREVIEW: shade(o, n, [(.75, 6.2, 1.5, .62), (2.45, 6.2, 1.7, .62), (math.pi / 2, 6.6, .9, .7), (0.0, 6, 1.0, .7)]); return n, D, o, None
+    return n, D, o, car(D, 0)
 for n in WHICH:
-    D = {**CARS[n], 'name': n}; o = car(D, 1);
-    if PREVIEW: shade(o, n, [(.75, 6.2, 1.5, .62), (2.45, 6.2, 1.7, .62), (math.pi / 2, 6.6, .9, .7), (0.0, 6, 1.0, .7)]); continue
-    lo = car(D, 0); info[n] = {'size': [round(float(np.ptp(o['body']['pos'][:, 0])), 3), round(float(o['body']['pos'][:, 1].max()), 3), D['L']], 'axles': [round(D['L'] / 2 - a, 3) for a in D['axles']], 'r': D['r'], 'track': round(D['track'] - D['tw'] / 2, 3), 'body': [round(2 * max(max(r[4]) if isinstance(r[4], (list, tuple)) else r[4] for r in D['rings']), 3), round(max(D['rings'][-1][5]), 3)], 'door': [round(D['L'] / 2 - D['doors'][0][0][0], 3), round(D['L'] / 2 - D['doors'][1][0][0], 3)], 'hood': round(D['L'] / 2 - D['screen_y'][0], 3)}
+    n, D, o, lo = job(n)
+    if lo is None: continue
+    info[n] = {'size': [round(float(np.ptp(o['body']['pos'][:, 0])), 3), round(float(o['body']['pos'][:, 1].max()), 3), D['L']], 'axles': [round(D['L'] / 2 - a, 3) for a in D['axles']], 'r': D['r']}
+    if n in DESI: info[n].update(track=round(D['track'], 3), body=[D['width'], D['height']], door=[.3, -.3], hood=round(D['L'] / 2 - .5, 3), seats=D['seats'])
+    else: info[n].update(track=round(D['track'] - D['tw'] / 2, 3), body=[round(2 * max(max(r[4]) if isinstance(r[4], (list, tuple)) else r[4] for r in D['rings']), 3), round(max(D['rings'][-1][5]), 3)], door=[round(D['L'] / 2 - D['doors'][0][0][0], 3), round(D['L'] / 2 - D['doors'][1][0][0], 3)], hood=round(D['L'] / 2 - D['screen_y'][0], 3))
     for a, m in ((n, o), (n + '_far', lo)):
         for to in m: pack[f'{a}_{to}'] = m[to]
 if not PREVIEW:

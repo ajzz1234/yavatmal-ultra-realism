@@ -27,6 +27,7 @@ export const U = {
   sunDir: uniform(new THREE.Vector3(0.5, 0.5, -0.5)), sunColor: uniform(new THREE.Color(1, 0.9, 0.75)), fogColor: uniform(new THREE.Color(0.6, 0.7, 0.8)), fogSun: uniform(new THREE.Color(1, 0.8, 0.5)), fogD: uniform(0.0016), fogH: uniform(0.02),
   lod: uniform(new THREE.Vector3(1e6, 0, 1e6)), lodR: uniform(70),
   hlPos: uniform(new THREE.Vector3(0, -99, 0)), hlDir: uniform(new THREE.Vector3(0, 0, 1)), hlOn: uniform(0), boomPos: uniform(new THREE.Vector3(0, -999, 0)), boomCol: uniform(new THREE.Color(0, 0, 0)),
+  brush: uniform(new THREE.Vector4(0, -99, 0, 0)), wake: uniform(new THREE.Vector4(0, -99, 0, 0)),      // who pushes the leaves aside: place, how much (above 1: wider); and where they were a moment ago
   eye: uniform(new THREE.Vector4(0, 0, 0, 0)), gi: uniform(new THREE.Vector3(0, 0, 0)), sunE: uniform(new THREE.Vector3(1, 0.9, 0.75)), haze: uniform(0.4), sunC: uniform(new THREE.Vector3(1, 0.85, 0.6)), eyeR: uniform(1.2), grass: uniform(40), fine: uniform(1), shC: uniform(new THREE.Vector3()), shR: uniform(60),
   ruins: uniformArray(Array.from({ length: 8 }, () => new THREE.Vector4(1e6, 1e6, 0, 0)), 'vec4'), ruinOn: uniform(0),
 };

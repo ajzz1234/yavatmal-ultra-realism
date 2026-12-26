@@ -8,7 +8,7 @@ const CASE = 6, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = (a) => 
 const place = (e, x, y, z, yaw, sc = 1, sy = 1, tag) => { const c = Math.cos(yaw), s = Math.sin(yaw), [u, v, w, d, top, base] = e; return [x + (u * c + v * s) * sc, z + (v * c - u * s) * sc, yaw, w * sc, d * sc, y + top * sy * sc, base ? y + base * sy * sc : -1, tag]; };
 export const shapes = () => fetch(new URL('./solid.json', import.meta.url)).then((r) => { if (!r.ok) throw new Error('solid.json ' + r.status); return r.json(); });
 
-// everything that stands still for good: hard = for everybody, soft = bushes, which stop people and not a car. has(x, z) = the city is solid there already
+// everything that stands still for good: hard = for everybody, soft = bushes: one goes through them, a little slower. has(x, z) = the city is solid there already
 export function standing(D, { CL, F, W }, has = () => false) {
   const hard = [], soft = [];
   if (CL) for (const q of CL.heaps.concat(CL.fixed)) for (const e of D.clutter[q[0]] || []) hard.push(place(e, q[1], q[2], q[3], q[4], q[5], q[6]));
@@ -29,7 +29,7 @@ export function createSolid(roam, D, { brk, world, crowd = () => null, life = ()
   function furnish(items) { for (const S of own.values()) for (const s of S) out(s); own.clear(); hops.clear(); for (const it of items) { const L = D.kinds[it.kind]; if (!L || !it.f || own.has(it)) continue; const beast = BEAST.test(it.kind), tag = { it, beast, v: HEAVY.test(it.kind) ? Infinity : beast ? 0 : it.spec.m >= 40 ? it.spec.vMin : 0, cam: /kiosk|stall|cart/.test(it.kind), m: it.spec.m }, S = L.map((e) => place(e, it.x, it.y, it.z, it.yaw, 1, 1, tag)); own.set(it, S); S.forEach(put); } }
   function shift(it) { if (!own.has(it)) return; for (const s of own.get(it)) out(s); const L = it.lying ? [[it.lying * (it.f.size[1] / 2 - 0.05), 0, it.f.size[1] / 2 - 0.1, it.f.size[2] * 0.42, 0.42, 0]] : D.kinds[it.kind], tag = own.get(it)[0][7], S = L.map((e) => place(e, it.x, it.y, it.z, it.yaw, 1, 1, tag)); own.set(it, S); S.forEach(put); }
   // who is asking is told by the size of the disc: people 0.27 to 0.56, the car 0.88, a two-wheeler 0.26, the camera 0.18, a ball 0.11
-  const stops = (t, r) => { if (t.it && t.it.gone) return false; if (r > 0.265 && r < 0.6) return true; if (r === 0.88 || r === 0.26) return hold !== null ? hold < t.v : Math.abs((r === 0.88 ? roam.auto : roam.moto).v) < t.v; if (r === 0.18) return !!t.cam; if (r > 1 && r < 2) return t.v === Infinity && !t.tank;      // (the size of the tank: it does not stand in its own way)
+  const stops = (t, r) => { if (t.it && t.it.gone) return false; if (t.leaf) return r === 0.3; if (r > 0.265 && r < 0.6) return true; if (r === 0.88 || r === 0.26) return hold !== null ? hold < t.v : Math.abs((r === 0.88 ? roam.auto : roam.moto).v) < t.v; if (r === 0.18) return !!t.cam; if (r > 1 && r < 2) return t.v === Infinity && !t.tank;      // (the size of the tank: it does not stand in its own way)
     return r < 0.13 && !t.who && !t.leaf; };
   const solve = (s, x, z, r) => {      // how far a disc has to go to be clear of a solid
     const dx = x - s[0], dz = z - s[1]; if (s[2] === null) { const d = Math.hypot(dx, dz), m = r + s[3]; if (d >= m) return null; return d < 1e-4 ? [m, 0] : [dx / d * (m - d), dz / d * (m - d)]; }
@@ -46,7 +46,7 @@ export function createSolid(roam, D, { brk, world, crowd = () => null, life = ()
   // underfoot: one stands on whatever one has jumped or climbed onto; nobody walks up a crate as if it were a stair, and nobody stands on a cow
   O.haut = (x, z, r, ymax = 99, solo = false) => {
     let h = 0; if (!solo && O.tops) for (let i = Math.floor(x - r); i <= Math.floor(x + r); i++) for (let j = Math.floor(z - r); j <= Math.floor(z + r); j++) { const e = O.tops.get(i * 8192 + j); if (e === undefined) continue; if (typeof e === 'number') { if (e <= ymax && e > h) h = e; } else for (let q = 0; q < e.length; q++) if (e[q] <= ymax && e[q] > h) h = e[q]; }
-    const one = (s) => { const t = s[7]; if (s[5] > ymax || s[5] <= h || (t && (t.beast || t.who || (t.leaf && ymax > 500) || (t.it && t.it.gone) || s[5] > ymax - 0.3))) return; if (inside(s, x, z, r)) h = s[5]; };
+    const one = (s) => { const t = s[7]; if (s[5] > ymax || s[5] <= h || (t && (t.beast || t.who || t.leaf || (t.it && t.it.gone) || s[5] > ymax - 0.3))) return; if (inside(s, x, z, r)) h = s[5]; };
     for (let i = Math.floor((x - r) / CASE); i <= Math.floor((x + r) / CASE); i++) for (let j = Math.floor((z - r) / CASE); j <= Math.floor((z + r) / CASE); j++) { const l = g.get(i * 4096 + j); if (l) for (let k = 0; k < l.length; k++) one(l[k]); } for (let k = 0; k < dyn.length; k++) one(dyn[k]); return h;
   };
 
@@ -98,5 +98,7 @@ export function createSolid(roam, D, { brk, world, crowd = () => null, life = ()
   function smash(x, z, th, v, dt) {
     ahead(dt); strollers(dt); cry -= dt; gather(x, z, true); hold = Math.abs(v); let X = x, Z = z, hit = 0; for (const o of [1.45, 0, -1.45]) { const px = X + Math.sin(th) * o, pz = Z + Math.cos(th) * o, q = pushed(px, pz, 0.88, 0, 0.35, true); if (q.choc) { X += q.x - px; Z += q.z - pz; hit = Math.max(hit, Math.abs(Math.sin(th) * q.nx + Math.cos(th) * q.nz)); } } hold = null; if (Math.abs(v) > 0.5) run(X, Z, th, Math.abs(v), 2.2, 0.9); const t = hitBy; me = hitBy = null; if (t && t.beast) startle(t, x, z, 1); return X === x && Z === z ? null : { dx: X - x, dz: Z - z, head: hit, beast: t && t.beast };
   }
-  return { build, furnish, shift, step, smash, gather, dyn, own, pushed };
+  // how deep somebody stands in a bush or the hedge on the divider: 0 beside it, 1 in the middle of it
+  function leaves(x, z, y = 0) { let k = 0; const l = g.get(Math.floor(x / CASE) * 4096 + Math.floor(z / CASE)); if (l) for (const s of l) if (s[7] && s[7].leaf && s[5] > y + 0.3) k = Math.max(k, 1 - Math.hypot(x - s[0], z - s[1]) / (s[3] + 0.32)); return Math.min(1, k * 1.8); }
+  return { build, furnish, shift, step, smash, gather, dyn, own, pushed, leaves };
 }

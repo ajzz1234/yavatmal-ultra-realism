@@ -181,6 +181,21 @@ def cycle():
     n = int(1.0 * SR); c = np.zeros(n + 3000); [c.__setitem__(slice(k, k + 900), c[k:k + 900] + modes(900 / SR + 1e-4, [(2650 + 90 * (i % 3), 1, .0022), (4900, .6, .0014), (7300, .35, .0009)])[:900] * (.8 + .35 * rng.random())) for i, k in enumerate(int(j * SR / 40) for j in range(40))]; put('freewheel', loop(c[:n], .05), -29)
     put('breath', [fade(bp(noise(.42), 500, 3200) * np.sin(np.pi * np.linspace(0, 1, int(.42 * SR))) ** 1.6 * (1 if i % 2 else .8), .02, .1) for i in range(2)], -34)
 
+def garden():
+    # pushing through a hedge: hundreds of leaves brushing past, each a tiny dry flick, thicker in the middle of the step, with a twig or two
+    out = []
+    for v in range(4):
+        n = int(.62 * SR); x = np.zeros(n + 4000); env_ = lambda u: np.sin(np.pi * min(1, u * 1.15)) ** 1.3 * (.55 + .45 * np.sin(9 * u + v * 1.7) ** 2)
+        for u in rng.random(520):
+            if rng.random() > env_(u): continue
+            k = int(u * n); m = int(rng.uniform(.002, .011) * SR); f = np.exp(rng.uniform(np.log(1500), np.log(8500))); g = noise(m / SR + 1e-4)[:m] * np.sin(2 * np.pi * f * np.arange(m) / SR + 6 * rng.random()) * np.hanning(m); x[k:k + m] += g * rng.random() ** 2 * (2600 / (f + 1800))
+        x = x[:n]; bed = bp(noise(.62), 900, 6500) * np.array([env_(i / n) for i in range(n)]) * .10; y = x / np.abs(x).max() * .8 + bed / np.abs(bed).max() * .28
+        for u in rng.uniform(.15, .7, 1 + v % 2): k = int(u * n); t = modes(.05, [(780 + 260 * rng.random(), 1, .006), (1900 + 400 * rng.random(), .7, .004), (3300, .4, .002)]); y[k:k + len(t)] += t[:n - k] * .20
+        out.append(fade(lp(hp(y, 260), 9500), .02, .12))
+    put('leaf', out, -24)
+    # the steel rung of a ladder under a hand or a shoe: a short dull ring of the pipe on top of the shoe's own knock
+    put('rung', [fade(add((modes(.34, [(412 * d, .7, .055), (1130 * d, .5, .040), (2210 * d, .32, .024), (3620 * d, .18, .014)]), .42, .002), (lp(noise(.03, .007), 2600), .8, 0), (thump(150, 80, .09, .025), .7, 0)), .0008, .1) for d in (1, 1.06, .94, 1.11)], -23)
+
 def pack():
     os.makedirs(OUT, exist_ok=True); names = list(BANK)
     def enc(n):
@@ -196,7 +211,7 @@ def pack():
     print(len(idx), 'sounds', round(sum(len(BANK[n][0]) for n in BANK) / SR), 's', len(blob) // 1024, 'KB', len(USED), 'recordings')
 if __name__ == '__main__':
     only = sys.argv[3].split(',') if len(sys.argv) > 3 else None
-    for f in (guns, booms, crashes, body, engines, horns, beasts, air, ui, cycle):
+    for f in (guns, booms, crashes, body, engines, horns, beasts, air, ui, cycle, garden):
         if only and f.__name__ not in only: continue
         f(); print(f.__name__, len(BANK), flush=True)
     if only:
