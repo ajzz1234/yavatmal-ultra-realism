@@ -1,6 +1,6 @@
 // The pages of the menu that belong to the hero: one's own vehicles, the bag, the counter of a shop, and the photo mode. Also puts together what belongs to it:
 // owner.js, shops.js, wanted.js, fest.js and pad.js.
-import { THREE, asset, TOUCH, U } from './core.js';
+import { THREE, asset, TOUCH, U, APP } from './core.js';
 import { createOwner, WHEELS, SHIRTS, rupees } from './owner.js';
 import { createShops, GOODS } from './shops.js';
 import { createWanted } from './wanted.js';
@@ -56,7 +56,7 @@ export async function createMore({ game, store, scene, camera, canvas, jobs, men
   function aim(cam) { if (!shot) return; const s = shot, c = Math.cos(s.pitch); let d = s.d; for (let k = 0.6; k < s.d; k += 0.3) { const x = s.x + Math.sin(s.yaw) * c * k, z = s.z + Math.cos(s.yaw) * c * k, y = s.y + Math.sin(s.pitch) * k; if (roam.obst.pousser(x, z, 0.12, y, 0.05).choc) { d = Math.max(0.6, k - 0.3); break; } } cam.position.set(s.x + Math.sin(s.yaw) * c * d, Math.max(0.14, s.y + Math.sin(s.pitch) * d), s.z + Math.cos(s.yaw) * c * d); cam.lookAt(s.x, s.y, s.z); if (Math.abs(cam.fov - s.fov) > 0.01) { cam.fov = s.fov; cam.updateProjectionMatrix(); } cam.updateMatrixWorld(); }
   let saving = false; async function keep() {
     if (saving) return; saving = true; word.textContent = 'One moment…'; const back = sizeUp(true); await wait(30); draw(0.016); draw(0.016); const blob = await new Promise((r) => { draw(0.016); canvas.toBlob(r, 'image/jpeg', 0.94); }); back(); owner.sound('click', { gain: 0.8 }); body.classList.add('flash'); setTimeout(() => body.classList.remove('flash'), 260);
-    try { const file = new File([blob], `yavatmal-${Date.now().toString(36)}.jpg`, { type: 'image/jpeg' }); if (TOUCH && navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file] }); else { const a = el('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9000); } word.textContent = 'Saved'; } catch (e) { word.textContent = e && e.name === 'AbortError' ? 'Not saved' : 'This browser would not save it'; } saving = false; more.last = blob;
+    try { const file = new File([blob], `yavatmal-${Date.now().toString(36)}.jpg`, { type: 'image/jpeg' }); if (APP) { const d = await new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(blob); }); if (!APP.save(file.name, String(d).split(',')[1])) throw new Error('no room'); } else if (TOUCH && navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file] }); else { const a = el('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9000); } word.textContent = 'Saved'; } catch (e) { word.textContent = e && e.name === 'AbortError' ? 'Not saved' : 'This browser would not save it'; } saving = false; more.last = blob;
   }
 
   const TABS = { vehicles, bag, deal: counter };

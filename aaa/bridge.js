@@ -157,7 +157,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     return Math.hypot(vx, vz) > 90 ? [0, 0] : [vx, vz];
   }
   let camShake = 0;
-  const parts = createParts(scene, () => 0.03); let smash = null, wreckQ = [], mineQ = null;
+  const parts = createParts(scene, () => 0.03); let smash = null, wreckQ = [], mineQ = null; const dentM = new THREE.Matrix4();
   const fleetOf = (k) => (k === 'rx' ? rxMesh : k.startsWith('parked') ? parkedFleets[k.slice(7)] || parkedCarFleet : playerCarMeshes[k] || trafficFleets[k]), sizeOf = (k) => { const f = fleetOf(k) || trafficFleets[k]; return f && f.size; };
   // the original car-mode camera state (src/main.js updateCamera): heading and lateral position that lag behind the car, acceleration kick
   const camAt = {}; let roamNosFov = 1;
@@ -935,7 +935,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     const cdt = tricks && !carMode ? tricks.time(Math.min(dt, 0.05)) : Math.min(dt, 0.05); // cap dt for rock-solid collision stability; a blow that lands stops the clock for a blink
     rebuildWorld(cdt);
     brk.step(cdt);
-    if (smashComboT > 0) { smashComboT -= cdt; if (smashComboT <= 0) smashCombo = 0; }
+    if (smashComboT > 0) { smashComboT -= cdt; if (smashComboT <= 0) { smashCombo = 0; const el = document.getElementById('smash-score'); if (el) el.classList.remove('on'); } }
 
     // 1. Step REAL original game simulation (120Hz Car Smash Mode OR Free Roam!)
     if (carMode) {
@@ -1197,7 +1197,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
 
     // 4b. Sync ALL dynamic crashing/flipping/burning vehicles from crash.bodies in full 3D (with crumple + scorch + fire!)
     const bodyRefs = new Set(), wreckList = []; if (mineQ) { wreckList.push(mineQ); mineQ = null; }
-    { const b = !carMode && smash && smash.moto, m = roam && roam.moto; if (b && m && rxMesh && !pedals(m)) wreckList.push({ ...b, fleet: m.kind ? mounts.fleetOf(m) : trafficFleets[SKIN[m.skin]] || rxMesh, key: m.kind ? 'own-' + m.kind : SKIN[m.skin] || 'rx', ink: mounts.paintOf(m), x: m.x, y: (m.hy || 0) + (m.fy ?? 0.02), z: m.z, yaw: m.th, pitch: 0, roll: -m.penche, v: m.v, shed: true }); }
+    { const b = !carMode && smash && smash.moto, m = roam && roam.moto; if (b && m && rxMesh && !pedals(m)) wreckList.push({ ...b, fleet: m.kind ? mounts.fleetOf(m) : trafficFleets[SKIN[m.skin]] || rxMesh, key: m.kind ? 'own-' + m.kind : SKIN[m.skin] || 'rx', ink: mounts.paintOf(m), x: m.x, y: (m.hy || 0) + (m.fy ?? 0.02), z: m.z, yaw: m.th, pitch: 0, roll: -m.penche, mat: mounts.body(m, dentM), v: m.v, shed: true }); }
     if (crashWreckFleet && crash && crash.bodies) {
       const dummy = new THREE.Object3D();
       const colTmp = new THREE.Color();
@@ -1482,7 +1482,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     prepare, attract(dt, s) { attract(dt, s); if (hearing) hearing.frame(camera, { mode: 'title', dt, input: null }); }, get hearing() { return hearing; }, get street() { return street; }, get famous() { return famousP; }, knock, get ready() { return ready; }, get mode() { return !active ? 'title' : carMode ? 'car' : roam ? roam.mode : ''; }, get roam() { return roam; }, get world() { return world; }, get camera() { return CAM_MODES[camModeIdx]; }, exitCarMode,
     // the engine stops only for the pause menu
     keys, get sound() { return sound; }, get smash() { return smashScore; }, get blows() { return smash; }, spawnExplosion, vfx,
-    get crash() { return crash; }, get brk() { return brk; }, get ui() { return ui; }, set extra(x) { extra = x; }, get extra() { return extra; }, get actors3() { return actorRenderer; },
+    get crash() { return crash; }, get brk() { return brk; }, get solid() { return solid; }, get ui() { return ui; }, set extra(x) { extra = x; }, get extra() { return extra; }, get actors3() { return actorRenderer; },
     get tricks() { return tricks; }, get skids() { return skids; }, set hud(h) { hud = h; },
     useTouch(act) { touch = createTouch({ canvas: domCanvas, game: this, act }); return touch; },
     unlock() { if (sound && !sound.started) { sound.start(); sound.started = true; } },

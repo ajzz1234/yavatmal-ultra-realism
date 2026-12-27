@@ -8,6 +8,10 @@ import { V, BUILD } from './files.js';
 export { BUILD };
 
 export const Q = new URLSearchParams(location.search);
+// inside the Android app (android/): everything comes from the phone itself. A song is taken whole, because the app's shell cannot jump about in a file for the player
+export const APP = window.YtlApp || null;
+export const tune = async (url) => { if (!APP) return url; const r = await fetch(url); return URL.createObjectURL(await r.blob()); };
+if (APP) { const cut = () => { try { const e = APP.edges().split(','); ['l', 't', 'r', 'b'].forEach((k, i) => document.documentElement.style.setProperty('--cut-' + k, (+e[i] || 0) + 'px')); } catch (x) { /* an older shell */ } }; cut(); addEventListener('resize', () => { cut(); setTimeout(cut, 400); }); document.documentElement.classList.add('app'); }
 export const TOUCH = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 // Phones with memory to spare get the same pictures as computers (RICH). Should one take the graphics memory back all the same, or close the page in the middle of a game, the next start has
 // the smaller copies: LIGHT says since when, OPEN stands while a game is on the screen and is taken down by every ordinary goodbye.

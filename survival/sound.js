@@ -1,7 +1,7 @@
 // What one hears in the match: the recordings of the big game (../aaa/ears.js) at the place where they happen, so that a player can tell by ear who shoots,
 // walks or reloads where; the air of the town; and one piece of music that stays behind the match and comes forward at its end.
 import { createEars } from '../aaa/ears.js';
-import { asset, TOUCH } from '../aaa/core.js';
+import { asset, tune, APP, TOUCH } from '../aaa/core.js';
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), rnd = Math.random, KEEP = 'ytl.', LOUD = { Off: 0, Low: 0.35, Medium: 0.65, High: 1 }, get = (k) => { try { return LOUD[localStorage.getItem(KEEP + k)] ?? 1; } catch (e) { return 1; } };
 
 export function createSound() {
@@ -9,7 +9,7 @@ export function createSound() {
   const T = () => ears.ctx.currentTime, on = () => ears.ctx && !muted;
   function start() {      // inside a touch
     if (ears.ctx) { if (ears.ctx.state !== 'running') ears.ctx.resume(); return; } const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; const c = new AC({ latencyHint: 'interactive' }); ears.attach(c).catch((e) => console.warn('sounds', e.message)); levels();
-    gain = c.createGain(); gain.gain.value = 0; tone = c.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = 20000; tone.Q.value = 0.3; c.createMediaElementSource(song).connect(tone); tone.connect(gain); gain.connect(ears.out.music); song.src = asset('music/last_standing.mp3'); if (get('music')) song.play().catch(() => {});
+    gain = c.createGain(); gain.gain.value = 0; tone = c.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = 20000; tone.Q.value = 0.3; c.createMediaElementSource(song).connect(tone); tone.connect(gain); gain.connect(ears.out.music); const u = asset('music/last_standing.mp3'), go = (s) => { song.src = s; if (get('music') && !muted) song.play().catch(() => {}); }; if (APP) tune(u).then(go, () => {}); else go(u);
   }
   const levels = () => { ears.volume(get('fx'), get('music')); if (!get('music')) song.pause(); };
   for (const e of ['pointerup', 'keydown', 'touchend']) addEventListener(e, () => { if (!ears.ctx || document.hidden) return; if (ears.ctx.state !== 'running') ears.ctx.resume(); if (song.paused && get('music') && !muted) song.play().catch(() => {}); }, { passive: true });

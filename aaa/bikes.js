@@ -75,6 +75,8 @@ export async function createBike(scene, max_ = 3) {
       if (!(s.air > 0.25)) { B.compose(V.set(s.x, s.y - (s.air || 0), s.z), Q.setFromEuler(E.set(0, s.yaw, 0)), one); put(L, 'dark', B); if (!s.air && Math.abs(s.roll || 0) < 0.95) { if (!(s.rear > 0.04)) put(L, 'pad_f', B); if (!(s.rear < -0.04)) put(L, 'pad_r', B); } B.compose(V.set(s.x, s.y, s.z), Q.setFromEuler(E.set(0, s.yaw, s.roll || 0)), one); }
       tip(I, s.rear || 0, s.nod || 0, P); P.premultiply(B); put(L, 'stand', W.multiplyMatrices(P, at(...I.stand, 1.42 * (1 - (s.stand || 0)))), c);
     },
+    // the frame of the machine itself, for whatever is tied on to it: it leans, dips and rears with it
+    body(s, out) { tip(C.info[s.kind], s.rear || 0, s.nod || 0, P); return out.compose(V.set(s.x, s.y, s.z), Q.setFromEuler(E.set(0, s.yaw, s.roll || 0)), one).multiply(P); },
     end() { for (const k in sets) for (const n in sets[k]) { const im = sets[k][n]; im.visible = im.count > 0; if (im.count) { im.instanceMatrix.needsUpdate = true; const p = im.geometry.attributes.paint; if (p) p.needsUpdate = true; } } },
     // where the rider touches it, in its own frame: grips (with the way the bar runs), pegs, seat, for this turn of the handlebar and this tilt
     touch(s, out) {

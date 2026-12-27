@@ -204,7 +204,7 @@ export function createWrecks(scene, parts = null) {
     now('h', P.hood, () => throwOut('hood', 0, sz[1] * 0.7, sz[2] * 0.3, 0, 5)); now('t', P.trunk, () => throwOut('trunk', 0, sz[1] * 0.7, -sz[2] * 0.4, 0, 4)); for (const i of [0, 1]) { now('d' + i, P.doors[i], () => throwOut('door', (i ? 1 : -1) * W, sz[1] * 0.4, 0.3, (i ? 1 : -1) * 3, 1.5)); now('m' + i, P.mirrors[i], () => throwOut('mirror', (i ? 1 : -1) * W, sz[1] * 0.65, sz[2] * 0.2, (i ? 1 : -1) * 3, 2)); }
     now('f', dm.bumpF > 1.5, () => throwOut('bumper', 0, 0.4, sz[2] * 0.5, 0, 1.5)); now('r', dm.bumpR > 1.5, () => throwOut('bumper', 0, 0.4, -sz[2] * 0.5, 0, 1.5));
   }
-  // draw this frame's wrecks: list of { body, fleet, key, x, y, z, yaw, pitch, roll }
+  // draw this frame's wrecks: list of { body, fleet, key, x, y, z, yaw, pitch, roll }, or with mat: exactly there (the hero's own bike, with its skid, wheelie and dive)
   let seen = new Set();
   const UP = new THREE.Vector3(0, 1, 0), qy = new THREE.Quaternion(), qb = new THREE.Quaternion(), off = new THREE.Vector3();
   function frame(list, crash, dt = 1 / 60) {
@@ -220,7 +220,7 @@ export function createWrecks(scene, parts = null) {
       seen.add(w.body);
       const g = e.group; g.visible = true;
       const B = w.body; e.t = (e.t || 0) + dt;
-      if (w.th === undefined || !B.q) { g.position.set(w.x, w.y, w.z); g.rotation.set(w.pitch || 0, w.yaw, w.roll || 0, 'YXZ'); }
+      if (w.mat) w.mat.decompose(g.position, g.quaternion, off.set(1, 1, 1)); else if (w.th === undefined || !B.q) { g.position.set(w.x, w.y, w.z); g.rotation.set(w.pitch || 0, w.yaw, w.roll || 0, 'YXZ'); }
       else if (g.userData.bike) {
         // a bike cannot stand by itself: it goes down on the side it was pushed to, bounces once and slides
         if (!B.bk) { const v = Math.hypot(B.vs, B.vd), k = Math.min(1, Math.max(0.3, v / 13)), sd = Math.sign(B.vd || (B.id % 2) - 0.5) || 1; B.bk = { push: k * (0.45 + Math.random() * 0.5), twist: sd * k * (0.4 + Math.random() * 0.6), rear: k * (0.3 + Math.random() * 0.5), wheelOff: k > 0.8 && Math.random() < 0.6, dents: [{ x: sd * 0.16, y: 0.74, z: 0.05, w: 0.10 * k, r: 0.02 }, { x: -sd * 0.15, y: 0.6, z: -0.3, w: 0.06 * k, r: 0.03 }] }; B.lay = sd; }

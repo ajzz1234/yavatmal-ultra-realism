@@ -5,8 +5,13 @@
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2)), sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 // a spring without overshoot; s: [value, speed]
 const ease = (s, to, half, dt) => { const y = 1.3863 / half, j0 = s[0] - to, j1 = s[1] + j0 * y, e = Math.exp(-y * dt); s[0] = e * (j0 + j1 * dt) + to; s[1] = e * (s[1] - j1 * y * dt); return s[0]; };
+// what is long, or pulls something, is seen from further back and higher, so that the load does not stand before the road: [how far, how steep]
+const LONG = { bus: [1.7, 0.21], lorry: [1.45, 0.2], truck: [1.45, 0.2], tractor: [1.6, 0.25] }, CART = [1.9, 0.33];
 export function createChase(roam) {
-  const own = roam.camera.bind(roam), lx = [0, 0], lz = [0, 0], up = [0, 0], turn = [0, 0], far = [1, 0]; let on = false, px = 0, pz = 0, long = 0;
+  const stock = roam.camera.bind(roam), haul = [1, 0]; const own = (dt) => {
+    const L = roam.mode === 'auto' && roam.auto && roam.auto.look, H = L ? (L.cart ? CART : LONG[L.glbKey]) : null; if (!H) { haul[0] = 1; haul[1] = 0; return stock(dt); }
+    ease(haul, H[0], 0.3, dt); const c = roam.cam, z = roam.zoom, k = 1 - Math.exp(-dt * ((roam.centrer || 0) - dt > 0 ? 5 : 1.4)); if (c.libre <= 0 || (roam.centrer || 0) - dt > 0) c.pitch += (H[1] - 0.17) * k / (1 - k); roam.zoom = z * haul[0]; try { return stock(dt); } finally { roam.zoom = z; }
+  }, lx = [0, 0], lz = [0, 0], up = [0, 0], turn = [0, 0], far = [1, 0]; let on = false, px = 0, pz = 0, long = 0;
   roam.camera = (dt) => {
     const j = roam.j, c = roam.cam; if (roam.mode !== 'pied' || roam.grimpe) { on = false; return own(dt); }
     roam.modeCam = 'pied'; roam.centrer = Math.max(0, (roam.centrer || 0) - dt); const w = roam.ou, sol = w && Math.abs(w.d) < 10.92 ? roam.world.sol(w.s, w.d) : 0, hj = j.y || 0, y = sol + (hj < 1 ? hj * 0.6 : 0.6 + (hj - 1)), h = Math.max(dt, 1e-3);

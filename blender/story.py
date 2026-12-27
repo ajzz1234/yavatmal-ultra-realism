@@ -126,10 +126,20 @@ turned([(0, .17), (.06, .21), (.17, .25), (.19, .255), (.17, .235), (.05, .19)],
 name('chilli')      # red chillies on a cloth in a flat basket
 turned([(0, .20), (.05, .27), (.09, .30), (.075, .28)], '#a9813f', .85, 0, (0, 0, 0), (0, 1, 0), 22)
 for k in range(46): q = (k / 46) ** .5 * .24; a = k * 2.399; b = a * 5.1; p = (math.cos(a) * q, .07 + .07 * (1 - q / .26) + .008 * (k % 3), math.sin(a) * q); tube([(p[0] - math.cos(b) * .055, p[1], p[2] - math.sin(b) * .055), (p[0], p[1] + .018, p[2]), (p[0] + math.cos(b) * .06, p[1], p[2] + math.sin(b) * .06)], [.011, .012, .002], ('#b3180e', '#c4261a', '#8e120c')[k % 3], .25, 0, 5)
+name('gchilli')      # the same, green: what the kachha chiwda needs
+turned([(0, .20), (.05, .27), (.09, .30), (.075, .28)], '#a9813f', .85, 0, (0, 0, 0), (0, 1, 0), 22)
+for k in range(46): q = (k / 46) ** .5 * .24; a = k * 2.399; b = a * 5.1; p = (math.cos(a) * q, .07 + .07 * (1 - q / .26) + .008 * (k % 3), math.sin(a) * q); tube([(p[0] - math.cos(b) * .055, p[1], p[2] - math.sin(b) * .055), (p[0], p[1] + .018, p[2]), (p[0] + math.cos(b) * .06, p[1], p[2] + math.sin(b) * .06)], [.011, .012, .002], ('#3f8a22', '#5aa02c', '#2f7019')[k % 3], .25, 0, 5)
 name('tin')      # the old masala tin: origin at its foot
 turned([(0, .150), (.006, .156), (.10, .156), (.106, .150)], '#c9a03c', .3, .85, (0, 0, 0), (0, 1, 0), 32); turned([(0, .160), (.030, .160), (.036, .150)], '#d8ae46', .25, .9, (0, .100, 0), (0, 1, 0), 32)
 P = [[(-.105 + .21 * j / 4, .1375, -.105 + .21 * i / 4) for j in range(5)] for i in range(5)]; pic('tin', P, two=False, rough=.4); turned([(0, .02), (.02, .026), (.035, .012)], BR, .3, .9, (0, .137, 0), (0, 1, 0), 14)
 name('crate'); [plank(-.32, .32, .02 + k * .10, .11 + k * .10, z - .008, z + .008) for z in (-.21, .21) for k in range(3)]; [plank(x - .008, x + .008, .02 + k * .10, .11 + k * .10, -.2, .2) for x in (-.315, .315) for k in range(3)]; box(-.31, .31, 0, .02, -.2, .2, '#5d3a20', .7); [lump((-.2 + .2 * (k % 3), .22 + .12 * (k // 6), -.1 + .2 * (k // 3 % 2)), (.09, .09, .09), 'chiwda', 4, 3, .01, k * .3) for k in range(12)]
+# the crate that is tied on to the bike, and what is bought into it: a third of it each
+name('bcrate'); [plank(-.32, .32, .02 + k * .10, .11 + k * .10, z - .008, z + .008) for z in (-.21, .21) for k in range(3)]; [plank(x - .008, x + .008, .02 + k * .10, .11 + k * .10, -.2, .2) for x in (-.315, .315) for k in range(3)]; box(-.31, .31, 0, .02, -.2, .2, '#5d3a20', .7); box(-.31, .31, .02, .15, -.2, .2, '#b79a66', .95)
+for x in (-.19, .19): tube([(x, -.10, -.235), (x, .06, -.232), (x, .20, -.228), (x, .325, -.222), (x + .006, .345, -.12), (x - .004, .35, 0), (x + .006, .345, .12), (x, .325, .222), (x, .20, .228), (x, .06, .232), (x, -.10, .235)], .009, '#d9c9a0', .9, 0, 6)
+def third(c, n, f): [f(((-.085 + .17 * ((k * .618) % 1)) + c, .175 + .10 * (k / n) ** 1.6, -.165 + .33 * ((k * .381 + .13) % 1)), k) for k in range(n)]
+name('bonion'); third(-.205, 26, lambda p, k: ball(p, .037 + .006 * (k % 3) / 2, ('#8e3a55', '#a14a63', '#7b2f49')[k % 3], .35, 0, 9, .9))
+name('blemon'); third(0, 30, lambda p, k: ball(p, .033, ('#ecd53c', '#e2c52c', '#c9d23c')[k % 3], .35, 0, 9, 1.15))
+name('bchilli'); third(.205, 44, lambda p, k: tube([(p[0] - math.cos(k * 1.7) * .05, p[1], p[2] - math.sin(k * 1.7) * .05), (p[0], p[1] + .014, p[2]), (p[0] + math.cos(k * 1.7) * .055, p[1], p[2] + math.sin(k * 1.7) * .055)], [.011, .012, .002], ('#3f8a22', '#5aa02c', '#2f7019')[k % 3], .28, 0, 5))
 
 # ================================================================ the biggest chiwda in the world
 name('gkadhai')      # 6.4 m across, on a wall of bricks; the heap inside is a piece of its own

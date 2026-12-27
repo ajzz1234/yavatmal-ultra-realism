@@ -1,5 +1,5 @@
 // The radio: stations that play on whether one listens or not, as in a real town. A song is streamed when it is heard, never loaded with the game.
-import { asset } from './core.js';
+import { asset, APP, tune as tune0 } from './core.js';
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), store = { get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private window */ } } };
 const OFF = 'Radio off', RAGA = 'Yavatmal FM', LOUD = { title: 0.62, pied: 0.5, auto: 0.95, moto: 0.8, tank: 0.7, heli: 0.6, car: 0.95 };
 
@@ -14,7 +14,7 @@ export function createRadio(ears, sound, toast) {
   }
   // what a station plays at this moment: [song, seconds into it]
   function air(s) { const L = s.songs, total = L.reduce((n, k) => n + songs[k].s, 0); let t = ((Date.now() / 1000 + s.skew) % total + total) % total; for (const k of L) { if (t < songs[k].s) return [k, t]; t -= songs[k].s; } return [L[0], 0]; }
-  function run(key, at) { const p = A[on = 1 - on], q = A[1 - on], e = songs[key]; to(q.g.gain, 0, 0.12); const old = q.a; setTimeout(() => { if (A[on].a !== old) old.pause(); }, 700); p.song = key; p.a.src = asset('music/' + key + '.mp3'); p.a.onloadedmetadata = () => { if (at > 1.5 && at < e.s - 4) try { p.a.currentTime = at; } catch (x) { /* from the beginning, then */ } }; p.a.onended = () => { if (A[on] === p) ended(); }; p.a.onerror = () => { if (A[on] === p) p.failed = true; }; p.failed = false; const r = p.a.play(); if (r) r.catch(() => { p.blocked = true; }); p.blocked = false; to(p.g.gain, 1, 0.25); }
+  function run(key, at) { const p = A[on = 1 - on], q = A[1 - on], e = songs[key]; to(q.g.gain, 0, 0.12); const old = q.a; setTimeout(() => { if (A[on].a !== old) old.pause(); }, 700); p.song = key; p.failed = p.blocked = false; p.a.onloadedmetadata = () => { if (at > 1.5 && at < e.s - 4) try { p.a.currentTime = at; } catch (x) { /* from the beginning, then */ } }; p.a.onended = () => { if (A[on] === p) ended(); }; p.a.onerror = () => { if (A[on] === p) p.failed = true; }; const go = (u) => { if (p.song !== key) { if (/^blob:/.test(u)) URL.revokeObjectURL(u); return; } if (/^blob:/.test(p.a.src)) URL.revokeObjectURL(p.a.src); p.a.src = u; const r = p.a.play(); if (r) r.catch(() => { p.blocked = true; }); }, u = asset('music/' + key + '.mp3'); if (APP) tune0(u).then(go, () => { p.failed = true; }); else go(u); to(p.g.gain, 1, 0.25); }
   function ended() { if (cue) { if (cue.loop) return run(cue.key, 0); cue = null; return tune(now, false); } if (S[now] && !S[now].raga) { const [k, t] = air(S[now]); run(k, t); tell(); } }
   function stopSongs() { for (const p of A) { if (p.g) to(p.g.gain, 0, 0.1); setTimeout(() => { if (!playing()) p.a.pause(); }, 500); p.song = null; } }
   const playing = () => (cue ? cue.key : S[now] && !S[now].raga ? A[on].song : null);

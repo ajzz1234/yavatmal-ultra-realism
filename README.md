@@ -50,6 +50,11 @@ Everything you see is made by the Python scripts in `blender/` (Blender 5.3 as t
 
 Survival rooms run in `api/room.js`, a WebSocket function on Vercel. GitHub Pages can serve both pages, and the rooms then still run on Vercel. To play with your own room server: `npm install`, `npm run room`, then open `survival/?server=localhost:8790`.
 
+Every task of the story says what to do, where and how: a short card with the piece of map when it starts (`Z`, or a tap on the panel, shows it again), a gold mark with name and distance over the place, gold arrows on the ground and the way on the minimap and the big map. `blender/nav.mjs` makes the net of walkable and drivable ground (`aaa/assets/nav.bin.gz`), `aaa/nav.js` finds the way over it, `aaa/guide.js` shows it.
+
+## Android app
+`android/` holds a small app shell that carries the whole game and plays without internet; only online survival rooms need it. `python3 android/build.py` packs it with the Android SDK tools (see the top of the file for the paths and the signing key). Android 7 or newer, with an up-to-date Android System WebView.
+
 ## Controls
 - **`W A S D` / Arrows**: Move / Drive
 - **`Shift`**: Sprint (on foot) / **NOS Boost** (in vehicle)

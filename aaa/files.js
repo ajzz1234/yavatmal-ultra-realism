@@ -1,5 +1,5 @@
 // written by blender/stamp.py: content mark and size of every file in assets/
-export const BUILD = "ff0c34";
+export const BUILD = "4d5686";
 export const V = {
 "anim-LICENSES.txt": "c2028f7ba3-1656",
 "fonts/LICENSE-Mukta.txt": "5de9205a3b-4861",
@@ -31,8 +31,8 @@ export const V = {
 "models/kit.json": "1cbe28ea20-7263",
 "models/st_bus.glb": "4efd6d24e8-501324",
 "models/stall_veg.glb": "1094f8c251-1020864",
-"models/story.bin.gz": "7ec96a2035-1923803",
-"models/story.json": "24e959eafd-14272",
+"models/story.bin.gz": "2387124f8c-1990440",
+"models/story.json": "c149ccba10-15519",
 "models/tank.bin": "9521da21a3-926712",
 "models/tank.json": "dae08a6002-295",
 "models/trees.bin": "1bd021732b-1424340",
@@ -59,6 +59,7 @@ export const V = {
 "music/red_soil_riot.mp3": "acf15b7040-1860116",
 "music/smash_run.mp3": "e25f29d3b2-1861933",
 "music/tasha_thunder.mp3": "7e72709397-1866337",
+"nav.bin.gz": "49e9eb28d6-97055",
 "people/army.bin": "7b508f972c-248447",
 "people/army_c.webp": "0e9d55093d-93646",
 "people/army_m.webp": "2a0481c94b-24086",

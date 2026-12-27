@@ -1,6 +1,6 @@
 // The line to the other players: finds a room, keeps the connection alive, and comes back to the same seat when it drops.
-const HOME = 'yavatmal.vercel.app';      // where the rooms live when the page itself is served from somewhere that has none (GitHub Pages)
-const q = new URLSearchParams(location.search), local = /^(localhost|127\.|192\.168\.|10\.)/.test(location.hostname), host = q.get('server') || (/github\.io$/.test(location.hostname) ? HOME : location.host);
+const HOME = 'yavatmal.vercel.app';      // where the rooms live when the page itself is served from somewhere that has none (GitHub Pages, the Android app)
+const q = new URLSearchParams(location.search), local = /^(localhost|127\.|192\.168\.|10\.)/.test(location.hostname), host = q.get('server') || (/github\.io$|androidplatform\.net$/.test(location.hostname) ? HOME : location.host);
 export const ROOMS = `${local && !q.get('secure') ? 'ws' : 'wss'}://${host}/api/room`;
 const secret = () => { const b = new Uint8Array(12); crypto.getRandomValues(b); return [...b].map((x) => x.toString(16).padStart(2, '0')).join(''); };
 let id = null; try { id = sessionStorage.getItem('ytl.seat'); } catch (e) { /* private window */ } if (!id) { id = secret(); try { sessionStorage.setItem('ytl.seat', id); } catch (e) { /* private window */ } }

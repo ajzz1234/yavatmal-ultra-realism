@@ -6,7 +6,7 @@ export function createActs() {
   const box = mk('acts'), title = document.createElement('b'), row = document.createElement('div'), sub = document.createElement('span'); box.append(title, row, sub); let now = null, sig = '', keys = {}, asked = null, quiet = 0; const touchy = () => document.body.classList.contains('touch-ui');
   function paint(a) {
     title.textContent = a.title; sub.textContent = a.sub || ''; sub.hidden = !a.sub; row.textContent = ''; keys = {};
-    for (const o of a.opts) { const b = document.createElement('button'), k = document.createElement('kbd'), t = document.createElement('em'); k.textContent = o.key; t.textContent = o.label; b.append(k, t); if (o.price) { const p = document.createElement('i'); p.textContent = o.price; b.append(p); } b.disabled = !!o.off; keys[o.key.toLowerCase()] = o; b._o = o; b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); run(b._o); }); b.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false }); row.append(b); }
+    for (const o of a.opts) { const b = document.createElement('button'), k = document.createElement('kbd'), t = document.createElement('em'); k.textContent = o.key; t.textContent = o.label; if (o.main) b.className = 'main'; b.append(k, t); if (o.price) { const p = document.createElement('i'); p.textContent = o.price; b.append(p); } b.disabled = !!o.off; keys[o.key.toLowerCase()] = o; b._o = o; b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); run(b._o); }); b.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false }); row.append(b); }
   }
   function run(o) { if (o.off || performance.now() < quiet) return; quiet = performance.now() + 350; o.fn(); }
   addEventListener('keydown', (e) => { if (!now || e.repeat || e.ctrlKey || e.metaKey || document.body.classList.contains('menu')) return; const o = keys[e.key.toLowerCase()]; if (!o) return; e.preventDefault(); e.stopImmediatePropagation(); run(o); }, true);
@@ -14,6 +14,7 @@ export function createActs() {
     // every picture: the most important offer wins
     ask(a) { if (a && (!asked || (a.rank || 0) > (asked.rank || 0))) asked = a; },
     show(on) { const a = on ? asked : null; asked = null; const s = a ? a.title + '|' + (a.sub || '') + '|' + a.opts.map((o) => o.key + o.label + (o.price || '') + (o.off ? 1 : 0)).join('|') : ''; now = a; if (s !== sig) { sig = s; if (a) paint(a); box.classList.toggle('on', !!a); document.body.classList.toggle('acting', !!a); } else if (a) a.opts.forEach((o) => { keys[o.key.toLowerCase()] = o; }); if (a) for (const [i, o] of a.opts.entries()) { const b = row.children[i]; if (b) b._o = o; } },
+    gold() { const o = now && now.opts.find((q) => q.main && !q.off); if (!o) return false; run(o); return true; },
     get on() { return !!now; }, get touchy() { return touchy(); },
   };
 }
