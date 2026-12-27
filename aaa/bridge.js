@@ -563,6 +563,13 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
 
     // Pass our Three.js WebGPU canvas as `canvas` so roam.souris() (mouse-orbit + click-to-punch/shoot) works natively!
     roam = new Roam({ world, ville, acteurs, rx100, sound, canvas: domCanvas, keys, crash, fixes, sports, weapons, forces });
+    // One is thrown off the machine one rides, and once. When a bike broke in a crash the game asked twice; the second time the hero was on foot already, and it
+    // "got out" of the own car instead: a jump across the town to Postal Ground, where that car stands. And a machine that breaks elsewhere throws nobody off.
+    { const key = roam.touche.bind(roam); roam.touche = (e) => { if (e.key !== 'g' && e.key !== 'G') key(e); }; }      // (G gets one off the machine, below; in the game of src/ it also ended the free roam, and everything stood still)
+    { const off = roam.descendre.bind(roam), fall = roam.chuter.bind(roam), broke = roam.wreckVehicle.bind(roam);
+      roam.descendre = (force) => { if (roam.mode === 'moto' || roam.mode === 'auto') off(force); };
+      roam.chuter = (f) => { if (roam.mode === 'moto') fall(f); };
+      roam.wreckVehicle = (v, two) => { const m = roam.mode; if (v === (m === 'moto' ? roam.moto : m === 'auto' ? roam.auto : null)) { broke(v, two); return; } roam.mode = 'pied'; try { broke(v, two); } finally { roam.mode = m; } if (two) { v.tombee = true; v.penche = -1.32; } }; }
     smash = createSmash({ crash, world, vfx, play: (n, gain) => { if (hearing) hearing.ears.play(n, { gain }); }, sizeOf, keyOf: cle, parkedKey: (k) => 'parked-' + parkedKind(k) });
     wrecks.warm({ rx: rxMesh, ...Object.fromEntries(Object.entries(parkedFleets).map(([k, f]) => ['parked-' + k, f])), ...trafficFleets });
     // punches, kicks and the bat also knock over the street furniture in front of the hero
@@ -652,7 +659,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     hearing.join(roam, world, crash);
     // the throttle button of the bikes, cars and the tank counts as pushing the stick forwards
     { const read = roam.entrees.bind(roam); roam.entrees = () => { const e = read(); if (pad.gas && ['moto', 'auto', 'tank'].includes(roam.mode)) e.av = 1; if (extra) extra.pad.mix(e); return gait.filter(board ? board.steer(e) : e); }; gait = createGait(roam); roam.gait = gait; roam.climber = createClimb(roam, { sound: (n) => { if (hearing) hearing.play(n, { x: roam.j.x, y: (roam.j.y || 0) + 1, z: roam.j.z, gain: 0.5, rate: 0.94 + Math.random() * 0.12 }); } }); createChase(roam);
-      board = roam.board = createBoard({ roam, mounts, actors: actorRenderer, play: (n, o) => hearing.play(n, o), seatsOf, meshOf: (k) => playerCarMeshes[k], keyOf: (c) => cle(c), tone: (c) => paintOf(c) }); mounts.doorOf = (v) => { const f = playerCarMeshes[(v.look && v.look.glbKey) || 'suv']; return (f && f.door) || null; };
+      board = roam.board = createBoard({ roam, mounts, brk, actors: actorRenderer, play: (n, o) => hearing.play(n, o), seatsOf, meshOf: (k) => playerCarMeshes[k], keyOf: (c) => cle(c), tone: (c) => paintOf(c) }); mounts.doorOf = (v) => { const f = playerCarMeshes[(v.look && v.look.glbKey) || 'suv']; return (f && f.door) || null; };
       skids = createSkids(scene, { floor: mounts.floor, soft: (x, z) => maidanAt(x, z) > 0 }); { const own = crash.addSkid; crash.addSkid = function (x0, z0, x1, z1, w, a, kind) { own.call(this, x0, z0, x1, z1, w, a, kind); skids.strip(x0, z0, x1, z1, w, a, a, kind === 0 ? 0 : kind === 3 ? 2 : 1); }; }
       tricks = roam.tricks = createTricks({ roam, mounts, crash, world, skids, brk, play: (n, o) => hearing.play(n, o), honk: (c) => hearing.honkOf(c, 0.8), throwRiders, isTwo: (c) => TWO.test(cle(c)), hud: { live: (...a) => hud.live(...a), score: (...a) => hud.score(...a) } });
       // steps are heard when a foot really comes down, not every so many metres

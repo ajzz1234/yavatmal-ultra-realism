@@ -11,7 +11,7 @@ function along(K, t) {
   for (let k = 1; k < a.length; k++) { const m = (j) => (j <= 0 || j >= n ? 0 : (K[j + 1][k] - K[j - 1][k]) / (K[j + 1][0] - K[j - 1][0])); out.push((2 * u3 - 3 * u2 + 1) * a[k] + (u3 - 2 * u2 + u) * h * m(i) + (3 * u2 - 2 * u3) * b[k] + (u3 - u2) * h * m(i + 1)); } return out;
 }
 
-export function createBoard({ roam, mounts, actors, play, seatsOf, meshOf, keyOf, tone }) {
+export function createBoard({ roam, mounts, brk, actors, play, seatsOf, meshOf, keyOf, tone }) {
   let B = null, door = { v: null, a: 0, goal: 0 }; const TURN = 1.12, say = (n, gain, rate = 1) => B && play(n, { x: B.v.x, y: 0.8, z: B.v.z, gain, rate });
   const toWorld = (v, x, z) => [v.x + cos(v.th) * x + sin(v.th) * z, v.z - sin(v.th) * x + cos(v.th) * z], toLocal = (v, X, Z) => { const dx = X - v.x, dz = Z - v.z, c = cos(v.th), s = sin(v.th); return [dx * c - dz * s, dx * s + dz * c]; };
   const height = (v) => (v.hy || 0) + (v.fy ?? 0.02);
@@ -72,14 +72,18 @@ export function createBoard({ roam, mounts, actors, play, seatsOf, meshOf, keyOf
   const climb = (b, u, R) => (b.W.two ? straddle(b, u, R) : duckIn(b, u, R));
 
   // ---- the beginning: a side that is free, or none
-  const free = (v, W, s) => { const [x, z] = toWorld(v, s * W.stand, spot(v, W, s)[1]), q = roam.obst.pousser(x, z, 0.26, roam.j.y || 0, 0.18); return hypot(q.x - x, q.z - z) < 0.16; };
+  const free = (v, W, s) => { const [x, z] = toWorld(v, s * W.stand, spot(v, W, s)[1]), q = roam.obst.pousser(x, z, W.two ? 0.28 : 0.26, roam.j.y || 0, 0.18); return hypot(q.x - x, q.z - z) < 0.16; };
   function spot(v, W, s) { if (W.two) { const P = mounts.pose(), z = P ? P.back : -0.2; return [s * W.stand, z + (v.kind === 'pedicab' ? 0.30 : 0.14), 0]; } if (W.door) return [s * W.stand, W.door.zb - 0.20, -s * 1.15]; return [s * W.stand, W.seat.z + (W.step || 0) + 0.04, -s * (W.step ? 1.0 : 0.55)]; }
+  // parked side by side: how far the next machine stands on the left (s 1) and on the right (s -1). One squeezes in on the wider side, close to the saddle, and the others do not stop one
+  const TWO = /^(moto|bullet|moped|scooter|cycle)$/, beside = (v, s) => { let d = 9; for (const p of brk.near(v.x, v.z, 2.2)) { if (!TWO.test(p.kind) || p.gone || p === v.it) continue; const [x, z] = toLocal(v, p.x, p.z); if (x * s > 0.25 && abs(z) < 1.1) d = min(d, x * s); } return d; };
   function begin(v, two, out, more = {}) {
-    const W = shape(v, two); if (!W || !mounts.bikes || !actors.people.man) return false; const L = toLocal(v, roam.j.x, roam.j.z); let s = W.door ? -1 : out ? 1 : L[0] >= -0.05 ? 1 : -1; if (!free(v, W, s)) { if (W.door || !free(v, W, -s)) return false; s = -s; }
+    const W = shape(v, two); if (!W || !mounts.bikes || !actors.people.man) return false; const L = toLocal(v, roam.j.x, roam.j.z), row = two && v.kind !== 'pedicab' ? [beside(v, 1), beside(v, -1)] : [9, 9]; let s = W.door ? -1 : out ? 1 : L[0] >= -0.05 ? 1 : -1; if (min(...row) < 1.35 && abs(row[0] - row[1]) > 0.25) s = row[0] > row[1] ? 1 : -1;
+    const tight = (q) => { const g = row[q > 0 ? 0 : 1]; if (two) { W.stand = clamp(g / 2, 0.42, 0.60); W.hw = min(0.78, W.stand + (g < 1.35 ? 0.10 : 0.18)); } return true; }; W.tight = tight; roam.pass = two ? (it) => hypot(it.x - v.x, it.z - v.z) < 2.6 : null; tight(s); if (!free(v, W, s)) { if (W.door || (tight(-s) && !free(v, W, -s))) { roam.pass = null; return false; } s = -s; }
     B = { v, W, side: s, out, S: spot(v, W, s), phase: '', t: 0, u: out ? 1 : 0, g: 0, still: 0, age: 0, driver: null, ...more }; if (B.lying) B.S[1] += 0.05; roam.boarding = v; return true;
   }
   const next = (phase) => { B.phase = phase; B.t = 0; };
-  function done() { B = null; roam.boarding = null; }
+  function done() { B = null; roam.boarding = null; roam.pass = null; }
+  { const apart = roam.ecarterDe.bind(roam); roam.ecarterDe = (o, v, l, w) => (B && B.W.two && v === B.v && o === roam.j ? false : apart(o, v, l, w)); }      // (the way round it is the walk's own business)
 
   // ---- the doors of the game: which vehicle it would be is still its own choice; what happens at once in there is kept until the moment comes
   const use = roam.monter.bind(roam), off = roam.descendre.bind(roam), foot = roam.pasPied.bind(roam), wheels = roam.pasVehicule.bind(roam), theft = roam.voler.bind(roam); let took = null; roam.voler = (h) => { took = h; theft(h); };
@@ -150,7 +154,7 @@ export function createBoard({ roam, mounts, actors, play, seatsOf, meshOf, keyOf
 
   // ---- getting off: first it has to stand
   roam.descendre = (force) => { if (B) { if (B.out && B.phase !== 'brake') return; if (!B.out) { off(force); return; } } const two = roam.mode === 'moto', v = two ? roam.moto : roam.auto; if (force || (!two && roam.mode !== 'auto') || v.tombee || v.wrecked || v.hy > 0 || roam.message) { if (B) done(); off(force); return; } if (B) { alight(); return; } if (!begin(v, two, true)) { off(force); return; } if (abs(v.v) > 0.5) next('brake'); else alight(); };
-  function alight() { const b = B, v = b.v, j = roam.j; if (!free(v, b.W, b.side) && (b.W.door || !free(v, b.W, -b.side))) { done(); off(false); return; } if (!free(v, b.W, b.side)) { b.side = -b.side; } b.S = spot(v, b.W, b.side); const m = b.W.two && !pedals(v) ? v.penche : 0, h = [v.x, v.z]; off(false); if (b.W.two && !pedals(v)) v.penche = m; j.x = h[0]; j.z = h[1]; b.at = [0, 0]; b.yaw = 0; roam.boarding = v; if (b.W.door) { door = { v, a: 0, goal: TURN, rate: 1 / 0.36 }; next('unlatch'); play('door', { x: v.x, y: 0.9, z: v.z, gain: 0.35, rate: 1.35 }); } else next('climb'); }
+  function alight() { const b = B, v = b.v, j = roam.j; if (!free(v, b.W, b.side) && (b.W.door || !free(v, b.W, -b.side))) { done(); off(false); return; } if (!free(v, b.W, b.side)) { b.side = -b.side; b.W.tight(b.side); } b.S = spot(v, b.W, b.side); const m = b.W.two && !pedals(v) ? v.penche : 0, h = [v.x, v.z]; off(false); if (b.W.two && !pedals(v)) v.penche = m; j.x = h[0]; j.z = h[1]; b.at = [0, 0]; b.yaw = 0; roam.boarding = v; if (b.W.door) { door = { v, a: 0, goal: TURN, rate: 1 / 0.36 }; next('unlatch'); play('door', { x: v.x, y: 0.9, z: v.z, gain: 0.35, rate: 1.35 }); } else next('climb'); }
   roam.pasVehicule = (dt, e, v) => { wheels(dt, e, v); if (!B || B.phase !== 'brake' || B.v !== v) return; B.age += dt; if (roam.mode === 'pied') { done(); return; } if (abs(v.v) > 0.3) v.v -= sign(v.v) * min(abs(v.v), 5 * dt); if (abs(v.v) < 0.45 || B.age > 1.8) { v.v = 0; alight(); } };
 
   // ---- once a picture: how the body looks now

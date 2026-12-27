@@ -14,7 +14,7 @@ export function createMounts({ scene, roam, brk, solid, play = () => {} }) {
 
   // ---- what stands within reach: its near side counts, not its middle
   function near() {
-    const j = roam.j; let best = null, bd = 1.9; for (const p of brk.near(j.x, j.z, 3.6)) { if (!RIDE[p.kind] || !p.f || p.gone || abs((p.y || 0) - (j.y || 0)) > 1.1) continue; const dx = j.x - p.x, dz = j.z - p.z, c = cos(p.yaw), s = sin(p.yaw), cab = p.kind === 'pedicab', u = abs(dx * c - dz * s), w = dx * s + dz * c, d = hypot(max(0, u - (cab ? 0.5 : 0.25)), max(0, abs(w - (cab ? 0.1 : 0)) - (cab ? 1.4 : 0.9))); if (d < bd) { bd = d; best = p; } } return best && { p: best, d: bd };
+    const j = roam.j; let best = null, bd = 9, far = 9; for (const p of brk.near(j.x, j.z, 3.6)) { if (!RIDE[p.kind] || !p.f || p.gone || abs((p.y || 0) - (j.y || 0)) > 1.1) continue; const dx = j.x - p.x, dz = j.z - p.z, c = cos(p.yaw), s = sin(p.yaw), cab = p.kind === 'pedicab', u = abs(dx * c - dz * s), w = dx * s + dz * c, d = hypot(max(0, u - (cab ? 0.5 : 0.25)), max(0, abs(w - (cab ? 0.1 : 0)) - (cab ? 1.4 : 0.9))); const f = d - 0.4 * (-dx * sin(j.th) - dz * cos(j.th)) / (hypot(dx, dz) || 1); if (d < 1.9 && f < bd) { bd = f; far = d; best = p; } } return best && { p: best, d: far };      // (of several within reach, the one that is looked at)
   }
   function take(p, quiet) {
     const own = cur(); if (own) park(own); if (!moved.has(p)) { p.home0 = { x: p.x, y: p.y, z: p.z, yaw: p.yaw, stored: p.stored.slice() }; moved.add(p); } const legs = RIDE[p.kind].legs;
