@@ -9,7 +9,8 @@ const P = MAP.ground, SIDE = 208, OX = -10 - SIDE / 2, OZ = -10 - SIDE / 2, N = 
 export function maidanAt(x, z) { let d = 1e9, on = false; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) { const ax = P[j], az = P[j + 1], bx = P[i], bz = P[i + 1], ex = bx - ax, ez = bz - az, t = Math.min(1, Math.max(0, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez))); d = Math.min(d, Math.hypot(x - ax - ex * t, z - az - ez * t)); if (az > z !== bz > z && x < (bx - ax) * (z - az) / (bz - az) + ax) on = !on; } return on ? d : -d; }
 const plan = (() => { const d = new Uint8Array(N * N * 4); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const v = maidanAt(OX + (i + 0.5) / N * SIDE, OZ + (j + 0.5) / N * SIDE); d.fill(Math.round(Math.min(1, Math.max(0, v / 16 + 0.5)) * 255), (j * N + i) * 4, (j * N + i) * 4 + 4); } const t = new THREE.DataTexture(d, N, N); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return texture(t); })();
 export const maidan = (p) => plan.sample(vec2(p.x.sub(OX), p.y.sub(OZ)).div(SIDE)).r.sub(0.5).mul(16);
-export const WIND = { t: uniform(0), gust: uniform(0.5), on: uniform(1), devil: uniform(new THREE.Vector4(0, 0, 0, 0)) }, BLOW = [0.86, 0.51];
+// air: how much of the dust in the air is drawn (drifts, the whirl and the specks); the dust running over the ground itself is world.js
+export const WIND = { t: uniform(0), gust: uniform(0.5), on: uniform(1), devil: uniform(new THREE.Vector4(0, 0, 0, 0)), air: uniform(0.7) }, BLOW = [0.86, 0.51];
 
 // a soft tuft of dust: clouds within clouds, nothing at the rim
 export function puff() {
@@ -32,7 +33,7 @@ export function buildDust(scene) {
     flat.assign(select(isWhirl, whirl, flat)); high.assign(select(isWhirl, f.mul(5.2), high)); wide.assign(select(isWhirl, rad.mul(0.95).add(0.75), wide)); tall.assign(select(isWhirl, f.mul(0.9).add(0.85), tall)); a.assign(select(isWhirl, dv.z.mul(0.62).mul(float(1).sub(f.mul(0.72))), a));
     // only over the maidan, never in the eye, and thin again far off
     const p0 = vec3(flat.x, high, flat.y), d = length(p0.sub(c)), near = select(k.x.greaterThan(1.5), smoothstep(0.5, 1.4, d).mul(smoothstep(6.5, 3.5, d)), smoothstep(1.2, 5.0, d).mul(smoothstep(select(isWhirl, float(90), float(24)), float(17), d)));
-    vA.assign(a.mul(near).mul(smoothstep(-1.5, 5, maidan(flat))).mul(WIND.on)); vK.assign(k.x); vQ.assign(vec2(select(s.x.greaterThan(0.5), q.x, q.x.oneMinus()), q.y));
+    vA.assign(a.mul(near).mul(smoothstep(-1.5, 5, maidan(flat))).mul(WIND.on).mul(WIND.air)); vK.assign(k.x); vQ.assign(vec2(select(s.x.greaterThan(0.5), q.x, q.x.oneMinus()), q.y));
     const right = vec3(cameraViewMatrix.element(0).x, 0, cameraViewMatrix.element(2).x).normalize(), up = vec3(0, 1, 0), lift = select(isPuff, corner.y.add(0.82), corner.y).mul(tall), show = select(vA.greaterThan(0.002), float(1), float(0));
     return p0.add(right.mul(corner.x.mul(wide)).add(up.mul(lift)).mul(show));
   })();
