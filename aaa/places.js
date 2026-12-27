@@ -28,3 +28,12 @@ export const BOXES = {
 };
 // stretches of footpath with nothing on them, for whoever turns up: s, the sign is the side
 export const FREE = [16, -36, 56, -64, 84, 116, -132, 152, -168, 188, 216, -240, 256, -276, 304, -312, 332, -340, 364, -376, 392, 420, -424, -452, 456, -480, 492, 524, -540, 568, -580, 596, -608, 624, -780, 804, -812, 832, -860, 876, -888, -916, 920, 948, -952, -984, 988, -1028, 1044, 1072, -1072, 1100, -1100, -1132, 1136, -1160, 1168, -1196, 1204, 1248, 1284, -1292, 1316, -1324, 1352, -1356, 1388, -1392, 1416, -1424, 1444, 1476, -1492, 1512, -1540, 1548, -1568, 1576, -1604, 1612, -1632, 1644, -1664, 1680, 1712, -1712, -1744, 1760, -1772, 1816, -1836, 1860, -1868, 1896, -1896, -1924, 1928, -1956, 1960, -1984, 1988, -2012, 2024, -2048, 2064, -2076, 2092, -2108, 2132, -2152, 2160, 2192, -2196, 2224, -2224, -2252, 2256, -2280, 2304, -2312, 2336, -2364, 2368, 2400, -2400, -2432, 2436, -2464, 2468, -2492, 2508, -2520, 2536, -2548, 2568, -2604, 2620, 2668, -2672, -2700, 2704, -2728, 2744, -2756, 2772, -2792, 2804, -2828, 2836, -2856, 2872, -2904, 2912, -2940, 2952];
+
+// a place with its own axes (the same as in blender/famous.py): at() to the town, back() from it
+export const frame = (a, X, Z) => { const c = Math.cos(a), s = Math.sin(a); return { a, X, Z, at: (x, z) => [X + x * c + z * s, Z - x * s + z * c], back: (x, z) => { x -= X; z -= Z; return [x * c - z * s, x * s + z * c]; } }; };
+export const SC = frame(-0.119, 241, 196), AZ = frame(-0.157, -565, -570.5), AK = frame(-0.157, -638.5, -589), WK = frame(-0.157, -637, -555), PD = frame(0, 234, -508.2);
+// swept every morning: no dry grass and no twigs grow or lie on Azad Maidan, in the school yard, round the akhada and before the workshop
+const SWEPT = [[AZ, -42, 42, -46, 40], [SC, -31.6, 43.6, -30.6, 39.2], [AK, -8, 8, -8, 9], [WK, -8, 8, -4.5, 9]];
+export const sweptAt = (x, z) => SWEPT.some(([f, x0, x1, z0, z1]) => { if (Math.abs(x - f.X) > 70 || Math.abs(z - f.Z) > 70) return false; const [u, v] = f.back(x, z); return u > x0 && u < x1 && v > z0 && v < z1; });
+export const SPOT = { stall: [4, 31.6], stove: [-0.6, 32.6], kadhai: [0, 0], cotton: [27, 6] };      // on Azad Maidan, in its own axes
+export const MARKS = [['Chiwda, Azad Maidan', ...AZ.at(4, 34.5), 'chiwda'], ['Free Methodist English School', ...SC.at(38, -1.3), 'school'], ['Hanuman Akhada', ...AK.at(0, 6.4), 'akhada'], ['Clay modeller', ...WK.at(0, 5), 'clay'], ['Durga pandal', ...PD.at(0, 5), 'durga']];

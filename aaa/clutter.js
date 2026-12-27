@@ -3,6 +3,7 @@
 import { THREE, U, TOUCH, RICH, asset, bin, json, unpackMesh, texRaw, tex2D, pixels, lit, toView, bakedSun, ruinAt, sink, LM } from './core.js';
 import { MAP } from '../src/mapdata.js';
 import { maidanAt } from './dust.js';
+import { sweptAt } from './places.js';
 import { Fn, vec2, vec3, vec4, float, attribute, texture, uv, varying, mix, smoothstep, clamp, max, min, dot, pow, sin, cos, fract, floor, normalize, step, mod, time, distance, fwidth, positionLocal, normalLocal, positionWorld, positionView, normalWorld, cameraPosition, faceDirection, dFdx, dFdy, cross, abs } from 'three/tsl';
 
 const WALL = { blank: 1, blank_pipe: 1, brickwall: 1, vent: 1, jali: 1, shut_plain: .6, shut_paint: .6, shut_rust: 1, gov_win: .4, balcony: 0 }, SHOP = { kirana: ['cartons', 'crates', 'veg', 'crates'], hardware: ['cement', 'drum', 'tyres', 'cement'], chai: ['seats'], sweets: ['crates', 'cartons'], medical: ['cartons'], cloth: ['cartons'], mobile: ['seats'], salon: ['seats'], glassfront: ['pots'] };
@@ -53,9 +54,9 @@ export async function buildClutter(scene, W, trees, progress = () => {}) {
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
       const gi = ci * n + i, gj = cj * n + j, h = hash(gi, gj, 3), x = (gi + hash(gi, gj, 4)) * st, z = (gj + hash(gi, gj, 5)) * st, sd = sdAt(x, z); if (sd > 0.35) continue; const bl = cvAt(x, z, 2); if (bl > 0.62) continue;
       if (fixed.length && busy(x, z)) continue; const pv = cvAt(x, z, 1), gv = cvAt(x, z, 0), pat = noise(x / 5.5, z / 5.5) * 0.65 + noise(x / 1.7, z / 1.7) * 0.35, wall = bl > 0.06 ? Math.min(1, bl * 3) : 0, verge = sd > -3.2 && sd < -0.25 ? 1 - Math.abs(sd + 1.3) / 2.2 : 0, h6 = hash(gi, gj, 6);
-      let want = pv > 0.45 ? wall * 0.03 : maidanAt(x, z) > -3 ? 0 : Math.max(verge * 0.10, wall * 0.20, gv * 0.12) * Math.max(0, pat * 2.4 - 1.05);      // hardly any grass in a dry town, and none at all on Postal Ground
+      const swept = sweptAt(x, z); let want = swept ? 0 : pv > 0.45 ? wall * 0.03 : maidanAt(x, z) > -3 ? 0 : Math.max(verge * 0.10, wall * 0.20, gv * 0.12) * Math.max(0, pat * 2.4 - 1.05);      // hardly any grass in a dry town, and none at all on Postal Ground
       const top = slabAt(x, z); if (h < want && !top) { const lush = Math.max(gv * 0.6, wall * 0.35) + pat * 0.3, kd = h6 < 0.52 - lush * 0.35 ? 0 : h6 < 0.74 ? 1 : h6 < 0.88 ? 2 : 3, k = kd === 3 ? 0.42 + h6 * 0.25 : kd === 0 ? 0.62 + hash(gi, gj, 8) * 0.75 : 0.5 + hash(gi, gj, 8) * 0.45; gr.push(x, 0.015, z, h6 * 40, k * (0.5 + pat * 0.34), 0.85 + hash(gi, gj, 9) * 0.6, hash(gi, gj, 10), kd); }
-      else if (hash(gi, gj, 11) < (sd > -1.6 ? 0.034 : wall ? 0.05 : 0.012)) { const q = Math.floor(hash(gi, gj, 12) * 13); if (sd > 0 && q > 6) continue; sm.push(q < 7 ? q % 3 : q < 11 ? q - 4 : q - 4, x, (top || (pv > 0.5 && sd > -3.2 && sd < -0.2) ? 0.176 : 0.018), z, h6 * 6.28, 0.6 + h6 * 1.1); }
+      else if (hash(gi, gj, 11) < (sd > -1.6 ? 0.034 : wall ? 0.05 : 0.012)) { const q = Math.floor(hash(gi, gj, 12) * 13); if ((sd > 0 && q > 6) || (swept && q > 11)) continue; sm.push(q < 7 ? q % 3 : q < 11 ? q - 4 : q - 4, x, (top || (pv > 0.5 && sd > -3.2 && sd < -0.2) ? 0.176 : 0.018), z, h6 * 6.28, 0.6 + h6 * 1.1); }
     }
     c = { gr, sm }; cells.set(key, c); if (cells.size > 700) cells.delete(cells.keys().next().value); return c;
   }

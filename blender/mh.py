@@ -27,9 +27,10 @@ def add(v, name, k):
     if n + '.index' not in T.files: raise KeyError(name)
     d = T[n + '.vector']; v[T[n + '.index'].astype(int)] += (d * 1e-3 if d.dtype.kind == 'i' else d).astype(np.float64) * k
 def body(sex='male', age=0.5, muscle=0.5, weight=0.5, height=0.5, eth=(0.5, 0.3, 0.2), prop=0.5, extra=()):
-    """age .5 = 25 years, 1 = 90; muscle, weight, height 0..1; eth = caucasian, african, asian shares"""
+    """age .1875 = 10 years, .5 = 25, 1 = 90; muscle, weight, height 0..1; eth = caucasian, african, asian shares"""
     B = base(); v = B.v.copy()
     ag = {'young': 1 - (age - 0.5) * 2, 'old': (age - 0.5) * 2}
+    if age < 0.45: ag = {'young': (age - 0.1875) / 0.3125, 'child': (0.5 - age) / 0.3125}      # .1875 = a child of ten
     tri = lambda x, lo, mid, hi: {lo: max(0, 1 - x * 2), mid: 1 - abs(x - 0.5) * 2, hi: max(0, x * 2 - 1)}
     mu, we = tri(muscle, 'minmuscle', 'averagemuscle', 'maxmuscle'), tri(weight, 'minweight', 'averageweight', 'maxweight')
     for a, ka in ag.items():

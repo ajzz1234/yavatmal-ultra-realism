@@ -1,5 +1,6 @@
 // The town built in Blender (blender/city.py): 148 000 facade bays, roofs, walls, landmarks, signs, poles and wires, on the real map.
 import { THREE, U, TOUCH, RICH, asset, bin, json, undelta, unpackMesh, tex2D, texRaw, texArray, pixels, lit, townAO, toView, ruinAt, ruins, sink, skyTex, sunTex, roadTex, coverTex, lampTex, mapUV, LM, light } from './core.js';
+import { AK, AZ, PD, SC, WK } from './places.js';
 import { maidan, WIND, BLOW } from './dust.js';
 import { Fn, vec2, vec3, vec4, float, attribute, texture, uv, uniformArray, uniform, varying, mix, smoothstep, clamp, max, min, abs, dot, pow, sin, cos, exp, fract, floor, normalize, length, step, distance, mod, fwidth, select, round, time,
   positionLocal, normalLocal, positionWorld, normalWorld, modelWorldMatrix, cameraPosition, int, mx_noise_float } from 'three/tsl';
@@ -216,6 +217,10 @@ function paintLamps(man, b) {
   for (const [x, z, side, th] of man.poles) { const a = th + (side < 0 ? PI : 0); spot(x - 1.65 * Math.cos(a), z + 1.65 * Math.sin(a), 21, '255,196,120', 0.85); }
   const B = man.bays, a0 = new Int16Array(b, B.a0, B.n * 4), a1 = new Uint8Array(b, B.a1, B.n * 4), T = man.tile;      // (deltas already undone by the facades)
   for (const [tx, tz, s, n] of B.tiles) for (let i = s; i < s + n; i++) { const p = a1[i * 4 + 2]; if (p < 18 || p > 26) continue; const yaw = a0[i * 4 + 3] / 32767 * PI; spot(a0[i * 4] / 200 + (tx + 0.5) * T + Math.sin(yaw) * 1.6, a0[i * 4 + 2] / 200 + (tz + 0.5) * T + Math.cos(yaw) * 1.6, 6.5, i % 3 ? '255,206,150' : '215,232,255', 0.42); }
+  // the lights of the festival, of the stalls and the masts on Azad Maidan, the akhada, the modeller's yard, the school gate
+  const at = (f, x, z, r, col, q) => spot(...f.at(x, z), r, col, q), W1 = '255,190,112', W2 = '255,214,160', CO = '205,226,255';
+  for (const [z, r, q] of [[-3, 8, 1], [0.5, 9, 1], [4.5, 8, 0.9], [9, 12, 0.7], [15, 11, 0.45]]) at(PD, 0, z, r, W1, q); at(PD, -4, 6.5, 7, '255,120,150', 0.5); at(PD, 4, 6.5, 7, '140,170,255', 0.5);
+  at(AZ, 4, 31.5, 7, W2, 0.95); at(AZ, 4, 35, 9, W1, 0.85); at(AZ, -0.6, 33, 6, W1, 0.7); at(AZ, 0, 1, 14, W1, 0.75); for (const x of [-30, 30]) for (const z of [-23, 23]) at(AZ, x, z, 25, CO, 0.6); at(AK, 0, 0, 9, W2, 0.8); at(WK, 0, -0.5, 8, W2, 0.85); at(SC, 43, -1.5, 9, W2, 0.7); at(SC, 7, -7, 14, CO, 0.4);
   const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.needsUpdate = true; lampTex.value = t;
 }
 

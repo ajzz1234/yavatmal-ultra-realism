@@ -16,6 +16,7 @@ import { createGameBridge } from './bridge.js';
 import { buildJobs, JOBS } from './jobs.js';
 import { createStyle } from './style.js';
 import { createMore } from './more.js';
+import { createStory } from './story.js';
 import { drawMini, bigMap, town } from './map.js';
 import { Ville, ARMOURY } from '../src/ville.js';
 
@@ -38,7 +39,7 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadow
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, 0.15, 3600); { const add = scene.add; scene.add = function (...o) { for (const x of o) if (x && x.traverse && (x.isMesh || x.isGroup)) dress(x); return add.apply(this, o); }; }
 const canvas = renderer.domElement; guard(canvas); canvas.id = 'view'; canvas.tabIndex = -1; body.prepend(canvas); const controls = new OrbitControls(camera, canvas); controls.enabled = false; controls.enableDamping = true; controls.dampingFactor = 0.07; controls.maxPolarAngle = 1.53; controls.maxDistance = 420; canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-let W, F, S, P, props, game, jobs, ville, gl, more = null; const prog = { v: 0, add(x) { this.v = Math.min(1, this.v + x); $('load').querySelector('.bar i').style.transform = `scaleX(${this.v})`; } };
+let W, F, S, P, props, game, jobs, ville, gl, more = null, story = null; const prog = { v: 0, add(x) { this.v = Math.min(1, this.v + x); $('load').querySelector('.bar i').style.transform = `scaleX(${this.v})`; } };
 const DYN = { hold: 0, k: 1, acc: 0, n: 0, wait: 2, bad: 9, ...firstLoad('ytl.fit') }, LEAN = { folk: 5, folkR: 26, grass: 8, heap: 15, dens: 0.3, R: 28, r0: 9, r1: 36, sh: 34, props: 46, detail: 120 };      // lean: the lightest setting at the lowest resolution is still too slow, so fewer things stand around
 if (!auto) DYN.less = null; T = mixed(TIERS, tier, DYN, LEAN); if (startLean) DYN.k = 0.8; crowdSize.max = T.folk; crowdSize.R = T.folkR;
 let sized = '';
@@ -74,9 +75,9 @@ for (const e of ['pointerup', 'keydown']) addEventListener(e, () => { if (game &
 // ---- states
 function go(next) { body.classList.remove('loading', 'title', 'tour', 'menu', 'game'); state = next; body.classList.add(next); if (next !== 'title') $('fade').classList.remove('on'); }
 const toTitle = () => { paused = false; if (more) more.stop(); if (game && game.isActive()) game.stop(); go('title'); controls.enabled = false; rt = 0; rainSound(); };
-async function play(smash) {
+async function play(smash, tale) {
   if (!game || !game.ready) return; $('fade').classList.add('on'); game.unlock(); await new Promise((r) => setTimeout(r, 420)); go('game'); await game.start(); if (smash) await game.enterSmashMode(); F.refresh(); rainSound(); lastInput = performance.now(); setTimeout(() => $('fade').classList.remove('on'), 160);
-  coach(smash);
+  coach(smash); if (tale && story) { $('hint').classList.remove('on'); await story.go(); }
 }
 let coached = 0; function coach(smash) {
   $('hint').innerHTML = TOUCH ? (smash ? '<b>Left thumb steers</b>Up is gas, down is brake. EXIT gets you out.' : '<b>Left thumb walks</b>Drag the right side to look round. USE is for vehicles, ladders and the shop.') : smash ? '<kbd>W A S D</kbd>Drive<kbd>Shift</kbd>Nitro<kbd>G</kbd>Get out<kbd>Esc</kbd>Menu' : '<kbd>W A S D</kbd>Move<kbd>F</kbd>Vehicles<kbd>V</kbd>Camera<kbd>T</kbd>Weather<kbd>Esc</kbd>Menu, map and jobs';
@@ -87,9 +88,9 @@ function menu(on, tab) {
   if (on) { if (document.pointerLockElement) document.exitPointerLock(); body.classList.add('menu'); paused = state === 'game'; if (paused) { game.keys.clear(); if (game.sound) game.sound.suspend(); } $('mode-btn').textContent = game && game.mode === 'car' ? 'Back on foot' : 'Smash run'; showTab(tab || (state === 'game' ? 'map' : 'settings')); mark(); }
   else { body.classList.remove('menu'); if (paused && game.sound) game.sound.resume(); paused = false; }
 }
-function showTab(t) { for (const e of document.querySelectorAll('.tab')) e.classList.toggle('on', e.dataset.for === t); for (const b of document.querySelectorAll('#menu nav button')) b.classList.toggle('on', b.dataset.tab === t); if (t === 'map' && big) { const m = me(); big.centre(m.x, m.z); } if (t === 'jobs') listJobs(); if (more) more.tab(t); }
+function showTab(t) { for (const e of document.querySelectorAll('.tab')) e.classList.toggle('on', e.dataset.for === t); for (const b of document.querySelectorAll('#menu nav button')) b.classList.toggle('on', b.dataset.tab === t); if (t === 'map' && big) { const m = me(); big.centre(m.x, m.z); } if (t === 'jobs') listJobs(); if (t === 'story' && story) story.list($('story')); if (more) more.tab(t); }
 const ACT = {
-  title: toTitle, resume: () => menu(false), pause: () => menu(true), vehicles: () => menu(true, 'vehicles'), map: () => { if (state === 'game' && TOUCH) menu(true, 'map'); }, photo: () => more && more.photo(true), hold: (on) => { paused = on; if (game.sound) game.sound[on ? 'suspend' : 'resume'](); if (on) game.keys.clear(); }, settings: () => menu(true, 'settings'), quit: () => { menu(false); jobs.stop(); toTitle(); }, smash: () => play(true), cam: () => game.cycleCam(), radio: () => game.nextRadio(), sky: () => setSky(SKIES[(SKIES.indexOf(sky) + 1) % SKIES.length]),
+  title: toTitle, resume: () => menu(false), pause: () => menu(true), vehicles: () => menu(true, 'vehicles'), map: () => { if (state === 'game' && TOUCH) menu(true, 'map'); }, photo: () => more && more.photo(true), hold: (on) => { paused = on; if (game.sound) game.sound[on ? 'suspend' : 'resume'](); if (on) game.keys.clear(); }, settings: () => menu(true, 'settings'), quit: () => { menu(false); jobs.stop(); toTitle(); }, smash: () => play(true), story: () => play(false, true), cam: () => game.cycleCam(), radio: () => game.nextRadio(), sky: () => setSky(SKIES[(SKIES.indexOf(sky) + 1) % SKIES.length]),
   mode: async () => { menu(false); if (game.mode === 'car') await game.exitCarMode(null); else { await game.enterSmashMode(); if (TOUCH) coach(true); } F.refresh(); },
   tour: () => { go('tour'); controls.enabled = true; goView('B. C. Mor Marg'); fly.k = 1; fly.p0 = fly.p1; fly.t0 = fly.t1; camera.fov = 50; camera.updateProjectionMatrix(); },
 };
@@ -163,8 +164,8 @@ async function main() {
   film(0); draw(0.016); prog.add(0.05); await compile(false); draw(0.016); await fit.settle(); draw(0.016); prog.add(1); mark(); go(Q.get('state') === 'tour' ? 'tour' : 'title'); renderer.setAnimationLoop(frame); requestAnimationFrame(() => requestAnimationFrame(() => $('load').classList.add('done')));
   window.__t = { shown: performance.now() };
   // the people, vehicles, street scenes and sounds arrive behind the title
-  props = await buildProps(scene, RICH ? 1 : 0.7, W.man.spots, reserved).catch((e) => { console.warn('props', e); return null; }); buildLife(scene, TOUCH).then((v) => { life = v; }, (e) => console.warn('life', e.message)); window.__t.props = performance.now(); game.hud = window.__style = createStyle({ store, big: ui.big, ping: ui.ping, pay: (n) => { if (game.roam) game.roam.gagner(n); } }); await game.prepare(); more = game.extra = await createMore({ game, store, scene, camera, canvas, jobs, menu, setSky, skyNow: () => sky, draw, act: ACT, sizeUp }); loud(); rainSound(); window.__touch = game.useTouch(ACT); window.__t.game = performance.now(); await compile(true); window.__t.ready = performance.now();
+  props = await buildProps(scene, RICH ? 1 : 0.7, W.man.spots, reserved).catch((e) => { console.warn('props', e); return null; }); buildLife(scene, TOUCH).then((v) => { life = v; }, (e) => console.warn('life', e.message)); window.__t.props = performance.now(); game.hud = window.__style = createStyle({ store, big: ui.big, ping: ui.ping, pay: (n) => { if (game.roam) game.roam.gagner(n); } }); await game.prepare(); more = game.extra = await createMore({ game, store, scene, camera, canvas, jobs, menu, setSky, skyNow: () => sky, draw, act: ACT, sizeUp }); loud(); rainSound(); window.__touch = game.useTouch(ACT); window.__t.game = performance.now(); const famous = await game.famous; if (famous) { story = window.__story = createStory({ game, more, jobs, ui, store, setSky, skyNow: () => sky, scene, famous, menu, letGo: () => window.__touch && window.__touch.release() }); game.street.plugs.push(story); } await compile(true); window.__t.ready = performance.now();
   for (const b of document.querySelectorAll('#title button')) b.disabled = false; window.__ready = true; up(); if (Q.get('play') === '1') play(false); if (Q.get('play') === 'smash') play(true);
 }
-Object.assign(window, { __a: { THREE, scene, camera, renderer, U, TIERS, DYN, setTier, setSky, play, menu, showTab, toTitle, addRuin, get W() { return W; }, get F() { return F; }, get CL() { return CL; }, get life() { return life; }, get S() { return S; }, get P() { return P; }, get props() { return props; }, get game() { return game; }, get jobs() { return jobs; }, get more() { return more; }, get state() { return state; }, get tier() { return tier; }, controls, goView, ACT, draw, frame } });
+Object.assign(window, { __a: { THREE, scene, camera, renderer, U, TIERS, DYN, setTier, setSky, play, menu, showTab, toTitle, addRuin, get W() { return W; }, get F() { return F; }, get CL() { return CL; }, get life() { return life; }, get S() { return S; }, get P() { return P; }, get props() { return props; }, get game() { return game; }, get jobs() { return jobs; }, get more() { return more; }, get story() { return story; }, get state() { return state; }, get tier() { return tier; }, controls, goView, ACT, draw, frame } });
 main().catch((e) => { console.error(e); renderer.setAnimationLoop(null); trouble(e); });

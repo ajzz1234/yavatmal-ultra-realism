@@ -14,7 +14,7 @@ export function standing(D, { CL, F, W }, has = () => false) {
   if (CL) for (const q of CL.heaps.concat(CL.fixed)) for (const e of D.clutter[q[0]] || []) hard.push(place(e, q[1], q[2], q[3], q[4], q[5], q[6]));
   if (W) { const f = W.facades.data; for (const [tx, tz, s, c] of f.B.tiles) for (let i = s; i < s + c; i++) { const o = i * 4, L = D.wall[f.names[f.a1[o + 2]]]; if (!L || f.a0[o + 1] > 60) continue; const x = f.a0[o] / 200 + (tx + 0.5) * f.T, z = f.a0[o + 2] / 200 + (tz + 0.5) * f.T, yaw = f.a0[o + 3] / 32767 * Math.PI; for (const e of L) { const v = e[1] + e[3] - 0.06; if (!has(x + e[0] * Math.cos(yaw) + v * Math.sin(yaw), z + v * Math.cos(yaw) - e[0] * Math.sin(yaw))) hard.push(place(e, x, f.a0[o + 1] / 200, z, yaw)); } } }
   if (F) for (const t of F.trees) { if (t.sp === 4) { const h = D.tall * t.s * t.hs; if (h > 0.55) soft.push([t.x, t.z, null, t.s > 1.1 ? D.bush * t.s * 1.08 : clamp(D.bush * t.s, 0.2, 0.75), 0, t.y + h * 0.82, -1]); } else { const r = D.trunk[t.sp] * t.s; if (!t.solid || r > 0.34 * t.s) hard.push([t.x, t.z, null, r, 0, 4, -1]); } }
-  for (const e of D.extra || []) hard.push([e[0], e[1], e[2], e[3], e[4], e[5], -1]);      // whatever else was drawn and not solid (blender/gaps.json)
+  for (const e of D.extra || []) hard.push([e[0], e[1], e[2], e[3], e[4], e[5], e[6] || -1]);      // whatever else was drawn and not solid (blender/gaps.json)
   return { hard, soft };
 }
 
@@ -46,7 +46,7 @@ export function createSolid(roam, D, { brk, world, crowd = () => null, life = ()
   // underfoot: one stands on whatever one has jumped or climbed onto; nobody walks up a crate as if it were a stair, and nobody stands on a cow
   O.haut = (x, z, r, ymax = 99, solo = false) => {
     let h = 0; if (!solo && O.tops) for (let i = Math.floor(x - r); i <= Math.floor(x + r); i++) for (let j = Math.floor(z - r); j <= Math.floor(z + r); j++) { const e = O.tops.get(i * 8192 + j); if (e === undefined) continue; if (typeof e === 'number') { if (e <= ymax && e > h) h = e; } else for (let q = 0; q < e.length; q++) if (e[q] <= ymax && e[q] > h) h = e[q]; }
-    const one = (s) => { const t = s[7]; if (s[5] > ymax || s[5] <= h || (t && (t.beast || t.who || t.leaf || (t.it && t.it.gone) || s[5] > ymax - 0.3))) return; if (inside(s, x, z, r)) h = s[5]; };
+    const one = (s) => { const t = s[7]; if (s[5] > ymax || s[5] <= h || (t && (t.beast || t.who || t.leaf || (t.it && t.it.gone) || (!t.stairs && s[5] > ymax - 0.3)))) return; if (inside(s, x, z, r)) h = s[5]; };
     for (let i = Math.floor((x - r) / CASE); i <= Math.floor((x + r) / CASE); i++) for (let j = Math.floor((z - r) / CASE); j <= Math.floor((z + r) / CASE); j++) { const l = g.get(i * 4096 + j); if (l) for (let k = 0; k < l.length; k++) one(l[k]); } for (let k = 0; k < dyn.length; k++) one(dyn[k]); return h;
   };
 
@@ -100,6 +100,6 @@ export function createSolid(roam, D, { brk, world, crowd = () => null, life = ()
   }
   // how deep somebody stands in a bush or the hedge on the divider: 0 beside it, 1 in the middle of it
   function leaves(x, z, y = 0) { let k = 0; const l = g.get(Math.floor(x / CASE) * 4096 + Math.floor(z / CASE)); if (l) for (const s of l) if (s[7] && s[7].leaf && s[5] > y + 0.3) k = Math.max(k, 1 - Math.hypot(x - s[0], z - s[1]) / (s[3] + 0.32)); return Math.min(1, k * 1.8); }
-  const fix = (boxes, x, y, z, yaw) => { for (const e of boxes) put(place(e, x, y, z, yaw)); };      // something built for good (the petrol pump)
+  const fix = (boxes, x, y, z, yaw, tag) => { for (const e of boxes) put(place(e, x, y, z, yaw, 1, 1, tag)); };      // something built for good (the petrol pump); with a tag it can be taken away again
   return { fix, build, furnish, shift, step, smash, gather, dyn, own, pushed, leaves };
 }

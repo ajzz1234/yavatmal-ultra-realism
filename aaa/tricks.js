@@ -55,7 +55,7 @@ export function createTricks({ roam, mounts, crash, world, skids, brk, play, hon
   // everybody within reach on this side: [how far, what, x, z, thing]
   function beside(v, side, far) {
     const S = sin(v.th), C = cos(v.th), out = [], put = (kind, x, z, half, o) => { const dx = x - v.x, dz = z - v.z, u = (dx * C - dz * S) * side, w = dx * S + dz * C; if (u < 0.15 || u - half > far || w < -1.2 || w > 1.9 + (kind === 'car' ? 1 : 0)) return; out.push([max(0, u - half) + abs(w - 0.3) * 0.5 + (kind === 'car' ? 0.6 : 0), kind, x, z, o]); };
-    for (const c of roam.cibles()) put('man', c.x, c.z, 0.2, c); for (const c of world.traffic) { if (abs(c.s - roam.sCourant) > 14 || c.body || c._crushed || c._thrown) continue; const [x, z] = place(c); put(isTwo(c) ? 'bike' : 'car', x, z, isTwo(c) ? 0.3 : 0.9, c); } return out.sort((a, b) => a[0] - b[0])[0];
+    for (const c of roam.cibles()) put('man', c.x, c.z, 0.2, c); for (const c of world.traffic) { if (abs(c.s - roam.sCourant) > 14 || c.body || c._crushed || c._thrown || c._sturdy) continue; const [x, z] = place(c); put(isTwo(c) ? 'bike' : 'car', x, z, isTwo(c) ? 0.3 : 0.9, c); } return out.sort((a, b) => a[0] - b[0])[0];
   }
   function strike(type) {
     const v = roam.moto; if (!v || v.hit || v.tombee || v.wrecked || roam.message || (v.kind && RIDE[v.kind].three)) return false; if (pedals(v)) type = 'pied'; const far = type === 'pied' ? 1.7 : 1.35, l = beside(v, 1, far), r = beside(v, -1, far), e = roam.entrees(); let side = l && r ? (l[0] < r[0] ? 1 : -1) : l ? 1 : r ? -1 : abs(e.cote) > 0.35 ? -sign(e.cote) : (flip = -flip); flip = side;

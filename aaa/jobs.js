@@ -15,15 +15,19 @@ export const JOBS = [
   { id: 'heli', name: 'Rooftop to rooftop', mr: 'उडान', text: 'Take the Natraj gunship and fly the four towers.', pay: 5000, time: 240, fly: true, air: [[232, 44, 34], [-116, -8, 30], [-358, -452, 32], [218, -352, 30]], r: 20, say: 'Fly to the tower' },
 ];
 // a steel tiffin carrier: three tins on each other, the bow over them. It rides on the back of the bike
-function dabba() {
+export function dabba() {
   const P = []; let y = 0; for (let k = 0; k < 3; k++) { P.push([0.070, y], [0.0755, y + 0.004], [0.0755, y + 0.052], [0.079, y + 0.054], [0.079, y + 0.061], [0.0745, y + 0.063]); y += 0.064; } P.push([0.060, y + 0.010], [0.018, y + 0.015], [0, y + 0.016]);
   const steel = new THREE.MeshStandardNodeMaterial({ color: 0xd2d4d6, metalness: 1, roughness: 0.24 }), g = new THREE.Group(), pot = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], ...P].map(([a, b]) => new THREE.Vector2(a, b)), 40), steel), bow = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[-0.084, 0.02], [-0.085, 0.13], [-0.082, 0.225], [-0.04, 0.262], [0.04, 0.262], [0.082, 0.225], [0.085, 0.13], [0.084, 0.02]].map(([a, b]) => new THREE.Vector3(a, b, 0))), 40, 0.0042, 8), steel), grip = new THREE.Mesh(new THREE.CapsuleGeometry(0.0085, 0.05, 4, 10), new THREE.MeshStandardNodeMaterial({ color: 0x3a1c10, roughness: 0.6 }));
   grip.rotation.z = Math.PI / 2; grip.position.y = 0.262; const crate = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.10, 0.30), new THREE.MeshStandardNodeMaterial({ color: 0x8c1a14, roughness: 0.55 })); crate.position.y = 0.05; for (const [x, z] of [[-0.082, 0], [0.082, 0]]) { const o = new THREE.Group(); o.add(pot.clone(), bow.clone(), grip.clone()); o.position.set(x, 0.055, z); o.rotation.y = 1.2 + x * 4; g.add(o); } g.add(crate); g.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); g.visible = false; g.name = 'dabba'; return g;
 }
+// the light that stands where one is wanted
+export function beam(scene) {
+  const g = new THREE.CylinderGeometry(1, 1, 1, 40, 1, true); g.translate(0, 0.5, 0); const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }), h = float(1).sub(uv().y);
+  m.colorNode = vec4(vec3(1, 0.62, 0.12).mul(pow(h, 2.2).mul(0.85).add(smoothstep(0.93, 1, h).mul(0.9))).mul(sin(time.mul(3)).mul(0.12).add(0.9)).mul(U.night.mul(-0.55).add(1)), 1); const ring = new THREE.Mesh(g, m); ring.visible = false; ring.frustumCulled = false; ring.renderOrder = 6; scene.add(ring); return ring;
+}
 export function buildJobs(scene, game, ui) {
   const box = dabba(); scene.add(box);
-  const g = new THREE.CylinderGeometry(1, 1, 1, 40, 1, true); g.translate(0, 0.5, 0); const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }), h = float(1).sub(uv().y);
-  m.colorNode = vec4(vec3(1, 0.62, 0.12).mul(pow(h, 2.2).mul(0.85).add(smoothstep(0.93, 1, h).mul(0.9))).mul(sin(time.mul(3)).mul(0.12).add(0.9)).mul(U.night.mul(-0.55).add(1)), 1); const ring = new THREE.Mesh(g, m); ring.visible = false; ring.frustumCulled = false; ring.renderOrder = 6; scene.add(ring);
+  const ring = beam(scene);
   let J = null, i = 0, t = 0, s0 = 0, way = null, full = 100, warn = 0, race = null; const M = { v: null, sp: 0, th: 0, a: 0, l: 0 };
   const goal = () => { if (!J) return null; if (J.stops) { const p = along(J.stops[i], J.r > 8 ? 0 : -9.2); return { x: p.x, z: p.z, y: 0 }; } if (J.air) return { x: J.air[i][0], z: J.air[i][1], y: J.air[i][2] }; return null; };
   const clean = () => { J = null; ring.visible = false; box.visible = false; if (race) { for (const q of race.L) { q.c._ev = false; } race = null; } };

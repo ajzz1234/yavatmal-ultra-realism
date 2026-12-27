@@ -44,6 +44,8 @@ import { createTricks } from './tricks.js';
 import { slim } from './slim.js';
 import { BOXES, SITES } from './places.js';
 import { createStreet } from './street.js';
+import { createFamous } from './famous.js';
+import { buildKit } from './kit.js';
 
 export function createGameBridge(scene, camera, controls, domCanvas, options = {}) {
   const { onToggle = () => {}, getSharedVille = null, getProps = null, getFolk = () => [], crowdSize = null, getWorldBreakables = null, getSolid = null, getLife = () => null, minimap = () => {}, onReady = () => {}, dressAll = () => {}, onPause = null, ui = {} } = options; let street = null;
@@ -239,6 +241,9 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   }
   // headlights of whatever the player drives, after dark
   const hlF = new THREE.Vector3();
+  // when the power is cut whoever walks lights the way with the phone
+  let pastLoad = 0;
+  let torchYaw = 0; function torch(j) { let d = j.th - torchYaw; d -= Math.PI * 2 * Math.round(d / (Math.PI * 2)); torchYaw += d * 0.14; U.hlOn.value += (0.85 - U.hlOn.value) * 0.1; hlF.set(Math.sin(torchYaw), -0.17, Math.cos(torchYaw)).normalize(); U.hlDir.value.copy(hlF); U.hlPos.value.set(j.x + hlF.x * 0.35, (j.y || 0) + 1.25, j.z + hlF.z * 0.35); }
   function headlights(x, y, z, yaw, on) { U.hlOn.value += ((on ? 1 : 0) - U.hlOn.value) * 0.2; if (!on) return; hlF.set(Math.sin(yaw), -0.10, Math.cos(yaw)).normalize(); U.hlDir.value.copy(hlF); U.hlPos.value.set(x + hlF.x * 1.6, y + 0.85, z + hlF.z * 1.6); }
 
   // Build High-Detail PBR Army Main Battle Tank & Real 3D GLB Armed Helicopters
@@ -847,6 +852,8 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     for (const m of actorRenderer.aboard(S, id)) { if (n++ > 3) break; const dir = c.dir || 1, key = 3e6 + id * 12 + m.i; world.pietons.push({ k: key, s: (b ? b.s : c.s) + m.s.z * dir, d: (b ? b.d : c.d) + m.s.x * dir, y: 0.5, h: 1.66, seed: m.seed, vel: 0, t0: (world._tGen || 0) + (world.tTrafic || 0), perso: +m.look.slice(5) });
       const r = world.projeter(key, vs * 0.7 + (Math.random() - 0.5) * 3, vd * 0.7 + (Math.random() - 0.5) + Math.sign(m.s.x || (n % 2 ? 1 : -1)) * dir * (2.4 + Math.random() * 1.2), 0.7 + Math.min(0.9, v * 0.05) + Math.random() * 0.5, { ns: vs / v, nd: vd / v, v, bas: 0.35, cote: Math.random() * 2 - 1 }); if (r) { r.look = m.look; r.who = m.key; sitDown(r, dir, false); } }
   }
+  // a rider of the story goes over, side: which way
+  function knock(c, side = 1) { const b = crash.bodyOf(c); Object.assign(b, { feuZ: 0, feuT: 0, smoke: 0, casse: false, _kicked: true, sleep: false }); b.vd += side * 2.6; b.vy += 0.6; throwRiders(c); hearing.play('crash_small', { gain: 0.8 }); }
   function throwRiders(c) {
     const k = cle(c); if (seatsOf(k)) return spill(c, k); if (c._thrown || !TWO.test(k)) return; c._thrown = true; const id = c._rid || (c._rid = ++ridN), R = actorRenderer.riderOf(id), b = crash.bodies.find((q) => q.ref === c) || {}, vs = b.vs ?? c.v ?? 0, vd = b.vd ?? 0, v = Math.hypot(vs, vd) || 1;
     for (const [who, look] of [['r', R.look], ['b', R.back]]) if (look) {
@@ -1085,7 +1092,13 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       drawMinimap();
 
       // 2. Sync Three.js WebGPU camera across ALL 8 Original Camera Modes!
-      const camState = roam.camera(cdt);
+      let camState = roam.camera(cdt);
+      if (camState && camState.pos && camState.f) {      // a tall load on the cart: the camera looks past it, from further back and over the driver's right shoulder
+        const a = roam.mode === 'auto' && roam.auto.look && roam.auto.look.cart ? 1 : 0; pastLoad += (a - pastLoad) * (1 - Math.exp(-cdt * 3)); if (a && pastLoad > 0.01) {
+          const p = camState.pos, f = camState.f, h = Math.hypot(f[0], f[2]) || 1, ux = f[0] / h, uz = f[2] / h; let side = 2.4 * pastLoad; const back = 3.6 * pastLoad, y = p[1] + 0.9 * pastLoad; while (side > 0.2 && roam.obst.pousser(p[0] - ux * back - uz * side, p[2] - uz * back + ux * side, 0.3, y - 0.35).choc) side -= 0.5;
+          const q = [p[0] - ux * back - uz * side, y, p[2] - uz * back + ux * side], t = [roam.auto.x + ux * 9 + uz * side * 0.25, 1.5, roam.auto.z + uz * 9 - ux * side * 0.25], g = [t[0] - q[0], t[1] - q[1], t[2] - q[2]], m = Math.hypot(...g) || 1; camState = { ...camState, pos: q, f: [g[0] / m, g[1] / m, g[2] / m] };
+        }
+      }
       const nomCam = CAM_MODES[camModeIdx];
       { const aspect = innerWidth / innerHeight;
         let tanY = aspect < 16 / 9 ? Math.min(Math.tan(37 * Math.PI / 180), Math.tan(32.5 * Math.PI / 180) / aspect) : Math.tan(32.5 * Math.PI / 180) * 9 / 16;
@@ -1127,6 +1140,8 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
           camera.lookAt(lx, ly, lz); controls.target.set(lx, ly, lz);
         }
       }
+
+      if (street && street.film) street.film(camera, controls, setFov);      // a scene of the story has its own camera
 
       // 3. Sync ALL 1-to-1 Original Photogrammetry 3D Characters (Hero + Rider + Police + Army + Dada + 8 Indian Crowds!)
       if (extra && extra.shooting) extra.aim(camera); actorRenderer.resetFrame(cdt);
@@ -1240,7 +1255,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       const S = seatsOf(k), far = Math.hypot(x - cx, z - cz), id = c._rid || (c._rid = ++ridN); if (S && !c._thrown && !gone && far < REACH * 1.6) actorRenderer.crew(S, id, x, 0.035, z, th, 0, { all: far < REACH });
       if (k === 'tractor') { const at = {}; world.road.at(c.s - (c.dir || 1) * 3.55, at); tow(at.x + Math.cos(at.th) * c.d, at.z - Math.sin(at.th) * c.d, at.th + (c.dir < 0 ? Math.PI : 0), id, far); }
     };
-    { const a = roam && roam.auto; if (a && !carMode && a.look && a.look.glbKey === 'tractor') { const n = Math.sin(a.th), o = Math.cos(a.th), hx = a.x - n * 1.5, hz = a.z - o * 1.5; if (a.towN !== a.look) { a.towN = a.look; a.tx = hx - n * 2.7; a.tz = hz - o * 2.7; } const dx = hx - a.tx, dz = hz - a.tz, l = Math.hypot(dx, dz) || 1; if (l > 12) { a.tx = hx - n * 2.7; a.tz = hz - o * 2.7; } else { a.tx = hx - dx / l * 2.7; a.tz = hz - dz / l * 2.7; } const th = Math.atan2(hx - a.tx, hz - a.tz); tow(hx - Math.sin(th) * 2.05, hz - Math.cos(th) * 2.05, th, 4242, 0); } }
+    { const a = roam && roam.auto; if (a && !carMode && a.look && a.look.glbKey === 'tractor') { const n = Math.sin(a.th), o = Math.cos(a.th), hx = a.x - n * 1.5, hz = a.z - o * 1.5; if (a.towN !== a.look) { a.towN = a.look; a.tx = hx - n * 2.7; a.tz = hz - o * 2.7; } const dx = hx - a.tx, dz = hz - a.tz, l = Math.hypot(dx, dz) || 1; if (l > 12) { a.tx = hx - n * 2.7; a.tz = hz - o * 2.7; } else { a.tx = hx - dx / l * 2.7; a.tz = hz - dz / l * 2.7; } const th = Math.atan2(hx - a.tx, hz - a.tz); if (typeof a.look.cart === 'function') a.look.cart(hx - Math.sin(th) * 2.05, hz - Math.cos(th) * 2.05, th); else tow(hx - Math.sin(th) * 2.05, hz - Math.cos(th) * 2.05, th, 4242, 0); } }
     for (const c of world.traffic || []) {
       if (bodyRefs.has(c)) {
         throwRiders(c); const k = cle(c), S = !c._thrown && seatsOf(k); if (S || k === 'tractor') { const b = crash.bodies.find((q) => q.ref === c); if (b) { world.road.at(b.s, tmpAt); const x = tmpAt.x + Math.cos(tmpAt.th) * b.d, z = tmpAt.z - Math.sin(tmpAt.th) * b.d, yaw = tmpAt.th + (b.yaw || 0), far = Math.hypot(x - camera.position.x, z - camera.position.z); if (S && far < REACH) actorRenderer.crew(S, c._rid || (c._rid = ++ridN), x, Math.max(0.03, b.y || 0), z, yaw); if (k === 'tractor') tow(x - Math.sin(yaw) * 3.55, z - Math.cos(yaw) * 3.55, yaw, c._rid || 1, far); } }
@@ -1445,13 +1460,14 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
 
     { const v = carMode ? null : roam.mode === 'moto' ? roam.moto : roam.mode === 'auto' ? roam.auto : null, nuit = U.night.value > 0.3;
       if (carMode) { world.road.at(world.p.s, tmpAt); headlights(tmpAt.x + Math.cos(tmpAt.th) * world.p.d, 0, tmpAt.z - Math.sin(tmpAt.th) * world.p.d, tmpAt.th + (world.p.yaw || 0), nuit); }
-      else headlights(v ? v.x : 0, v ? v.hy || 0 : 0, v ? v.z : 0, v ? v.th : 0, nuit && !!v && !v.wrecked); }
+      else if (!v && nuit && roam.mode === 'pied' && U.mains.value < 0.35) torch(roam.j); else headlights(v ? v.x : 0, v ? v.hy || 0 : 0, v ? v.z : 0, v ? v.th : 0, nuit && !!v && !v.wrecked); }
     if (street) { if (carMode) { world.road.at(world.p.s, tmpAt); street.begin(); street.scenery(cdt, tmpAt.x + Math.cos(tmpAt.th) * world.p.d, tmpAt.z - Math.sin(tmpAt.th) * world.p.d); } street.draw(cdt); street.end(cdt); } vfx.step(cdt); localLights(); actorRenderer.commit();
   }
 
   // the town living its life behind the title screen: the same traffic and townsfolk as in the game, around the point s of the road
   let ready = false;
-  async function prepare() { await initGame(); await solidLoad; await acteurs.charger().catch((e) => console.warn('actors', e)); street = await createStreet({ scene, camera, roam, world, crash, actors: actorRenderer, hearing, vfx, brk, getLife, crowdSize: crowdSize || { max: 12, R: 45 }, ui }).catch((e) => { console.warn('street', e); return null; }); window.__street = street; ready = true; dressAll(); onReady(); }
+  let famousP = null; async function prepare() { const pack = buildKit(scene, 'story', 'story_a').catch((e) => { console.warn('story pack', e); return null; }); await initGame(); await solidLoad; await acteurs.charger().catch((e) => console.warn('actors', e)); street = await createStreet({ scene, camera, roam, world, crash, actors: actorRenderer, hearing, vfx, brk, getLife, crowdSize: crowdSize || { max: 12, R: 45 }, ui }).catch((e) => { console.warn('street', e); return null; }); window.__street = street; ready = true; dressAll(); onReady();
+    famousP = !street ? Promise.resolve(null) : createFamous({ pack: await pack, scene, camera, roam, world, actors: actorRenderer, hearing, vfx, street, crowdSize: crowdSize || { max: 12, R: 45 }, skids, getSolid: () => solid }).then((f) => { street.plugs.unshift(f); street.famous = f; window.__famous = f; dressAll(); return f; }).catch((e) => { console.warn('famous', e); return null; }); }
   function attract(dt, s) {
     if (!ready || active || !dt) return; const cdt = Math.min(dt, 0.05), p = world.p; world.libre = true; p.s = s; p.d = 60; p.v = 0; p.yaw = 0;
     rebuildWorld(cdt); world.stepLibre(cdt); actorRenderer.resetFrame(cdt); wreckQ = []; drawRoadLife(); drawTraffic(cdt, new Set()); wrecks.frame(wreckQ, crash, cdt); if (street) { street.begin(); street.scenery(cdt, camera.position.x, camera.position.z); street.draw(cdt); street.end(cdt); } actorRenderer.commit(); U.hlOn.value = 0;
@@ -1463,7 +1479,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
 
   return { cle,
     get actors() { return actorRenderer; },
-    prepare, attract(dt, s) { attract(dt, s); if (hearing) hearing.frame(camera, { mode: 'title', dt, input: null }); }, get hearing() { return hearing; }, get street() { return street; }, get ready() { return ready; }, get mode() { return !active ? 'title' : carMode ? 'car' : roam ? roam.mode : ''; }, get roam() { return roam; }, get world() { return world; }, get camera() { return CAM_MODES[camModeIdx]; }, exitCarMode,
+    prepare, attract(dt, s) { attract(dt, s); if (hearing) hearing.frame(camera, { mode: 'title', dt, input: null }); }, get hearing() { return hearing; }, get street() { return street; }, get famous() { return famousP; }, knock, get ready() { return ready; }, get mode() { return !active ? 'title' : carMode ? 'car' : roam ? roam.mode : ''; }, get roam() { return roam; }, get world() { return world; }, get camera() { return CAM_MODES[camModeIdx]; }, exitCarMode,
     // the engine stops only for the pause menu
     keys, get sound() { return sound; }, get smash() { return smashScore; }, get blows() { return smash; }, spawnExplosion, vfx,
     get crash() { return crash; }, get brk() { return brk; }, get ui() { return ui; }, set extra(x) { extra = x; }, get extra() { return extra; }, get actors3() { return actorRenderer; },

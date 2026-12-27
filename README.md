@@ -41,8 +41,12 @@ Everything you see is made by the Python scripts in `blender/` (Blender 5.3 as t
 | `cars.py`, `cars_models.py`, `skyline.py` | The four cars (hatchback, saloon, SUV, old taxi) with cabins, lamps and a driver; the skyline that shines in their paint |
 | `twowheelers.py` | the RX100, the Bullet, scooter and moped, in parts that steer, spring and turn |
 | `events.py`, `bonfire.py` | what the street scenes need: drums, tents, stalls, snacks for the hand, the fire |
+| `famous.py`, `painted.py` | what Yavatmal is known for, on its real ground: the Free Methodist English School, Azad Maidan with its stand and gate, the akhada, the clay modeller's workshop, the Durga pandal |
+| `story.py`, `story_art.mjs` | the things of the story: Aaji's chiwda stall, the giant kadhai, cotton, the goddess, sweets, boards and pictures |
 | `goods.py`, `shops.py` | pictures of what the shops sell; which shop stands where |
 | `arena.mjs` | The survival arena's walls and walkable ground |
+
+**Story: The Taste of Yavatmal.** Ten missions in and around Azad Maidan (start menu, or the yellow mark at the stall): Aaji's chiwda, the school bell, protection money, the stolen masala tin, cotton day, the akhada, the goddess on the tractor, the power cut, and the biggest chiwda in the world. `aaa/story.js` is the engine (scenes, marks, fights, loads, saving), `aaa/missions.js` the missions, `aaa/famous.js` the life of the places. The people of the story are made up; the places and customs are Yavatmal's.
 
 Survival rooms run in `api/room.js`, a WebSocket function on Vercel. GitHub Pages can serve both pages, and the rooms then still run on Vercel. To play with your own room server: `npm install`, `npm run room`, then open `survival/?server=localhost:8790`.
 

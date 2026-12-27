@@ -42,12 +42,13 @@ export function buildPost(renderer, scene, camera) {
   })();
   const spread = (tex, depth, near) => Fn(() => { const res = vec3(0).toVar(); If(airy.greaterThan(0.001), () => { const L = length(spot(depth, screenUV)).div(400).toVar(), px = vec2(1).div(vec2(tex.size(int(0)))).toVar(), acc = vec4(0).toVar(); for (const [x, y] of near) { const s = tex.sample(screenUV.add(px.mul(vec2(x, y)))).toVar(), w = float(1).div(s.a.sub(L).abs().div(L.mul(0.12).add(0.002)).add(0.12)); acc.addAssign(vec4(s.rgb, 1).mul(w)); } res.assign(acc.rgb.div(acc.a)); }); return res; })();
   // the eye: in a shaded lane it opens up, out in the sun it closes again; metered on the light maps in front of the camera
-  let gain = 0; const F = new THREE.Vector3(); let last = 0;
+  let gain = 0, dusk = 1; const F = new THREE.Vector3(); let last = 0;
   function meter() {
     const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; camera.getWorldDirection(F); const p = camera.position, h = Math.hypot(F.x, F.z) || 1, fx = F.x / h, fz = F.z / h; let sum = 0, n = 0;
     for (const d of [2, 7, 14, 26, 48]) for (const a of [-0.42, 0, 0.42]) { const c = Math.cos(a), s = Math.sin(a), [sk, su] = probe(p.x + (fx * c - fz * s) * d, p.z + (fz * c + fx * s) * d, 1.6 + Math.max(0, p.y - 4)), w = 1 / (1 + d * 0.03); sum += Math.log(sk * sk * light.esky + su * light.esun + 0.05) * w; n += w; }
     const open = Math.log(light.esky + light.esun + 0.05), g = 1 + (clampN(Math.exp((open - sum / n) * 0.34), 0.92, 1.48) - 1) * (1 - Math.min(1, U.night.value * 1.1));      // after dark the lamps rule, and the eye stays as it is
-    gain = gain && dt < 0.09 ? gain + (g - gain) * (1 - Math.exp(-dt * 1.6)) : g; renderer.toneMappingExposure = light.exp * gain;
+    gain = gain && dt < 0.09 ? gain + (g - gain) * (1 - Math.exp(-dt * 1.6)) : g; { const w = 1 + 2.5 * Math.min(1, U.night.value) * (1 - Math.min(1, Math.max(0, U.mains.value) * 2.5)); dusk += (w - dusk) * (1 - Math.exp(-dt * (w > dusk ? 1.1 : 4))); }      // in a power cut the eye gets used to the dark, and starlight is enough to find the way
+    renderer.toneMappingExposure = light.exp * gain * dusk;
   }
   const V = new THREE.Vector3(), p1 = new THREE.Vector3(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), M4 = new THREE.Matrix4(); let t0 = 0, first = true;
   function aim() {

@@ -20,6 +20,7 @@
   <div class="mark"><h1 lang="mr">यवतमाळ</h1><p>Yavatmal, Maharashtra</p></div>
   <nav>
     <button id="go" class="main" disabled><b>Play</b><span>Getting the town ready</span></button>
+    <button data-do="story" disabled><b>Story</b><span>The Taste of Yavatmal</span></button>
     <button data-do="smash" disabled><b>Smash run</b></button>
     <a href="../survival/"><b>Online survival</b><span>1 to 4 players</span></a>
     <button data-do="tour"><b>Look around</b></button>
@@ -48,6 +49,7 @@
     <nav>
       <button data-do="resume">Resume</button>
       <button data-tab="map">Map</button>
+      <button data-tab="story">Story</button>
       <button data-tab="jobs">Jobs</button>
       <button data-tab="vehicles">Vehicles</button>
       <button data-tab="bag">Bag</button>
@@ -61,6 +63,7 @@
   <div class="pane">
     <div id="purse" hidden></div>
     <div class="tab" data-for="map"><canvas id="bigmap"></canvas><p>Tap to set a waypoint. Drag to move, scroll or pinch to zoom.</p></div>
+    <div class="tab" data-for="story"><div id="story"></div></div>
     <div class="tab" data-for="jobs"><div id="jobs"></div></div>
     <div class="tab" data-for="vehicles"><div id="vehicles" class="cards"></div></div>
     <div class="tab" data-for="bag"><div id="bag" class="cards"></div></div>

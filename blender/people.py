@@ -86,7 +86,8 @@ def split_low(ymid):
         for q in f.tolist():
             for b in q[1:]: par[fd(q[0])] = fd(b)
         r = np.array([fd(q[0]) for q in f.tolist()]); y = {k: v[np.unique(f[r == k])][:, 1].mean() for k in np.unique(r)}; return np.array([y[k] for k in r])
-    return (lambda v, f: comps(v, f) > ymid), (lambda v, f: comps(v, f) <= ymid)
+    return (lambda v, f: comps(v, f) > ymid * TALL[0]), (lambda v, f: comps(v, f) <= ymid * TALL[0])
+TALL = [1]      # children: their share of a grown person's height
 UP, LOW = split_low(1.0); COMP = {k: UP for k in ('male_casualsuit01', 'male_casualsuit02', 'male_casualsuit03', 'male_casualsuit04', 'male_casualsuit05', 'male_casualsuit06', 'female_elegantsuit01')}
 
 @look
@@ -327,6 +328,21 @@ def cricket():     # whites, sweater trim, blue cap
     s = Person('male', 25, age=.52, muscle=.58, weight=.46, height=.52, eth=IND, extra=NOSE); W_ = hexlin('#ece8dc'); N_ = hexlin('#1b3f86')
     def ex(q): y = q['P'][:, 1]; v_ = (np.abs(y - s.shoulder[1] + .155 - np.abs(q['P'][:, 0]) * 1.5) < .012) & (q['N'][:, 2] > .2) & (np.abs(q['P'][:, 0]) < .075); q['c'][v_] = N_; q['c'][np.abs(y - s.waist + .075) < .009] = N_
     g = [shirt03(s, srcm(cloth('#ece8dc', None, .9, 0, extra=ex)), None, 1700, src='male_casualsuit02'), trousers(s, '#ebe6d9')]; s.mhpart(SHOES('shoes05'), picture_paint(CL + 'shoes05/shoes05_diffuse.png', 1.3, sat=.3, rough=.6), 900, .8); base_body(s, skin(YL, YD, '#7d5337', .35, beard=.35, buzz='#120d0a'), g); eyes(s); brows(s, '002'); peaked(s, '#1b3f86', '#1b3f86', '#16336d', False, True); return s
+
+@look
+def boy():         # a schoolboy of twelve: white shirt, navy trousers, black shoes, satchel on the back
+    s = Person('male', 26, age=.235, muscle=.48, weight=.44, height=.5, eth=IND, extra=NOSE[:1]); TALL[0] = s.H / 1.72; g = [shirt03(s, srcm(cloth('#ecebe4', None, .9, 0, extra=buttons())), .72, 1700), trousers(s, '#1d2a4c')]; s.mhpart(SHOES('shoes01'), picture_paint(CL + 'shoes01/shoes01_diffuse.png', .3, rough=.35), 800, .7); base_body(s, skin(YL, YD, '#875b3c', .3), g, (2000, 1300)); eyes(s); brows(s, '002', tris=100); hairdo(s, 'short02', '#0d0908', 1500); rucksack(s, '#1d3f7a', '#d9a21c'); return s
+@look
+def girl():        # a schoolgirl of twelve: sky-blue kameez, white salwar and dupatta, a plait
+    s = Person('female', 27, age=.235, muscle=.46, weight=.44, height=.5, eth=IND, extra=NOSE[:1]); TALL[0] = s.H / 1.72; t = trousers(s, '#ebe9e2', tint=0, top=s.knee[1] + .20); k = kurta(s, s.knee[1] + .02, srcm(cloth('#7fa9cf', None, .85, 0, extra=buttons(n=3, col='#e8e6de'))), cut=.8, ease=.040, flare=.045, sim=24, under=[t]); s.mhpart(SHOES('shoes01'), picture_paint(CL + 'shoes01/shoes01_diffuse.png', .3, rough=.35), 800, .7); base_body(s, skin(FL, FD, '#90623f', .28, bindi=('#1b1014', .0028)), [k, t], (2000, 1300)); eyes(s); brows(s, '009'); lashes(s, '02'); hairdo(s, 'braid01', '#100b09', 2000); around_neck(s, '#eceae4', y=s.waist - .02, solids=[k], name='dupatta', folds=4); return s
+@look
+def malla():       # the wrestler of the akhada: red trunks, red earth on the skin, a black thread
+    s = Person('male', 28, age=.56, muscle=.92, weight=.66, height=.60, eth=IND, extra=NOSE + [('neck/neck-scale-horiz-incr', .6)]); E_ = hexlin('#9c5636'); sk = skin(ML, MD_, '#7a4c30', .4, beard=.3, tilak='#c2571a', buzz='#120d0a')
+    def pt(q): r = list(sk(q)); P = q['P']; k = np.clip(fbm(P, 9, 3) * 2.1 - .75, 0, 1) * .55 + sm(.55, .05, P[:, 1]) * .45; k = np.clip(k, 0, .75) * sm(s.shoulder[1] + .05, s.shoulder[1] - .10, P[:, 1]); r[0] = r[0] * (1 - k[:, None]) + E_ * (.75 + .5 * noise(P, 800))[:, None] * k[:, None]; r[1] = np.maximum(r[1], .5 + .4 * k); return r
+    g = [shorts(s, '#a3161f', s.crotch - .17, '#e0b13a')]; base_body(s, pt, g, (3200, 2100)); eyes(s); brows(s, '004'); moustache(s, .040, .017, .009, '#0b0807', .2, 1.0); chain(s, .0026, .06, col='#17120f'); bangle(s, 'R', .96, thick=.004, n=2, col='#a3161f'); return s
+@look
+def devi():        # the body of the Durga idol (story.py poses it, adds the arms, the crown and the weapons): not a person of the game
+    s = Person('female', 31, age=.52, muscle=.5, weight=.56, height=.5, eth=(.8, .05, .15), extra=[('nose/nose-scale-depth-incr', .2)]); saree(s, '#b0101f', '#0d5a34', '#e0a92e', bl='#0d5a34'); base_body(s, skin(FL, FD, '#e8b06a', .02, bindi=('#c4101c', .0062)), [p for p in s.parts]); eyes(s); brows(s, '009', '#1a0e08'); scalp(s, '#14100f', part='#c4101c'); chain(s, .0040, .05, col='#e0a92e'); chain(s, .0052, .16, col='#e0a92e', beads='#c4101c', lift=.011); [bangle(s, S, .90, thick=.0045, n=5, col='#e0a92e', col2='#c4101c') for S in 'LR']; return s
 
 def export(s, lv, name, out):
     """one binary per person: the levels share the 36 joints"""
