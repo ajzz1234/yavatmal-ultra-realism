@@ -1,5 +1,5 @@
 // Trees and bushes from scanned foliage (blender/trees.py): leaf sprays near, lighter meshes further off, 24-view impostors beyond.
-import { THREE, U, TOUCH, RICH, asset, bin, json, unpackMesh, texRaw, tex2D, texArray, pixels, lit, toView, bakedSun, townAO, ruinAt } from './core.js';
+import { THREE, U, TOUCH, RICH, asset, bin, json, unpackMesh, texRaw, tex2D, texArray, pixels, lit, toView, bakedSun, townAO, ruinAt, METRO } from './core.js';
 import { Fn, vec2, vec3, vec4, float, attribute, texture, uv, varying, mix, smoothstep, clamp, max, min, abs, dot, pow, sin, cos, fract, floor, normalize, length, step, mod, atan, asin, cross, round, time, int,
   positionLocal, normalLocal, positionWorld, normalWorld, cameraPosition, uniformArray, faceDirection, fwidth, distance, screenCoordinate, specularF90 } from 'three/tsl';
 import { MAP } from '../src/mapdata.js';
@@ -10,9 +10,10 @@ export async function buildFlora(scene, bush, progress = () => {}) {
     pixels(asset('tex/bark.webp'), 512, 512 * 12).then((d) => { const t = new THREE.DataArrayTexture(new Uint8Array(d.data.buffer), 512, 512, 12); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t; })]); progress(0.7);
   // ---- where they stand: every tree of the map, with the scan that suits its kind
   let sd = 4711; const rnd = () => { sd = (sd * 16807) % 2147483647; return (sd - 1) / 2147483646; }, trees = [];
+  const ROAD = new Set(METRO ? [788,815,823,833,1153,1266,1374,1393,1454,1534,1610,1653,1751,1863,1907,1975,1998,2033,2049,2087,2104,2147,2192,2195,2206,2312,2338,2342,2352,2421,2424,2447,2461,2479,2509,2515,2543,2652,2666,2685,2737,2775,2863,2907,3080,3230] : []); let nr = -1;      // (in the app the side streets are driven on: these trees stood in the middle of one)
   for (const [x, z, t, sc] of MAP.trees) {
     const r = rnd(), sp = t === 0 ? (r < 0.78 ? 0 : 2) : t === 1 ? 2 : t === 2 ? (r < 0.75 ? 3 : 2) : t === 3 ? 5 : (r < 0.7 ? 4 : 0), s = sc * (sp === 4 ? 1.1 + rnd() * 0.7 : sp === 0 && t === 4 ? 0.42 + rnd() * 0.15 : 0.86 + rnd() * 0.26);
-    trees.push({ x, y: 0, z, sp, s, hs: 0.92 + rnd() * 0.18, yaw: rnd() * 6.283, seed: rnd(), t, hidden: false, solid: t !== 4 });
+    trees.push({ x, y: 0, z, sp, s, hs: 0.92 + rnd() * 0.18, yaw: rnd() * 6.283, seed: rnd(), t, hidden: false, solid: t !== 4 }); if (ROAD.has(++nr)) trees.pop();
   }
   // the hedge on the divider is clipped: waist-high and no wider than its kerb, one plant after the other along the road
   const onRoad = (x, z) => { const R = MAP.route; let b = 1e9, th = 0; for (let i = 0; i < MAP.n; i++) { const q = (x - R[i * 3]) ** 2 + (z - R[i * 3 + 1]) ** 2; if (q < b) { b = q; th = R[i * 3 + 2]; } } return b < 9 ? th : null; };
@@ -62,7 +63,7 @@ export async function buildFlora(scene, bush, progress = () => {}) {
   const flush = (q) => { q.g.instanceCount = q.n; q.m.visible = q.n > 0; if (q.n) for (const a of q.A) { a.clearUpdateRanges(); a.addUpdateRange(0, q.n * 4); a.needsUpdate = true; } };
   // ---- impostors: one draw for all the others
   const FR = uniformArray(SP.map((s) => new THREE.Vector4(I[s].frame, I[s].h, 0, 0)), 'vec4'), ig = new THREE.InstancedBufferGeometry(); ig.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3)); ig.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], 3)); ig.setIndex([0, 1, 2, 0, 2, 3]);
-  const imp = { g: ig, cap: trees.length, n: 0, A: [0, 1].map((i) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(trees.length * 4), 4); a.setUsage(THREE.DynamicDrawUsage); ig.setAttribute('t' + i, a); return a; }) }; ig.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
+  const imp = { g: ig, cap: METRO ? 24000 : trees.length, n: 0, A: [0, 1].map((i) => { const a = new THREE.InstancedBufferAttribute(new Float32Array((METRO ? 24000 : trees.length) * 4), 4); a.setUsage(THREE.DynamicDrawUsage); ig.setAttribute('t' + i, a); return a; }) }; ig.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
   { const m = new THREE.MeshStandardNodeMaterial({ alphaTest: 0.4, roughness: 0.8, side: THREE.DoubleSide }), sp = t1.w, fr = FR.element(int(round(sp))), pl = attribute('position', 'vec3'), vu = varying(vec2(0), 'vu'), vR = varying(vec3(0), 'vRt'), vU = varying(vec3(0), 'vUp'), vD = varying(vec3(0), 'vDr'), vH = varying(float(0), 'vHt');
     m.positionNode = Fn(() => {
       const c = t0.xyz.add(vec3(0, fr.y.mul(0.5).mul(t0.w), 0)), d = normalize(cameraPosition.sub(c)).toVar(), r = normalize(cross(vec3(0, 1, 0), d)).toVar(), u = cross(d, r).toVar(), cs = cos(t1.x), sn = sin(t1.x), lx = d.x.mul(cs).sub(d.z.mul(sn)), lz = d.x.mul(sn).add(d.z.mul(cs)), a = atan(lz.negate(), lx), ai = mod(round(a.div(2 * PI).mul(8)).add(8), 8), ei = step(0.34, d.y).add(step(0.82, d.y));
@@ -72,16 +73,18 @@ export async function buildFlora(scene, bush, progress = () => {}) {
     m.colorNode = T.rgb.mul(tint).mul(mix(float(0.55), float(1.05), vH)); m.opacityNode = clamp(T.a.mul(1.25), 0, 1); m.emissiveNode = T.rgb.mul(vec3(1.2, 1.2, 0.5)).mul(U.sunColor).mul(pow(max(dot(vD.negate(), U.sunDir), 0), 3)).mul(bakedSun(positionWorld.add(vec3(0, 2, 0)))).mul(0.4); dull(m); lit(m, null, vec3(0, 1, 0), true); imp.m = new THREE.Mesh(ig, m); imp.m.frustumCulled = false; imp.m.receiveShadow = true; imp.m.castShadow = false; scene.add(imp.m); }
 
   let lx = 1e9, lz = 1e9, dirty = true;
-  function update(x, z, r0 = 34, r1 = 100) {
+  function update(x, z, r0 = 34, r1 = 100, end = 1e9) {
     if (!dirty && Math.hypot(x - lx, z - lz) < 3) return; lx = x; lz = z; dirty = false; for (const s of B) for (const l of s) { l.leaf.n = l.wood.n = 0; } imp.n = 0; const near = [];
-    for (const t of trees) { if (t.hidden) continue; const d = Math.hypot(t.x - x, t.z - z), k = t.sp === 4 ? 0.5 : 1; if (d < r1 * k) { near.push([d / k, t]); continue; } fill(imp, t); }
+    for (const t of trees) { if (t.hidden) continue; const d = Math.hypot(t.x - x, t.z - z), k = t.sp === 4 ? 0.5 : 1; if (d > end) continue; if (d < r1 * k) { near.push([d / k, t]); continue; } fill(imp, t); }
     near.sort((a, c) => a[0] - c[0]); for (const [d, t] of near) { const l = B[t.sp][d < r0 && B[t.sp][0].leaf.n < B[t.sp][0].leaf.cap ? 0 : 1]; if (fill(l.leaf, t)) fill(l.wood, t); else fill(imp, t); }
-    for (const s of B) for (const l of s) { flush(l.leaf); flush(l.wood); } ig.instanceCount = imp.n; for (const a of imp.A) a.needsUpdate = true;
+    for (const s of B) for (const l of s) { flush(l.leaf); flush(l.wood); } ig.instanceCount = imp.n; for (const a of imp.A) { if (METRO) { a.clearUpdateRanges(); a.addUpdateRange(0, imp.n * 4); } a.needsUpdate = true; }
   }
   // ---- for breakables.js: a tree is two parts that can be hidden, shown and copied out as plain meshes
-  const items = trees.filter((t) => t.solid).map((t) => {
+  const item = (t) => {
     const m = new THREE.Matrix4().compose(new THREE.Vector3(t.x, t.y, t.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), t.yaw), new THREE.Vector3(t.s, t.s * t.hs, t.s)), set = (i, mm) => { t.hidden = mm.elements[0] === 0; dirty = true; }, S = B[t.sp][0], ifo = I[SP[t.sp]];
-    return { x: t.x, z: t.z, trunkR: t.sp === 5 ? 0.24 * t.s : 0.36 * t.s, h: ifo.crown[1] * t.s, crown: Math.max(ifo.half[0], ifo.half[2]) * t.s, parts: [{ im: { setMatrixAt: set, instanceMatrix: {}, geometry: S.leaf.solo, material: LS }, i: 0, m }, { im: { setMatrixAt() {}, instanceMatrix: {}, geometry: S.wood.solo, material: WS }, i: 0, m }] };
-  });
-  progress(0.3); return { update, items, trees, B, imp, shadows(on) { for (const s of B) for (const l of s) l.leaf.m.castShadow = on; }, refresh() { dirty = true; } };
+    return { t, x: t.x, z: t.z, trunkR: t.sp === 5 ? 0.24 * t.s : 0.36 * t.s, h: ifo.crown[1] * t.s, crown: Math.max(ifo.half[0], ifo.half[2]) * t.s, parts: [{ im: { setMatrixAt: set, instanceMatrix: {}, geometry: S.leaf.solo, material: LS }, i: 0, m }, { im: { setMatrixAt() {}, instanceMatrix: {}, geometry: S.wood.solo, material: WS }, i: 0, m }] };
+  }, items = trees.filter((t) => t.solid).map(item);
+  // the trees of a square of the whole town (app only): [x, z, kind, size]
+  const join = (list) => list.map(([x, z, sp, sc]) => { const t = { x, y: 0, z, sp, s: sc * (sp === 4 ? 1.2 : 1), hs: 0.92 + rnd() * 0.18, yaw: rnd() * 6.283, seed: rnd(), t: sp === 4 ? 4 : 0, hidden: false, solid: sp !== 4 }; trees.push(t); dirty = true; return t; }), leave = (list) => { const s = new Set(list); let n = 0; for (const t of trees) if (!s.has(t)) trees[n++] = t; trees.length = n; dirty = true; };
+  progress(0.3); return { update, items, item, join, leave, trees, B, imp, shadows(on) { for (const s of B) for (const l of s) l.leaf.m.castShadow = on; }, refresh() { dirty = true; } };
 }

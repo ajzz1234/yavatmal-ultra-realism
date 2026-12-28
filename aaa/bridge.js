@@ -7,6 +7,7 @@ import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { World, genre, streetAt } from '../src/world.js';
 import { MAP } from '../src/mapdata.js';
+import { roads as wayRoads } from './nav.js';
 import { Score } from '../src/score.js';
 import { Ville, FUSEES, ARMOURY } from '../src/ville.js';
 import { Acteurs, createOriginalActorRenderer, loadGear } from './cast.js';
@@ -22,7 +23,7 @@ import { makeFleet } from '../showcase/vehicles.js';
 import { makeFleetGLB, paintOf, PAINTS } from './fleet.js';
 import { BIKE, bikeFleet, loadBikes } from './bikes.js';
 import { makeCars, carsSeenBy, CAR } from './cars.js';
-import { U, TOUCH } from './core.js';
+import { U, TOUCH, METRO } from './core.js';
 import { createVfxSystem } from './vfx.js';
 import { createBreakables } from './breakables.js';
 import { createCrowd } from './life.js';
@@ -105,8 +106,8 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   const batPickups = [], jetpackPickups = [];
   let heldBat = null, heldGun = null, heldRpg = null, armouryBeacon = null;
   const trafficFleets = {};    // live world.traffic synced to glossy GLBs
-  const tintOfParked = (k) => PAINTS[(Math.abs(Math.round(k.s * 7)) + 5) % PAINTS.length];
-  const parkedKind = (k) => ['car', 'sedan', 'suv', 'car', 'taxi', 'car', 'sedan'][Math.abs(Math.round(k.s * 3 + k.d)) % 7], parkedFleets = {};
+  const tintOfParked = (k) => PAINTS[(k.id !== undefined ? k.id * 5 : Math.abs(Math.round(k.s * 7)) + 5) % PAINTS.length];
+  const parkedKind = (k) => ['car', 'sedan', 'suv', 'car', 'taxi', 'car', 'sedan'][k.id !== undefined ? k.id % 7 : Math.abs(Math.round(k.s * 3 + k.d)) % 7], parkedFleets = {};
   let parkedCarFleet = null;   // real collidable parked cars from roam.garees (solid + stealable with F!)
   let crashWreckFleet = null;
   const wrecks = createWrecks(scene, { spawn: (...a) => parts.spawn(...a) });      // crashed vehicles drawn with their own model and their damage (dents, crumple, soot)
@@ -756,6 +757,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     if (!active) await start();
     if (!roam) return;
     if (carMode) { exitCarMode(null); return; }
+    if (ways && ways.away.on) ways.home({ x: 0, z: 0 });      // the run is driven on the loop round the Postal Ground
     carMode = true; if (touch) touch.release(); if (street) street.stop();
     roam.actif = false;
     roam.hud.classList.remove('on');
@@ -807,7 +809,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       const a = {}; world.road.at(world.p.s, a);
       return { x: a.x + Math.cos(a.th) * world.p.d, z: a.z - Math.sin(a.th) * world.p.d, th: a.th + (world.p.yaw || 0), police: [] };
     })() : roam.repere();
-    { const st = document.getElementById('street-name'); if (st) { const n = Math.hypot(rep.x, rep.z) < 78 ? 'Samata Maidan' : ((q) => (Math.hypot(tmpAt2(world.p.s).x - rep.x, tmpAt2(world.p.s).z - rep.z) < 70 ? q[2] : 'Yavatmal'))(streetAt(world.p.s)); if (st.textContent !== n) st.textContent = n; } }
+    { const st = document.getElementById('street-name'); if (st) { const n = Math.hypot(rep.x, rep.z) < 78 ? 'Samata Maidan' : MAP.away ? (cityNames ? cityNames.here(rep.x, rep.z) : 'Yavatmal') : ((q) => (Math.hypot(tmpAt2(world.p.s).x - rep.x, tmpAt2(world.p.s).z - rep.z) < 70 ? q[2] : 'Yavatmal'))(streetAt(world.p.s)); if (st.textContent !== n) st.textContent = n; } }
     if (minimap(mapCanvas, mapCtx, rep, carMode) !== false) return;
     mapCtx.clearRect(0, 0, W, H);
     mapCtx.fillStyle = '#181410'; mapCtx.fillRect(0, 0, W, H);
@@ -935,7 +937,13 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
   const solidLoad = shapes().then((d) => { Object.assign(d.kinds, BOXES); solidD = d; }, (e) => console.warn('solid', e.message));
   function solidify(fresh = false) {
     if (!roam || !solidD || !getSolid || BARE) return; const q = getSolid(); if (!solid) { solid = createSolid(roam, solidD, { brk, world, crowd: () => crowd, life: getLife, say: (kind, o, loud) => { if (ears) ears.beast(kind, o, loud); } }); window.__solid = solid; fresh = true; }
-    if (!solidDone.town && q.F && q.W) { solidDone.town = 1; solid.build({ F: q.F, W: q.W }); const p = SITES.find((e) => e.k === 'pump'); solid.fix(BOXES.pump, p.x, p.y, p.z, p.yaw); } if (!solidDone.heaps && q.CL) { solidDone.heaps = 1; solid.build({ CL: q.CL }); } if (fresh) solid.furnish(brk.items().concat(brk.beasts()));
+    if (!solidDone.town && q.F && q.W) { solidDone.town = 1; solid.build({ F: q.F, W: q.W }); const p = SITES.find((e) => e.k === 'pump'); solid.fix(BOXES.pump, p.x, p.y, p.z, p.yaw); } if (!solidDone.heaps && q.CL) { solidDone.heaps = 1; solid.build({ CL: q.CL }); } if (fresh) solid.furnish(brk.items().concat(brk.beasts())); if (METRO && window.__metro && solidDone.town) townSquares(fresh);
+  }
+  // the squares of the whole town (metro.js, app only): their walls, trees and poles become solid and can be knocked over, and go again with them
+  let ways = null, cityNames = null; if (METRO) import('./ways.js').then(async (m) => { const st = await m.loadStreets(new URL('./assets/metro/streets.json.gz', import.meta.url).href); wayRoads.way = st.way; import('./citymap.js').then(async (c) => { cityNames = await c.cityMap(window.__metro, st); }).catch((e) => console.warn('city map', e.message)); const go = () => { if (!roam || !street) return setTimeout(go, 100); ways = window.__ways = m.createWays(st, { roam, world, crash, street, camera }); street.town = m.fares(st, ways, () => cityNames); }; go(); }).catch((e) => console.warn('streets', e.message));
+  let squares = 0; function townSquares(fresh) {
+    const M = window.__metro, on = (c) => { if (!c.laid && !c.last) return; if (c.solid) solid.leave(c); c.items = brk.setWorld({ trees: (c.trees || []).filter((t) => t.solid).map((t) => c.F.item(t)), ville: c.ville || [] }); solid.join(c, c.items); if (c.props) { c.things = brk.setProps(c.props); solid.furnish(c.things, true); } }, off = (c) => { solid.leave(c); if (c.items) brk.drop(c.items); if (c.things) { solid.strip(c.things); brk.drop(c.things); } c.items = c.things = null; };
+    if (!squares) { squares = 1; M.hooks.open.push((c) => { c.last = 1; on(c); }); M.hooks.shut.push(off); } if (fresh) for (const c of M.cells.values()) on(c);
   }
   function step(dt) {
     if (!active || !roam || !dt) return; if (!solidDone.heaps || !solidDone.town) solidify();
@@ -1082,6 +1090,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
         if (crash) crash.step(h);
         const wx = roam.j.x, wz = roam.j.z; gait.before(h); roam.step(h); if (roam.mode === 'auto' && roam.auto.look && roam.auto.v > (roam.auto.look.max || 99)) roam.auto.v = Math.max(roam.auto.look.max, roam.auto.v - 14 * h); if (roam.mode === 'pied') gait.after(h, wx, wz);
       }
+      if (ways) ways.step(cdt);
       if (solid) solid.step(cdt);
       // through a hedge or a bush: the branches give way, the legs get heavier, the leaves are heard
       if (solid) { const q = roam.mode === 'moto' ? roam.moto : roam.mode === 'auto' ? roam.auto : roam.j, me = roam.mode === 'pied', y = q.y || 0, k = me ? solid.leaves(q.x, q.z, y) : solid.leaves(q.x + Math.sin(q.th), q.z + Math.cos(q.th), 0), w = U.wake.value, e = 1 - Math.exp(-cdt * 3.4); gait.leaves = me ? k : 0; U.brush.value.set(q.x, y, q.z, me ? 1 : 1.9); if (Math.hypot(w.x - q.x, w.z - q.z) > 6) w.set(q.x, y, q.z, 0); w.x += (q.x - w.x) * e; w.y = y; w.z += (q.z - w.z) * e; w.w = me ? 0.75 : 1.4; const v = Math.abs(me ? gait.g.v : q.v || 0); if (k > 0.12 && v > 0.5 && (rustle -= cdt * (0.6 + v * 0.5)) <= 0) { rustle = 0.42; hearing.play('leaf', { x: q.x, y: y + 0.6, z: q.z, gain: 0.16 + 0.2 * Math.min(1, v / 5), rate: 0.9 + Math.random() * 0.25 }); } }
@@ -1304,12 +1313,12 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
       for (const k of roam.garees) {
         const kind = parkedKind(k), fl = parkedFleets[kind]; if (!fl || n[kind] >= fl.count) continue;
         world.road.at(k.s, tmpAt);
-        const px = tmpAt.x + Math.cos(tmpAt.th) * k.d;
-        const pz = tmpAt.z - Math.sin(tmpAt.th) * k.d;
+        const px = k.X ?? tmpAt.x + Math.cos(tmpAt.th) * k.d;
+        const pz = k.Z ?? tmpAt.z - Math.sin(tmpAt.th) * k.d;
         if ((px - cx) ** 2 + (pz - cz) ** 2 > 140 * 140) continue;
-        const pth = tmpAt.th + Math.PI, hurt = smash && smash.ofParked(k);
+        const pth = k.H ?? tmpAt.th + Math.PI, hurt = smash && smash.ofParked(k);
         if (hurt && hurt.dm.any) { wreckQ.push({ body: hurt, fleet: fl, key: 'parked-' + kind, paint: tintOfParked(k), x: px, y: 0.035, z: pz, yaw: pth + (hurt.skew || 0) * 0.4, v: 0, shed: true }); if (k._crushed) burnOut(k, px, pz, cdt); continue; }
-        fl.set(n[kind], px, 0.035, pz, pth, 0, Math.abs(k.s) % 6, ((Math.abs(Math.round(k.s * 5)) % 5) - 2) * 0.09); fl.tint(n[kind]++, tintOfParked(k));
+        fl.set(n[kind], px, 0.035, pz, pth, 0, Math.abs(k.id ?? k.s) % 6, ((Math.abs(Math.round((k.id ?? k.s) * 5)) % 5) - 2) * 0.09); fl.tint(n[kind]++, tintOfParked(k));
       }
       for (const [kind, fl] of Object.entries(parkedFleets)) fl.draw(n[kind]);
     }

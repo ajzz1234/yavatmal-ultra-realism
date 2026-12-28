@@ -5,13 +5,13 @@ export function createSmash({ crash, world, vfx, play = () => {}, sizeOf, keyOf,
   const cars = new WeakMap(), parked = new Map(), T = {}; let roam = null, moto = { hp: 100, b: null, body: {} }, pend = [];
   const isBike = (k) => k === 'moto' || k === 'scoot' || k === 'rx';
   const fresh = () => { const b = crash.mkHeroBody(); b.hp = 100; b.bike = { push: 0, twist: 0, rear: 0, dents: [], wheelOff: false }; b.hits = 0; return b; };
-  const ofCar = (c, make) => { let b = cars.get(c); if (!b && make) cars.set(c, (b = fresh())); return b; }, pk = (k) => Math.round(k.s * 10), ofParked = (k, make) => { let b = parked.get(pk(k)); if (!b && make) parked.set(pk(k), (b = fresh())); return b; };
+  const ofCar = (c, make) => { let b = cars.get(c); if (!b && make) cars.set(c, (b = fresh())); return b; }, pk = (k) => (k.id !== undefined ? 'p' + k.id : Math.round(k.s * 10)), ofParked = (k, make) => { let b = parked.get(pk(k)); if (!b && make) parked.set(pk(k), (b = fresh())); return b; };
   // everything with wheels near a point: { x, z, y, yaw, size, bike, body() }
   function* near(x, z, R) {
     if (roam) { const a = roam.auto, m = roam.moto; if (a && Math.hypot(a.x - x, a.z - z) < R + 3) yield { x: a.x, z: a.z, y: a.hy || 0, yaw: a.th, key: (a.look && a.look.glbKey) || 'suv', mine: a, body: () => a.crashBody }; if (m && Math.hypot(m.x - x, m.z - z) < R + 1.5) yield { x: m.x, z: m.z, y: m.hy || 0, yaw: m.th, key: 'rx', mine: m, body: () => moto.body }; }
     for (const b of crash.bodies || []) { world.road.at(b.s, T); const X = T.x + Math.cos(T.th) * b.d, Z = T.z - Math.sin(T.th) * b.d; if (Math.hypot(X - x, Z - z) < R + 4) yield { x: X, z: Z, y: 0, yaw: T.th + (b.yaw || 0), key: b.ref ? keyOf(b.ref) : 'parked', body: () => b, crashed: b }; }
     for (const c of world.traffic || []) { world.road.at(c.s, T); const X = T.x + Math.cos(T.th) * c.d, Z = T.z - Math.sin(T.th) * c.d; if (Math.hypot(X - x, Z - z) < R + 4 && !(crash.bodies || []).some((b) => b.ref === c)) yield { x: X, z: Z, y: 0, yaw: T.th + (c.dir < 0 ? Math.PI : 0), key: keyOf(c), car: c, body: () => ofCar(c, true) }; }
-    if (roam) for (const k of roam.garees || []) { world.road.at(k.s, T); const X = T.x + Math.cos(T.th) * k.d, Z = T.z - Math.sin(T.th) * k.d; if (Math.hypot(X - x, Z - z) < R + 4) yield { x: X, z: Z, y: 0, yaw: T.th + Math.PI, key: parkedKey(k), body: () => ofParked(k, true) }; }
+    if (roam) for (const k of roam.garees || []) { world.road.at(k.s, T); const X = k.X ?? T.x + Math.cos(T.th) * k.d, Z = k.Z ?? T.z - Math.sin(T.th) * k.d; if (Math.hypot(X - x, Z - z) < R + 4) yield { x: X, z: Z, y: 0, yaw: k.H ?? T.th + Math.PI, key: parkedKey(k), body: () => ofParked(k, true) }; }
   }
   // a blow at a point of the world. depth in metres, r how wide, power 0..1 (glass, parts coming off)
   function hit(x, y, z, ux, uz, depth, r, power, reach = 0.35) {

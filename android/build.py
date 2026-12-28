@@ -1,7 +1,8 @@
 """Builds the Android app: the whole game with everything it loads, for playing without a connection.
 
-    python3 android/build.py --three <three folder> --platform <android.jar> --tools <build-tools folder> --key <keystore> --out <file.apk> [--version 1.0]
+    python3 android/build.py --three <three folder> --platform <android.jar> --tools <build-tools folder> --key <keystore> --city <town folder> --out <file.apk> [--version 1.0]
 
+town folder: the whole of Yavatmal, made by blender/metro_*.py (see the top of blender/metro_pack.py). Only the app has it, the browser plays the part round the Postal Ground.
 three folder: the unpacked npm package three@0.185.1. android.jar: platforms/android-35. The keystore is made when it is missing; keep it, a later version of the app must be signed with
 the same one (it does not belong in the repository). Its password comes from the environment, YTL_KEY_PASS. Needs a JDK. Run blender/stamp.py first.
 """
@@ -58,7 +59,7 @@ def run(*a, **k):
 
 def main():
     p = argparse.ArgumentParser()
-    for k in ('three', 'platform', 'tools', 'key', 'out'):
+    for k in ('three', 'platform', 'tools', 'key', 'city', 'out'):
         p.add_argument('--' + k, type=Path, required=True)
     p.add_argument('--version', default='1.0')
     a = p.parse_args()
@@ -91,6 +92,11 @@ def main():
                 used |= {'examples/jsm/' + m for m in re.findall(r"three/addons/([\w./-]+\.js)", t)}
                 b = t.replace(CDN, '/three/').encode()
             put('assets/' + name, b)
+        town = sorted(f for f in a.city.rglob('*') if f.is_file())
+        if not any(f.name == 'index.json' for f in town):
+            sys.exit(f'no town in {a.city}')
+        for f in town:
+            put('assets/aaa/assets/metro/' + f.relative_to(a.city).as_posix(), f.read_bytes())
         for name, b in sorted(three(a.three, used).items()):
             put('assets/three/' + name, b)
     # signed

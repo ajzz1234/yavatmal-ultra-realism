@@ -1,6 +1,7 @@
 // Jobs: five short missions played on top of the free roam. Each one only reads the running game (where the player is, what they drive,
 // how wanted they are, how much they broke) and pays in rupees.
 import { THREE, U } from './core.js';
+import { MAP } from '../src/mapdata.js';
 import { along, nearestS, PATH } from './props.js';
 import { attribute, vec3, vec4, float, uv, sin, time, smoothstep, pow } from 'three/tsl';
 
@@ -49,9 +50,9 @@ export function buildJobs(scene, game, ui) {
   return {
     get race() { return race; }, get full() { return full; },
     get active() { return J; }, get goals() { const q = goal(), o = []; if (q) o.push({ ...q, k: 'job' }); if (way) o.push({ ...way, k: 'way' }); return o; }, set way(p) { way = p; }, get way() { return way; }, get done() { try { return JSON.parse(localStorage.getItem('ytl.jobs') || '{}'); } catch (e) { return {}; } },
-    start(id) { J = JOBS.find((j) => j.id === id); i = 0; t = J.time; s0 = game.smash; full = 100; M.v = null; if (J.rivals) line(); if (J.heat) { game.roam.recherche = J.heat; game.roam.delit = 0; } ui.big(J.mr, J.name, null); }, stop() { if (J) { clean(); ui.task(null); } }, cancel() { if (J) end(false, 'called off'); },
+    start(id) { J = JOBS.find((j) => j.id === id); i = 0; t = J.time; s0 = game.smash; full = 100; M.v = null; { const g = goal(), v = game.roam[game.mode], h = v && v.x !== undefined ? v : game.roam.j; if (g && h) t += Math.max(0, Math.hypot(g.x - h.x, g.z - h.z) - 900) / 8; } if (J.rivals && !MAP.away) line(); if (J.heat) { game.roam.recherche = J.heat; game.roam.delit = 0; } ui.big(J.mr, J.name, null); }, stop() { if (J) { clean(); ui.task(null); } }, cancel() { if (J) end(false, 'called off'); },
     step(dt, rep) {
-      if (way && Math.hypot(way.x - rep.x, way.z - rep.z) < 9) way = null; if (!J) return; const r = game.roam, j = J; t -= dt; if (r.message) return end(false, 'you went down'); if (t <= 0) return end(false, 'out of time'); if (j.spill && carry(dt)) return end(false, 'nothing left in the tins'); if (race && ride(dt)) return end(false, 'they were faster');
+      if (way && Math.hypot(way.x - rep.x, way.z - rep.z) < 9) way = null; if (!J) return; const r = game.roam, j = J; t -= dt; if (r.message) return end(false, 'you went down'); if (t <= 0) return end(false, 'out of time'); if (j.spill && carry(dt)) return end(false, 'nothing left in the tins'); if (j.rivals && !!race === !!MAP.away) { if (!race) line(); else if (race.go >= 0) return end(false, 'you left the course'); else { const q = J, k = t; clean(); J = q; t = k; race = null; } } if (race && ride(dt)) return end(false, 'they were faster');
       let line = j.say, prog = ''; const q = goal(), mode = game.mode;
       if (q) {
         const d = Math.hypot(q.x - rep.x, q.z - rep.z), up = Math.abs((rep.y || 0) - q.y); let ok = d < j.r; if (j.wheels && !['moto', 'auto', 'car', 'tank'].includes(mode)) { ok = false; line = 'Get on wheels'; } if (warn > 0 && j.spill) line = M.word; if (race && race.go < 0 && race.go > -3) line = `Ready… ${Math.ceil(-race.go)}`; if (j.air) { if (mode !== 'heli') { ok = false; line = 'Board the gunship on the Natraj roof'; } else ok = ok && up < 26; }

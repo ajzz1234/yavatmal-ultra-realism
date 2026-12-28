@@ -100,11 +100,13 @@ export function createBreakables(scene, { onBreak = () => {}, play = () => {}, d
     };
   }
   function setProps(list) {
+    const n0 = items.length, m0 = beasts.length;
     for (const p of list || []) { const spec = SPEC[p.name]; if (!spec || !p.f) continue; const it = fleetItem(p.name, spec, p.f, p.i, p.x, p.y, p.z, p.yaw); if (spec.beast) { it.home = [p.x, p.z]; beasts.push(it); } else add(it); }
+    return items.slice(n0).concat(beasts.slice(m0));
   }
   // trees (trees.js: wood + leaves instance slots), palms (a fleet), and the original city's poles and signs (triangles of merged meshes)
   function setWorld({ trees = [], palms = null, ville = [] } = {}) {
-    for (const t of trees) {
+    const n0 = items.length; for (const t of trees) {
       add({
         kind: 'tree', spec: SPEC.tree, x: t.x, y: 0, z: t.z, r: Math.max(0.25, t.trunkR * 1.1), h: t.h, crown: t.crown, gone: false, src: t,
         hide() { for (const p of t.parts) { p.im.setMatrixAt(p.i, tm.makeScale(0, 0, 0)); p.im.instanceMatrix.needsUpdate = true; } },
@@ -122,6 +124,12 @@ export function createBreakables(scene, { onBreak = () => {}, play = () => {}, d
       const spec = SPEC[b.kind]; if (!spec) continue;
       add(mergedItem(b, spec));
     }
+    return items.slice(n0);
+  }
+  // a square of the whole town goes (app only): what lies about of it goes too
+  function drop(list) {
+    const s = new Set(list); let n = 0; for (const p of items) if (!s.has(p)) items[n++] = p; items.length = n; n = 0; for (const p of beasts) if (!s.has(p)) beasts[n++] = p; beasts.length = n; for (const p of list) { const k = key(Math.floor(p.x / CELL), Math.floor(p.z / CELL)), L = grid.get(k), i = L ? L.indexOf(p) : -1; if (i >= 0) { L.splice(i, 1); if (!L.length) grid.delete(k); } }
+    for (let i = bodies.length - 1; i >= 0; i--) if (s.has(bodies[i].p)) { scene.remove(bodies[i].o); disposeBody(bodies[i]); bodies.splice(i, 1); }
   }
   // part of a merged city mesh: its triangles are collapsed to hide it, and copied out to make the falling body
   function mergedItem(b, spec) {
@@ -437,7 +445,7 @@ export function createBreakables(scene, { onBreak = () => {}, play = () => {}, d
     for (const p of beasts) if (p.home && (p.x !== p.home[0] || p.z !== p.home[1])) { [p.x, p.z] = p.home; p.stored[0] = p.x; p.stored[1] = p.y; p.stored[2] = p.z; p.show(); }
   }
   return {
-    near, moved, setProps, setWorld, clear, vehicle, facade, strike, blast, step, reset, wake, nudge, beasts: () => beasts,
+    near, moved, setProps, setWorld, drop, clear, vehicle, facade, strike, blast, step, reset, wake, nudge, beasts: () => beasts,
     get broken() { return items.filter((p) => p.gone).length; }, get count() { return items.length; }, get bodies() { return bodies; },
     countOf(kind) { return items.filter((p) => p.kind === kind).length; }, items: () => items,
   };

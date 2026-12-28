@@ -9,14 +9,14 @@ export const C = 1.5, X0 = -720, Z0 = -684, W = 708, H = 806, SIZE = W * H;     
 const DX = [1, 0, 1, -1, -1, 0, -1, 1], DZ = [0, 1, 1, 1, 0, -1, -1, -1], LEN = DX.map((x, i) => hypot(x, DZ[i]) * C);      // the first four are kept in the file, the other four are the same steps backwards
 const xOf = (i) => X0 + (i % W) * C, zOf = (i) => Z0 + floor(i / W) * C;
 export const cell = (x, z) => { const u = round((x - X0) / C), v = round((z - Z0) / C); return min(W - 1, max(0, u)) + min(H - 1, max(0, v)) * W; };
-const L = MAP.L, N = MAP.n, DS = L / N, R = MAP.route, wrapS = (s) => s - L * round(s / L);
+const L = MAP.L, N = MAP.n, DS = L / N, R = MAP.route.slice(), J0 = MAP.junctions.map((j) => j.slice()), wrapS = (s) => s - L * round(s / L);
 
 // ---- what the ground is. 0 open, 1 side road, 2 the loop: road, 3 its pavement, 4 the divider, 5 where the divider is open
 let kind = null, near = null;
 function ground() {
   if (kind) return; kind = new Uint8Array(SIZE); near = new Int16Array(SIZE).fill(-1); const set = (x, z, k, i) => { const u = round((x - X0) / C), v = round((z - Z0) / C); if (u < 0 || v < 0 || u >= W || v >= H) return; const c = u + v * W; kind[c] = k; if (i !== undefined) near[c] = i; };
   for (const [w, , p] of MAP.roads) for (let i = 2; i < p.length; i += 2) { const dx = p[i] - p[i - 2], dz = p[i + 1] - p[i - 1], l = hypot(dx, dz) || 1, r = max(0.9, w * 0.5); for (let t = 0; t <= l; t += 0.8) for (let q = -r; q <= r; q += 0.8) set(p[i - 2] + dx * t / l + dz * q / l, p[i - 1] + dz * t / l - dx * q / l, 1); }
-  const gap = (s) => MAP.junctions.some((j) => abs(wrapS(s - j[0])) < 15);
+  const gap = (s) => J0.some((j) => abs(wrapS(s - j[0])) < 15);
   for (let pass = 0; pass < 2; pass++) for (let i = 0; i < N; i++) { const x = R[i * 3], z = R[i * 3 + 1], th = R[i * 3 + 2], c = cos(th), s = sin(th); for (let f = 0; f < 2; f++) for (let d = -10.5; d <= 10.5; d += 0.75) { const a = abs(d), side = a > 7.6; if (side !== !pass) continue; set(x + c * d + s * f, z - s * d + c * f, side ? 3 : a < 0.8 ? (gap(i * DS) ? 5 : 4) : 2, i); } }
 }
 // what a metre of it costs. On wheels: the right half of the road, or the wrong one (o: how far the step goes with the traffic)
@@ -57,7 +57,10 @@ function gate(x, z, wheels, reach, end) {      // the nearest point of the net t
 function door(c, wheels, reach) {      // the nearest point of the net one can step off from
   const u = c % W, v = floor(c / W); for (let r = 0; r <= reach; r++) { let best = -1, bd = 1e9; for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) { if (max(abs(a), abs(b)) !== r || u + a < 0 || v + b < 0 || u + a >= W || v + b >= H) continue; const k = c + a + b * W, q = a * a + b * b; if (q < bd) for (let d = 0; d < 8; d++) { const X = k % W + DX[d], Z = floor(k / W) + DZ[d]; if (X >= 0 && Z >= 0 && X < W && Z < H && open(k, d, wheels)) { best = k; bd = q; break; } } } if (best >= 0) return best; } return c;
 }
+export const roads = { way: null };      // the streets of the whole town (ways.js, Android app): used where the net does not reach
+const onNet = (x, z) => x > X0 + 6 && x < X0 + W * C - 6 && z > Z0 + 6 && z < Z0 + H * C - 6;
 export function search(ax, az, bx, bz, wheels, most = 260000) {
+  if (roads.way && !(onNet(ax, az) && onNet(bx, bz))) { const T = { path: null, done: false, live: true, run() { if (!T.done) { T.path = roads.way(ax, az, bx, bz, wheels); T.gap = T.path ? T.path.gap : 0; T.done = true; } return true; } }; return T; }
   if (!free) return null; if (!G) { G = new Float32Array(SIZE); from = new Uint8Array(SIZE); shut = new Uint8Array(SIZE); } G.fill(1e9); shut.fill(0); hn = 0;
   let a = gate(ax, az, wheels, 3, false), b = gate(bx, bz, wheels, 2, true); if (a < 0) a = door(cell(ax, az), wheels, 3); if (b < 0) b = door(cell(bx, bz), wheels, wheels ? 14 : 4); const bu = b % W, bv = floor(b / W), guess = (i) => hypot(i % W - bu, floor(i / W) - bv) * C; let best = a, bh = guess(a), n = 0, over = false, line = null; G[a] = 0; from[a] = 255; push(bh, a); const T = { ax, az, bx, bz, wheels, path: null, done: false, n: 0, live: true }; now = T;
   T.run = (ms) => {

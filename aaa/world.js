@@ -1,5 +1,5 @@
 // The town built in Blender (blender/city.py): 148 000 facade bays, roofs, walls, landmarks, signs, poles and wires, on the real map.
-import { THREE, U, TOUCH, RICH, asset, bin, json, undelta, unpackMesh, tex2D, texRaw, texArray, pixels, lit, townAO, toView, ruinAt, ruins, sink, skyTex, sunTex, roadTex, coverTex, lampTex, mapUV, LM, light } from './core.js';
+import { THREE, U, TOUCH, RICH, asset, bin, json, undelta, unpackMesh, tex2D, texRaw, texArray, pixels, lit, townAO, toView, ruinAt, ruins, sink, skyTex, sunTex, roadTex, coverTex, lampTex, mapUV, LM, light, METRO, WIN, farTex, outTex, beyond } from './core.js';
 import { AK, AZ, PD, SC, WK } from './places.js';
 import { maidan, WIND, BLOW } from './dust.js';
 import { Fn, vec2, vec3, vec4, float, attribute, texture, uv, uniformArray, uniform, varying, mix, smoothstep, clamp, max, min, abs, dot, pow, sin, cos, exp, fract, floor, normalize, length, step, distance, mod, fwidth, select, round, time,
@@ -16,11 +16,12 @@ export async function loadTextures(progress = () => {}) {
   const jobs = [
     texArray(LS.name.map((_, i) => asset(`tex/${n2(i)}_a.webp`)), S, { srgb: true, aniso: an }), texArray(LS.name.map((_, i) => asset(`tex/${n2(i)}_n.webp`)), 512, { aniso: 2 }),
     texRaw(asset('tex/kit_a.webp'), { srgb: true, aniso: RICH ? 8 : 4 }), texRaw(asset('tex/kit_n.webp'), { aniso: 2, ...(RICH ? {} : { w: 2048, h: 1024 }) }), tex2D(asset('tex/kit_m.webp'), { cap: RICH ? 0 : 1024 }),
-    tex2D(asset('world/ground.webp'), { cap: RICH ? 0 : 2048, aniso: 4 }), tex2D(asset('world/cover.webp'), { cap: RICH ? 0 : 1024 }),
+    METRO ? Promise.resolve(roadTex.value) : tex2D(asset('world/ground.webp'), { cap: RICH ? 0 : 2048, aniso: 4 }), METRO ? Promise.resolve(coverTex.value) : tex2D(asset('world/cover.webp'), { cap: RICH ? 0 : 1024 }),
     tex2D(asset('tex/signs_game.webp'), { srgb: true, aniso: 6, cap: RICH ? 0 : 1024 }), tex2D(asset('tex/signs_shop.webp'), { srgb: true, aniso: 6, cap: RICH ? 0 : 1024 }),
-    pixels(asset('world/sky.webp'), 2048, 2048),
+    METRO ? Promise.resolve(null) : pixels(asset('world/sky.webp'), 2048, 2048),
   ].map((p) => p.then((v) => (progress(1 / 10), v)));
   const [a, n, ka, kn, km, road, cover, sg, ss, sk] = await Promise.all(jobs); ARR = a; ARN = n; KA = ka; KN = kn; KM = km; roadTex.value = road; coverTex.value = cover;
+  if (METRO) return { signs: [sg, ss] };      // (these four come with the squares: metro.js)
   // four heights of sky visibility, side by side in the file, into the four channels of one texture
   const N = 1024, d = new Uint8Array(N * N * 4), s = sk.data; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const o = (y * N + x) * 4, at = (ox, oy) => s[((y + oy * N) * 2048 + x + ox * N) * 4]; d[o] = at(0, 0); d[o + 1] = at(1, 0); d[o + 2] = at(0, 1); d[o + 3] = at(1, 1); }
   const t = new THREE.DataTexture(d, N, N); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; skyTex.value = t;
@@ -69,13 +70,15 @@ let PAINTS_U;
 function buildFacades(scene, b, man, kitB, kitM, skin) {
   PAINTS_U = uniformArray(PAINTS.map((c) => new THREE.Vector3(...new THREE.Color(c).toArray())), 'vec3');
   const B = man.bays, n = B.n, a0 = undelta(new Int16Array(b, B.a0, n * 4), 4), a1 = undelta(new Uint8Array(b, B.a1, n * 4), 4), a2 = undelta(new Uint8Array(b, B.a2, n * 4), 4), T = man.tile, group = new THREE.Group(); group.name = 'facades';
-  const far = skin((f) => facadeMaterial(false, f), (k) => { for (const t of tiles) t.m.material = k; }), quad = { p: new THREE.BufferAttribute(new Float32Array([-1.6, 0, 0, 1.6, 0, 0, 1.6, 3.2, 0, -1.6, 3.2, 0]), 3), n: new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]), 3), u: new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2), i: new THREE.BufferAttribute(new Uint16Array([0, 1, 2, 0, 2, 3]), 1) };
-  const tiles = B.tiles.map(([tx, tz, s, c, h]) => {
-    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', quad.p); g.setAttribute('normal', quad.n); g.setAttribute('uv', quad.u); g.setIndex(quad.i); g.instanceCount = c;
+  let now = null; const far = skin((f) => facadeMaterial(false, f), (k) => { now = k; for (const t of tiles) t.m.material = k; }), quad = { p: new THREE.BufferAttribute(new Float32Array([-1.6, 0, 0, 1.6, 0, 0, 1.6, 3.2, 0, -1.6, 3.2, 0]), 3), n: new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]), 3), u: new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2), i: new THREE.BufferAttribute(new Uint16Array([0, 1, 2, 0, 2, 3]), 1) };
+  const lay = ([tx, tz, s, c, h], [a0, a1, a2], q = quad) => {
+    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', q.p); g.setAttribute('normal', q.n); g.setAttribute('uv', q.u); g.setIndex(q.i); g.instanceCount = c;
     g.setAttribute('a0', new THREE.InstancedBufferAttribute(a0.slice(s * 4, (s + c) * 4), 4, true)); g.setAttribute('a1', new THREE.InstancedBufferAttribute(a1.slice(s * 4, (s + c) * 4), 4, true)); g.setAttribute('a2', new THREE.InstancedBufferAttribute(a2.slice(s * 4, (s + c) * 4), 4, true));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, h / 2, 0), Math.hypot(T / 2, T / 2) + h / 2 + 3); g.boundingBox = new THREE.Box3(new THREE.Vector3(-T / 2 - 4, 0, -T / 2 - 4), new THREE.Vector3(T / 2 + 4, h, T / 2 + 4));
-    const m = new THREE.Mesh(g, far); m.position.set((tx + 0.5) * T, 0, (tz + 0.5) * T); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix(); group.add(m); return { tx, tz, s, c, m, x: m.position.x, z: m.position.z };
-  });
+    const m = new THREE.Mesh(g, now || far); m.position.set((tx + 0.5) * T, 0, (tz + 0.5) * T); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix(); group.add(m); return { tx, tz, s, c, m, x: m.position.x, z: m.position.z };
+  }, tiles = B.tiles.map((t) => lay(t, [a0, a1, a2]));
+  // (squares of the whole town, app only: they bring their own bays)
+  const join = (t, A) => { const q = { p: quad.p.clone(), n: quad.n.clone(), u: quad.u.clone(), i: quad.i.clone() }, o = lay(t, A, q); o.A = A; tiles.push(o); lx = 1e9; return o; }, leave = (o) => { const i = tiles.indexOf(o); if (i >= 0) tiles.splice(i, 1); group.remove(o.m); o.m.geometry.dispose(); };
   // the modelled panels: one instanced mesh per kind, refilled with the bays around the camera
   const mat = skin((f) => { const k = facadeMaterial(true, f); k.side = THREE.DoubleSide; return k; }, (k) => { for (const q of kinds) q.m.material = k; }); const CAP = 700, nearG = new THREE.Group(); nearG.matrixAutoUpdate = false;
   const kinds = kitM.names.map((name) => {
@@ -83,20 +86,20 @@ function buildFacades(scene, b, man, kitB, kitM, skin) {
     const A = [new THREE.InstancedBufferAttribute(new Int16Array(cap * 4), 4, true), new THREE.InstancedBufferAttribute(new Uint8Array(cap * 4), 4, true), new THREE.InstancedBufferAttribute(new Uint8Array(cap * 4), 4, true)]; A.forEach((a, i) => { a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('a' + i, a); });
     g.instanceCount = 0; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 400); const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.visible = false; group.add(m); return { m, g, A, cap, n: 0 };
   });
-  scene.add(group); let lx = 1e9, lz = 1e9, lr = 0;
+  scene.add(group); let lx = 1e9, lz = 1e9, lr = 0; const own = [a0, a1, a2];
   function update(x, z, R) {
     if (Math.hypot(x - lx, z - lz) < 5 && R === lr) return; lx = x; lz = z; lr = R; const ox = Math.round(x / 32) * 32, oz = Math.round(z / 32) * 32; for (const k of kinds) k.n = 0; let full = false;
     for (const t of tiles) {
-      if (Math.abs(t.x - x) > T / 2 + R || Math.abs(t.z - z) > T / 2 + R) continue; const dx = (t.x - ox) * 200, dz = (t.z - oz) * 200;
+      if (Math.abs(t.x - x) > T / 2 + R || Math.abs(t.z - z) > T / 2 + R) continue; const dx = (t.x - ox) * 200, dz = (t.z - oz) * 200, [b0, b1, b2] = t.A || own;
       for (let i = t.s, e = t.s + t.c; i < e; i++) {
-        const o = i * 4, px = a0[o] / 200 + t.x - x, pz = a0[o + 2] / 200 + t.z - z; if (px * px + pz * pz >= R * R) continue; const k = kinds[a1[o + 2]]; if (k.n >= k.cap) { full = true; continue; } const q = k.n++ * 4;
-        k.A[0].array[q] = a0[o] + dx; k.A[0].array[q + 1] = a0[o + 1]; k.A[0].array[q + 2] = a0[o + 2] + dz; k.A[0].array[q + 3] = a0[o + 3]; for (let j = 0; j < 4; j++) { k.A[1].array[q + j] = a1[o + j]; k.A[2].array[q + j] = a2[o + j]; }
+        const o = i * 4, px = b0[o] / 200 + t.x - x, pz = b0[o + 2] / 200 + t.z - z; if (px * px + pz * pz >= R * R) continue; const k = kinds[b1[o + 2]]; if (k.n >= k.cap) { full = true; continue; } const q = k.n++ * 4;
+        k.A[0].array[q] = b0[o] + dx; k.A[0].array[q + 1] = b0[o + 1]; k.A[0].array[q + 2] = b0[o + 2] + dz; k.A[0].array[q + 3] = b0[o + 3]; for (let j = 0; j < 4; j++) { k.A[1].array[q + j] = b1[o + j]; k.A[2].array[q + j] = b2[o + j]; }
       }
     }
     for (const k of kinds) { k.g.instanceCount = k.n; k.m.visible = k.n > 0; k.m.position.set(ox, 0, oz); k.m.updateMatrix(); k.m.matrixWorldNeedsUpdate = true; if (k.n) for (const a of k.A) { a.clearUpdateRanges(); a.addUpdateRange(0, k.n * 4); a.needsUpdate = true; } }
     U.lod.value.set(x, 0, z); U.lodR.value = R; return full;
   }
-  return { group, tiles, kinds, update, data: { a0, a1, B, T, names: kitM.names } };
+  return { group, tiles, kinds, update, join, leave, data: { a0, a1, B, T, names: kitM.names } };
 }
 
 // ------------------------------------------------------------------ everything else that stands still
@@ -135,7 +138,7 @@ function buildStatic(scene, b, man) {
   // railings: thin bars drawn by the shader, so that they stay clean at any distance
   const rm = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, transparent: true, metalness: 0.5, roughness: 0.5 }), q = attribute('uv', 'vec2').mul(32767 / 256), fw = max(fwidth(q.x), 0.0005), bar = abs(fract(q.x.div(0.13)).sub(0.5)).mul(0.13), up = fwidth(q.y), hh = attribute('mat', 'vec4');
   const v = smoothstep(fw.add(0.011), float(0.011).sub(fw), bar), hz = (y) => smoothstep(up.add(0.018), float(0.018).sub(up), abs(q.y.sub(y))), far = smoothstep(0.03, 0.09, fw); rm.colorNode = sRGB2(attribute('color', 'vec4').rgb).mul(1.1); rm.opacityNode = max(mix(v, float(0.2), far), max(hz(0.07), hz(0.62))); lit(rm); const rails = new THREE.Mesh(geoOf(b, man.rails), rm); rails.receiveShadow = true; rails.castShadow = false; rails.renderOrder = 2; group.add(rails);
-  scene.add(group); return { group, tiles, mat, flat };
+  scene.add(group); return { group, tiles, mat, flat, paint: pm, bars: rm };
 }
 
 // ------------------------------------------------------------------ the ground: one plane, surfaces mixed from the maps of roads and cover
@@ -153,13 +156,21 @@ function groundMaterial(fine) {
   if (fine) { const lf = S(21, 1.7), lk = smoothstep(0.42, 0.75, shade.mul(1.5).add(mid.sub(1).mul(0.5)).add(lf.r.sub(0.15))).mul(0.85); land = mix(land, lf.rgb.mul(vec3(1.5, 1.7, 1.5)), lk); const wd = S(22, 2.6, turn), wk = smoothstep(0.25, 0.9, cv.b.mul(float(1).sub(cv.b)).mul(4)).mul(smoothstep(0.85, 1.2, mid)).mul(smoothstep(0.0, 0.05, wd.g.sub(wd.r))); land = mix(land, wd.rgb.mul(1.35), wk.mul(0.3)); }
   // Postal Ground: bare earth trodden hard and pale by feet and bats, darker where it lies loose towards the edge, small stones, and dust running over it with the wind
   const inside = maidan(p), bare = smoothstep(-1.2, 1.2, inside.add(mid.sub(1).mul(1.6))), hard = smoothstep(2, 22, inside.add(big.sub(1).mul(16))), pack = dirt.rgb.div(vec3(0.21, 0.155, 0.105)).clamp(0.45, 1.5); { const trod = mix(vec3(0.185, 0.130, 0.086), vec3(0.305, 0.232, 0.165), hard.mul(clamp(mid.mul(0.8), 0.45, 1))).mul(mix(pack, vec3(1), hard.mul(0.42).add(0.12))), grit = mix(trod, stones.mul(0.92), smoothstep(1.02, 1.35, mid.add(big.sub(1).mul(0.4))).mul(0.55)), a = p.sub(vec2(...BLOW).mul(WIND.t.mul(2.6))), veil = smoothstep(0.50, 0.86, S(1, 11, vec2(a.x.mul(BLOW[0]).add(a.y.mul(BLOW[1])).mul(0.34), a.y.mul(BLOW[0]).sub(a.x.mul(BLOW[1])))).r).mul(S(1, 3.1, a.mul(vec2(0.6, 1))).r.mul(1.4)).mul(WIND.gust).mul(WIND.on).mul(0.55); land = mix(land, mix(grit, vec3(0.43, 0.335, 0.235), fine ? veil : float(0)), bare); }
-  const conc = S(5, 3.1).rgb.div(0.455).mul(vec3(0.42, 0.385, 0.33)).mul(clamp(big, 0.6, 1.15)).mul(clamp(mid, 0.55, 1.1)), paved = smoothstep(0.35, 0.75, cv.g.add(mid.sub(1).mul(0.35))), ground = mix(land, conc, paved.mul(0.9)), out = smoothstep(820, 1000, length(p.sub(vec2(-147, -146)))), field = mix(ground, mix(soil, grass.rgb.mul(vec3(0.95, 0.85, 0.5)), 0.4), out.mul(0.8));
-  const isRoad = road.mul(float(1).sub(out)), col = mix(field, mix(tar, soil.mul(0.86), dusty), isRoad), pud = smoothstep(0.86, 0.74, big.mul(0.55).add(mid.mul(0.35)).add(dirt.r.mul(0.25))).mul(U.wet), damp = U.wet.mul(0.42);
+  const conc = S(5, 3.1).rgb.div(0.455).mul(vec3(0.42, 0.385, 0.33)).mul(clamp(big, 0.6, 1.15)).mul(clamp(mid, 0.55, 1.1)), paved = smoothstep(0.35, 0.75, cv.g.add(mid.sub(1).mul(0.35))), ground = mix(land, conc, paved.mul(0.9)), out = METRO ? cv.a : smoothstep(820, 1000, length(p.sub(vec2(-147, -146)))), field = mix(ground, mix(soil, grass.rgb.mul(vec3(0.95, 0.85, 0.5)), 0.4), out.mul(0.8));
+  
+  // the whole town (app only): fields take the colour the satellite saw, with their crop in rows; past the end of the window everything does
+  let over = field, isRoad = road.mul(float(1).sub(out)), end = float(0); if (METRO) {
+    const [a, b, c, d] = WIN.ext, u = vec2(p.x.sub(a).div(b - a), p.y.sub(c).div(d - c)), q = vec2(p.x.add(7168).div(16384), p.y.add(8192).div(16384)), inn = smoothstep(0, 0.004, min(min(u.x, u.y), min(float(1).sub(u.x), float(1).sub(u.y)))), seen = mix(outTex.sample(q).rgb, farTex.sample(u).rgb, inn), all = seen.mul(seen).mul(0.5); end = beyond(wp);
+    const plot = floor(p.div(vec2(118, 84)).add(vec2(floor(p.y.div(84)).mul(0.37), 0))), h = fract(sin(dot(plot, vec2(12.9898, 78.233))).mul(43758.5453)), an = h.mul(3.1416), rowU = p.x.mul(cos(an)).add(p.y.mul(sin(an))).div(0.92), wide = fwidth(rowU), row = abs(fract(rowU).sub(0.5)).mul(2), lush = smoothstep(0.02, 0.10, all.g.sub(all.r.mul(0.82))), stalk = smoothstep(0.62, 0.86, row.add(dirt.r.sub(0.4).mul(0.9))).mul(smoothstep(0.6, 0.2, wide)).mul(lush.mul(0.6).add(0.3));
+    const tilth = mix(all.mul(dirt.r.div(0.42).clamp(0.4, 1.5)).mul(row.mul(-0.16).add(1.08)), mix(vec3(0.20, 0.155, 0.075), vec3(0.075, 0.115, 0.034), lush).mul(mid.clamp(0.6, 1.2)), stalk); over = mix(ground, tilth, out.mul(0.92)); isRoad = road; over = mix(over, all, end);
+  }
+  const col = mix(over, mix(tar, soil.mul(0.86), dusty), METRO ? isRoad.mul(float(1).sub(end)) : isRoad), pud = smoothstep(0.86, 0.74, big.mul(0.55).add(mid.mul(0.35)).add(dirt.r.mul(0.25))).mul(U.wet), damp = U.wet.mul(0.42);
   m.colorNode = col.mul(float(1).sub(damp)).mul(float(1).sub(pud.mul(0.35))).mul(mix(float(1), float(0.72), cv.b.mul(cv.b)));
   const na = fine ? mix(Nn(11, 3.1), Nn(23, 6.3, turn), 0.45) : Nn(11, 3.1), nd = fine ? mix(Nn(9, 4.2), Nn(19, 3.2, turn), 0.55) : Nn(9, 4.2), nn = mix(nd.rg, na.rg, isRoad).mul(2).sub(1).mul(float(1).sub(pud)).mul(mix(float(1.25), float(0.8).sub(track.mul(0.3)), isRoad)); m.normalNode = toView(normalize(vec3(nn.x, 1, nn.y)));
   m.roughnessNode = mix(mix(mix(nd.b, na.b.mul(0.84).sub(track.mul(0.16)).sub(oil.mul(0.14)).add(dusty.mul(0.2)), isRoad), float(0.34), damp.mul(1.6).mul(isRoad.mul(0.6).add(0.4))), float(0.03), pud).clamp(0.03, 1); m.metalness = 0; lit(m, null, vec3(0, 1, 0), false, true); m.aoNode = m.aoNode.mul(mix(float(1), float(0.6), cv.b.mul(cv.b))); return m;
 }
 function buildGround(scene, skin) {
+  if (METRO) return wideGround(scene, skin);
   // (in tiles of 25 m where one walks: on one sheet 5 km wide the depth is too coarse close to the camera, and the ground stood in front of tyres and shoes)
   const g = new THREE.PlaneGeometry(2, 2, 60, 60).rotateX(-PI / 2); { const P = g.attributes.position, far = (t) => { const a = Math.abs(t) * 30; return Math.sign(t) * (a <= 24 ? a * 25 : 600 + (a - 24) / 6 * (0.2 + 0.8 * ((a - 24) / 6) ** 2) * 2000); }; for (let i = 0; i < P.count; i++) P.setXYZ(i, far(P.getX(i)), 0, far(P.getZ(i))); g.computeBoundingSphere(); }
   g.translate(-147, 0.02, -146); const m = skin(groundMaterial, (k) => { o.material = k; });
@@ -173,6 +184,11 @@ function buildGround(scene, skin) {
 
 // ------------------------------------------------------------------ signs, poles and wires: they can be knocked down, so they are plain triangle soups (see showcase/breakables.js)
 // one soup for the whole town, drawn in pieces: the pieces share its data (what is knocked down changes in all of them), and those out of sight cost nothing
+// (the app: a sheet that travels with the player, in tiles of 25 m close by; the hills on the horizon are drawn by metro.js)
+function wideGround(scene, skin) {
+  const g = new THREE.PlaneGeometry(2, 2, 72, 72).rotateX(-PI / 2), P = g.attributes.position, far = (t) => { const a = Math.abs(t) * 36; return Math.sign(t) * (a <= 24 ? a * 25 : 600 + ((a - 24) / 12) ** 1.7 * 2900); }; for (let i = 0; i < P.count; i++) P.setXYZ(i, far(P.getX(i)), 0, far(P.getZ(i))); g.computeBoundingSphere(); g.translate(0, 0.02, 0); let o; const m = skin(groundMaterial, (k) => { o.material = k; });
+  o = new THREE.Mesh(g, m); o.receiveShadow = true; o.name = 'ground'; o.renderOrder = 0; o.frustumCulled = false; scene.add(o); return o;
+}
 function pieces(scene, o, step) {
   const g = o.geometry, p = g.attributes.position.array, n = g.attributes.position.count; o.visible = false;
   for (let s = 0; s < n; s += step) {
@@ -189,7 +205,7 @@ function buildBreakables(scene, b, man, signs) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nr, 3)); g.setAttribute('uv', new THREE.BufferAttribute(u, 2)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(-147, 0, -146), 1400);
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.66 }), face = step(-0.5, uv().x), T = texture(signs[w], uv()), dirt = texture(ARR, vec2(positionWorld.x.add(positionWorld.z), positionWorld.y).mul(0.21)).depth(int(1)).r.div(0.53), k = varying(float(0), 'vS'); m.positionNode = Fn(() => { const v = positionLocal.toVar(), r = ruinAt(v); k.assign(r); return vec3(v.x, sink(v.y, r, v), v.z); })();
     m.colorNode = mix(mix(vec3(0.045), T.rgb.mul(clamp(dirt, 0.62, 1.08)), face), vec3(0.03), k.mul(0.85)); m.emissiveNode = T.rgb.mul(face).mul(U.night).mul(U.mains).mul(1.35).mul(float(1).sub(k)); lit(m); const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.receiveShadow = true; o.castShadow = false; o.name = nm; scene.add(o);
-    for (const [x, z, y, y1, wd, s, e] of S.list) { const tris = []; for (let t = s; t < e; t += 3) tris.push(t); out.push({ kind: 'sign', x, z, y, y1, w: wd, parts: [{ mesh: o, tris }] }); }
+    (out.boards ||= []).push(m); for (const [x, z, y, y1, wd, s, e] of S.list) { const tris = []; for (let t = s; t < e; t += 3) tris.push(t); out.push({ kind: 'sign', x, z, y, y1, w: wd, parts: [{ mesh: o, tris }] }); }
   });
   // poles from three modelled patterns, wires strung between them
   const S = man.poleT, n = S.n, P = new Float32Array(b, S.pos, n * 3), N8 = new Int8Array(b, S.nrm, n * 4), C = new Uint8Array(b, S.col, n * 4), Mt = new Uint8Array(b, S.mat, n * 4), len = man.poles.reduce((a, q) => a + S.r[q[4]][1] - S.r[q[4]][0], 0), W = [[-0.68, 7.92, 0.5], [0.68, 7.92, 0.58], [0.42, 7.33, 0.66], [-0.42, 7.33, 0.55], [0.05, 6.3, 0.9], [-0.1, 5.95, 1.05]], SEG = 7, per = SEG * 3 * 6, tot = len + man.spans.length * W.length * per;
@@ -197,8 +213,8 @@ function buildBreakables(scene, b, man, signs) {
   for (const [x, z, side, th, k] of man.poles) { const s0 = v, a = th + (side < 0 ? PI : 0), cs = Math.cos(a), sn = Math.sin(a); for (let i = S.r[k][0]; i < S.r[k][1]; i++) { const X = P[i * 3], Y = P[i * 3 + 1], Z = P[i * 3 + 2], a2 = N8[i * 4] / 127, d = N8[i * 4 + 2] / 127; add(x + X * cs + Z * sn, Y, z - X * sn + Z * cs, a2 * cs + d * sn, N8[i * 4 + 1] / 127, d * cs - a2 * sn, lin(C[i * 4]), lin(C[i * 4 + 1]), lin(C[i * 4 + 2]), Mt[i * 4 + 3] > 0 ? -5 : 0); } poles.push([s0, v]); }
   const spans = man.spans.map(([ia, ib]) => { const s0 = v, A = man.poles[ia], B = man.poles[ib]; for (const [off, y, sag] of W) { const at = (t) => [(A[0] + Math.cos(A[3]) * off) * (1 - t) + (B[0] + Math.cos(B[3]) * off) * t, y - 2 * sag * t * (1 - t) * 1.6, (A[1] - Math.sin(A[3]) * off) * (1 - t) + (B[1] - Math.sin(B[3]) * off) * t], r = y > 6.5 ? 0.012 : 0.024; for (let k = 0; k < SEG; k++) { const a = at(k / SEG), q = at((k + 1) / SEG), dx = q[0] - a[0], dz = q[2] - a[2], L = Math.hypot(dx, dz) || 1, ux = -dz / L, uz = dx / L; for (let j = 0; j < 3; j++) { const f = (w2) => { const an = w2 / 3 * 6.283; return [ux * Math.cos(an), Math.sin(an), uz * Math.cos(an)]; }, n0 = f(j), n1 = f(j + 1), pt = (o, m2) => [o[0] + m2[0] * r, o[1] + m2[1] * r, o[2] + m2[2] * r, ...m2, 0.012, 0.011, 0.01, 0, 1]; for (const [o, m2] of [[a, n0], [q, n0], [q, n1], [a, n0], [q, n1], [a, n1]]) add(...pt(o, m2)); } } } return { a: ia, b: ib, s: s0, e: v }; });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nr, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setAttribute('uv', new THREE.BufferAttribute(u, 2)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(-147, 0, -146), 1400);
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.72, metalness: 0.05, side: THREE.DoubleSide }), vc = attribute('color', 'vec3'), lamp = step(uv().x, -1); m.positionNode = positionLocal.add(attribute('normal', 'vec3').mul(uv().y).mul(max(distance(positionLocal, cameraPosition).mul(0.0011).sub(0.012), 0))); m.colorNode = vc.mul(mix(float(0.72), float(1.05), texture(ARR, vec2(positionWorld.x.add(positionWorld.z).mul(0.8), positionWorld.y.mul(0.3))).depth(int(2)).r.div(0.6))); m.emissiveNode = vec3(1, 0.74, 0.42).mul(lamp).mul(U.night).mul(U.mains).mul(14); lit(m); const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.castShadow = o.receiveShadow = true; o.name = 'poles'; scene.add(o); pieces(scene, o, 30000);
-  const T = ([s, e]) => { const a = []; for (let t = s; t < e; t += 3) a.push(t); return a; }; man.poles.forEach((q, i) => out.push({ kind: 'pole', x: q[0], z: q[1], y: 0, parts: [{ mesh: o, tris: T(poles[i]) }], wires: spans.map((s, k) => [s, k]).filter(([s]) => s.a === i || s.b === i).map(([s, k]) => ({ mesh: o, tris: T([s.s, s.e]), span: k })) }));
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.72, metalness: 0.05, side: THREE.DoubleSide }), vc = attribute('color', 'vec3'), lamp = step(uv().x, -1); m.positionNode = positionLocal.add(attribute('normal', 'vec3').mul(uv().y).mul(max(distance(positionLocal, cameraPosition).mul(0.0011).sub(0.012), 0))); if (METRO) m.castShadowPositionNode = positionLocal; m.colorNode = vc.mul(mix(float(0.72), float(1.05), texture(ARR, vec2(positionWorld.x.add(positionWorld.z).mul(0.8), positionWorld.y.mul(0.3))).depth(int(2)).r.div(0.6))); m.emissiveNode = vec3(1, 0.74, 0.42).mul(lamp).mul(U.night).mul(U.mains).mul(14); lit(m); const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.castShadow = o.receiveShadow = true; o.name = 'poles'; scene.add(o); pieces(scene, o, 30000);
+  out.poles = m; const T = ([s, e]) => { const a = []; for (let t = s; t < e; t += 3) a.push(t); return a; }; man.poles.forEach((q, i) => out.push({ kind: 'pole', x: q[0], z: q[1], y: 0, parts: [{ mesh: o, tris: T(poles[i]) }], wires: spans.map((s, k) => [s, k]).filter(([s]) => s.a === i || s.b === i).map(([s, k]) => ({ mesh: o, tris: T([s.s, s.e]), span: k })) }));
   return out;
 }
 
@@ -214,22 +230,22 @@ function buildRoofs(scene, man) {
 function paintLamps(man, b) {
   const N = 1024, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), k = N / LM.size; g.fillStyle = '#000'; g.fillRect(0, 0, N, N); g.globalCompositeOperation = 'lighter';
   const spot = (x, z, r, col, a) => { const u = (x - LM.x0) * k, v = (z - LM.z0) * k, q = g.createRadialGradient(u, v, 0, u, v, r * k); q.addColorStop(0, `rgba(${col},${a})`); q.addColorStop(0.35, `rgba(${col},${a * 0.62})`); q.addColorStop(0.7, `rgba(${col},${a * 0.2})`); q.addColorStop(1, `rgba(${col},0)`); g.fillStyle = q; g.fillRect(u - r * k, v - r * k, 2 * r * k, 2 * r * k); };
-  for (const [x, z, side, th] of man.poles) { const a = th + (side < 0 ? PI : 0); spot(x - 1.65 * Math.cos(a), z + 1.65 * Math.sin(a), 21, '255,196,120', 0.85); }
+  if (!METRO) for (const [x, z, side, th] of man.poles) { const a = th + (side < 0 ? PI : 0); spot(x - 1.65 * Math.cos(a), z + 1.65 * Math.sin(a), 21, '255,196,120', 0.85); }
   const B = man.bays, a0 = new Int16Array(b, B.a0, B.n * 4), a1 = new Uint8Array(b, B.a1, B.n * 4), T = man.tile;      // (deltas already undone by the facades)
-  for (const [tx, tz, s, n] of B.tiles) for (let i = s; i < s + n; i++) { const p = a1[i * 4 + 2]; if (p < 18 || p > 26) continue; const yaw = a0[i * 4 + 3] / 32767 * PI; spot(a0[i * 4] / 200 + (tx + 0.5) * T + Math.sin(yaw) * 1.6, a0[i * 4 + 2] / 200 + (tz + 0.5) * T + Math.cos(yaw) * 1.6, 6.5, i % 3 ? '255,206,150' : '215,232,255', 0.42); }
+  if (!METRO) for (const [tx, tz, s, n] of B.tiles) for (let i = s; i < s + n; i++) { const p = a1[i * 4 + 2]; if (p < 18 || p > 26) continue; const yaw = a0[i * 4 + 3] / 32767 * PI; spot(a0[i * 4] / 200 + (tx + 0.5) * T + Math.sin(yaw) * 1.6, a0[i * 4 + 2] / 200 + (tz + 0.5) * T + Math.cos(yaw) * 1.6, 6.5, i % 3 ? '255,206,150' : '215,232,255', 0.42); }
   // the lights of the festival, of the stalls and the masts on Azad Maidan, the akhada, the modeller's yard, the school gate
   const at = (f, x, z, r, col, q) => spot(...f.at(x, z), r, col, q), W1 = '255,190,112', W2 = '255,214,160', CO = '205,226,255';
   for (const [z, r, q] of [[-3, 8, 1], [0.5, 9, 1], [4.5, 8, 0.9], [9, 12, 0.7], [15, 11, 0.45]]) at(PD, 0, z, r, W1, q); at(PD, -4, 6.5, 7, '255,120,150', 0.5); at(PD, 4, 6.5, 7, '140,170,255', 0.5);
   at(AZ, 4, 31.5, 7, W2, 0.95); at(AZ, 4, 35, 9, W1, 0.85); at(AZ, -0.6, 33, 6, W1, 0.7); at(AZ, 0, 1, 14, W1, 0.75); for (const x of [-30, 30]) for (const z of [-23, 23]) at(AZ, x, z, 25, CO, 0.6); at(AK, 0, 0, 9, W2, 0.8); at(WK, 0, -0.5, 8, W2, 0.85); at(SC, 43, -1.5, 9, W2, 0.7); at(SC, 7, -7, 14, CO, 0.4);
-  const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.needsUpdate = true; lampTex.value = t;
+  if (METRO) return c; const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.needsUpdate = true; lampTex.value = t;
 }
 
 export async function buildWorld(scene, progress = () => {}, fine = true) {
   // the big surfaces come in two finishes; the light one is for phones that need the time
   const swaps = [], skin = (make, put) => { const k = {}, get = (f) => k[f] || (k[f] = make(f)); swaps.push((f) => put(get(f))); return get(fine); };
   const [{ signs }, b, man, kb, km] = await Promise.all([loadTextures((v) => progress(v * 0.5)), bin(asset('world/city.bin.gz')).then((v) => (progress(0.3), v)), json(asset('world/city.json')), bin(asset('models/kit.bin')), json(asset('models/kit.json'))]);
-  const facades = buildFacades(scene, b, man, kb, km, skin), stat = buildStatic(scene, b, man), ground = buildGround(scene, skin), breakables = buildBreakables(scene, b, man, signs), roofs = buildRoofs(scene, man); paintLamps(man, b); progress(0.2);
-  return { man, facades, stat, ground, breakables, bush: man.bush, finish(f) { if (f !== fine) { fine = f; for (const s of swaps) s(f); } },
+  const facades = buildFacades(scene, b, man, kb, km, skin), stat = buildStatic(scene, b, man), ground = buildGround(scene, skin), breakables = buildBreakables(scene, b, man, signs), roofs = buildRoofs(scene, man), lamps = paintLamps(man, b); progress(0.2);
+  return { man, b, lamps, facades, stat, ground, breakables, bush: man.bush, finish(f) { if (f !== fine) { fine = f; for (const s of swaps) s(f); } },
     // once per frame: which bays are modelled panels, which far details are left out
     update(x, z, { R = 70, detail = 330, view = 1500 } = {}) { facades.update(x, z, R); roofs(x, z, Math.min(detail, 300)); for (const t of stat.tiles) t.o.visible = Math.hypot(t.x - x, t.z - z) < (t.det ? detail : view) + 90; for (const t of facades.tiles) t.m.visible = Math.hypot(t.x - x, t.z - z) < view + 90; } };
 }

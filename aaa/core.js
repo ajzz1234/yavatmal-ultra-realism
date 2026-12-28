@@ -12,6 +12,8 @@ export const Q = new URLSearchParams(location.search);
 export const APP = window.YtlApp || null;
 export const tune = async (url) => { if (!APP) return url; const r = await fetch(url); return URL.createObjectURL(await r.blob()); };
 if (APP) { const cut = () => { try { const e = APP.edges().split(','); ['l', 't', 'r', 'b'].forEach((k, i) => document.documentElement.style.setProperty('--cut-' + k, (+e[i] || 0) + 'px')); } catch (x) { /* an older shell */ } }; cut(); addEventListener('resize', () => { cut(); setTimeout(cut, 400); }); document.documentElement.classList.add('app'); }
+// the app also carries the whole town, square by square (blender/metro_*.py, metro.js). The browser has the middle of it, as always
+export const METRO = !!APP && Q.get('metro') !== '0' && !location.pathname.includes('/survival/');
 export const TOUCH = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 // Phones with memory to spare get the same pictures as computers (RICH). Should one take the graphics memory back all the same, or close the page in the middle of a game, the next start has
 // the smaller copies: LIGHT says since when, OPEN stands while a game is on the screen and is taken down by every ordinary goodbye.
@@ -39,23 +41,29 @@ export const U = {
 // ---- the town's baked light (blender/light.py)
 export const LM = { size: 1792, x0: -1043, z0: -1042 };
 export const skyTex = texture(blank()), sunTex = texture(blank()), roadTex = texture(blank()), coverTex = texture(blank()), lampTex = texture(blank());
-export const mapUV = (p) => vec2(p.x.sub(LM.x0).div(LM.size), p.z.sub(LM.z0).div(LM.size));
+// In the app these maps are a window of 2 x 2 km that travels with the player: every square of 256 m has its place in it, eight of them side by side, and round again (metro.js)
+export const WIN = { size: 2048, at: uniform(new THREE.Vector2()), ext: [-4096, 6144, -4864, 4864] }, metro = { shade: null };
+export const mapUV = METRO ? (p) => vec2(p.x, p.z).div(WIN.size) : (p) => vec2(p.x.sub(LM.x0).div(LM.size), p.z.sub(LM.z0).div(LM.size));
+export const farTex = texture(blank()), outTex = texture(blank()), beyond = (p) => smoothstep(790, 880, max(abs(p.x.sub(WIN.at.x)), abs(p.z.sub(WIN.at.y))));      // the whole town from above; 1 where the window ends
 // share of the sky seen from p (four heights, in the texture's channels)
 export const skyVis = (p) => { const s = skyTex.sample(mapUV(p)), y = p.y; const a = mix(s.r, s.g, clamp(y.sub(0.6).div(3.4), 0, 1)), b = mix(a, s.b, clamp(y.sub(4).div(4), 0, 1)), c = mix(b, s.a, clamp(y.sub(8).div(5), 0, 1)); return mix(c, float(1), clamp(y.sub(13).div(8), 0, 1)); };
 export const townAO = (n = normalWorld, reach = 1.4) => { const v = skyVis(positionWorld.add(vec3(n.x, 0, n.z).mul(reach))); return mix(float(0.13), float(1), v.mul(v.mul(0.3).add(0.7))); };
 // light that has bounced off walls, earth and leaves, traced beforehand (blender/gi.py): how much and what colour, and where it comes from, at 1.4 and 8 m
 const mid = () => { const t = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); t.needsUpdate = true; return t; };
 export const giA = texture(blank()), giD = texture(mid());
+const four = () => { const t = new THREE.DataArrayTexture(new Uint8Array(16).fill(128), 1, 1, 4); t.needsUpdate = true; return t; }; export const giM = METRO ? texture(four()) : null;      // (in the app: colour and direction at 1.4 m, then at 8 m, one behind the other)
 export const bounced = (n = normalWorld, floor = false) => {
+  if (METRO) { const p = positionWorld.add(vec3(n.x, 0, n.z).mul(1.7)), m = mapUV(p), k = clamp(p.y.sub(1.4).div(6.6), 0, 1), at = (l) => (floor ? giM.sample(m).depth(int(l)).rgb : mix(giM.sample(m).depth(int(l)).rgb, giM.sample(m).depth(int(l + 2)).rgb, k)), c = at(0), d = at(1).mul(2).sub(1); return c.mul(c).mul(U.gi).mul(max(dot(d, n).mul(2).add(1), 0.12)).mul(exp(max(p.y.sub(8), 0).mul(-0.07))); }
   const p = positionWorld.add(vec3(n.x, 0, n.z).mul(1.7)), m = clamp(mapUV(p), 0.002, 0.998), a = vec2(m.x.mul(0.5), m.y), b = vec2(m.x.mul(0.5).add(0.5), m.y), k = clamp(p.y.sub(1.4).div(6.6), 0, 1);
   const at = (t) => (floor ? t.sample(a).rgb : mix(t.sample(a).rgb, t.sample(b).rgb, k)), c = at(giA), d = at(giD).mul(2).sub(1); return c.mul(c).mul(U.gi).mul(max(dot(d, n).mul(2).add(1), 0.12)).mul(exp(max(p.y.sub(8), 0).mul(-0.07)));
 };
 // the same maps for the program: how open the sky is at a place, and whether the sun reaches it (post.js sets the exposure with it)
 export const light = { sky: null, sun: null, n: 256, exp: 1, esky: 1, esun: 3 };
-export function probe(x, z, y = 1.2) { const n = light.n, i = Math.floor((x - LM.x0) / LM.size * n), j = Math.floor((z - LM.z0) / LM.size * n), o = j * n + i; if (i < 0 || j < 0 || i >= n || j >= n || !light.sky) return [1, 1]; const s = light.sky[o], h = light.sun ? light.sun[o] : 0; return [s, Math.min(1, Math.max(0, y - h + 0.9))]; }
+export function probe(x, z, y = 1.2) { if (METRO && light.sky) { const o = (Math.floor(z / 8) & 255) * 256 + (Math.floor(x / 8) & 255); return [light.sky[o] / 255, Math.min(1, Math.max(0, y - (light.sun ? light.sun[o] / 5 : 0) + 0.9))]; } const n = light.n, i = Math.floor((x - LM.x0) / LM.size * n), j = Math.floor((z - LM.z0) / LM.size * n), o = j * n + i; if (i < 0 || j < 0 || i >= n || j >= n || !light.sky) return [1, 1]; const s = light.sky[o], h = light.sun ? light.sun[o] : 0; return [s, Math.min(1, Math.max(0, y - h + 0.9))]; }
 // 1 in the sun, 0 below the shadow line of the buildings and trees between here and the sun
 export const bakedSun = (p) => { const h = sunTex.sample(mapUV(p)).r.mul(51.0); return smoothstep(-0.5, 0.7, p.y.sub(h).add(0.25)); };
 // close to the camera the real shadow map is used, beyond it the baked shadows
+const receivedFar = METRO && Fn(([sh]) => { const d = max(abs(positionWorld.x.sub(U.shC.x)), abs(positionWorld.z.sub(U.shC.z))), w = smoothstep(U.shR.mul(0.72), U.shR.mul(0.94), d); return mix(sh, vec3(max(bakedSun(positionWorld), beyond(positionWorld))), w); });
 const received = Fn(([sh]) => { const d = max(abs(positionWorld.x.sub(U.shC.x)), abs(positionWorld.z.sub(U.shC.z))), w = smoothstep(U.shR.mul(0.72), U.shR.mul(0.94), d); return mix(sh, vec3(bakedSun(positionWorld.add(vec3(normalWorld.x, 0, normalWorld.z).mul(0.9)))), w); });
 // after dark: the pools of light under the street lamps and in front of the shops (a map painted when the town loads), the headlights of the player's vehicle, and blasts
 export const nightLight = (n = normalWorld) => {
@@ -65,7 +73,7 @@ export const nightLight = (n = normalWorld) => {
   return pool.mul(U.mains).add(vec3(1, 0.93, 0.8).mul(beam)).mul(U.night).add(boom);
 };
 // (dense: things made of many small triangles, leaves above all, look the town's light up once per corner and not in every pixel)
-export function lit(m, ao = null, n, dense = false, floor = false) { const at = dense ? (x) => varying(x) : (x) => x, bo = at(bounced(n, floor)), sky = at(townAO(n)), e = diffuseColor.rgb.mul(at(nightLight(n)).add(ao ? bo.mul(ao) : bo)); m.emissiveNode = m.emissiveNode ? m.emissiveNode.add(e) : e; m.aoNode = ao ? sky.mul(ao) : sky; m.receivedShadowNode = received; return m; }
+export function lit(m, ao = null, n, dense = false, floor = false) { const at = dense ? (x) => varying(x) : (x) => x, wide = floor && METRO, bo = wide ? mix(bounced(n, floor), U.gi.mul(vec3(0.045, 0.036, 0.026)), beyond(positionWorld)) : at(bounced(n, floor)), sky = wide ? mix(townAO(n), float(0.9), beyond(positionWorld)) : at(townAO(n)), e = diffuseColor.rgb.mul(at(nightLight(n)).add(ao ? bo.mul(ao) : bo)); m.emissiveNode = m.emissiveNode ? m.emissiveNode.add(e) : e; m.aoNode = ao ? sky.mul(ao) : sky; m.receivedShadowNode = wide ? receivedFar : received; return m; }
 // models that come from other modules (cars, people, props) get the same town light
 const dressed = new WeakSet();
 // phones run out of memory long before they run out of speed: the maps that come inside vehicle files are halved there before they reach the GPU

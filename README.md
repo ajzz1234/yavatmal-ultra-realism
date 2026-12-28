@@ -55,6 +55,8 @@ Every task of the story says what to do, where and how: a short card with the pi
 ## Android app
 `android/` holds a small app shell that carries the whole game and plays without internet; only online survival rooms need it. `python3 android/build.py` packs it with the Android SDK tools (see the top of the file for the paths and the signing key). Android 7 or newer, with an up-to-date Android System WebView.
 
+The app carries the whole of Yavatmal, not only the loop round the Postal Ground that the browser has: about 10 by 10 km in 1,800 squares of 256 m that come and go round the player. Outlines, heights, streets, street names, trees, water, hills and the places of temples, statues, petrol pumps, bus stands, stations and gates come from open map data; the look of a house (colour, balcony, roof, shop front) is worked out from its size and its street, because there is no open picture of every house. The steps are `blender/metro_sites.py`, `metro_map.py`, `metro_marks.py`, `metro_boards.mjs`, `metro_city.py`, `metro_light.py`, `metro_ways.py`, `metro_names.py` and `metro_pack.py`; in the game `aaa/metro.js` brings the squares, `aaa/ways.js` the traffic, people and routes, `aaa/citymap.js` the map.
+
 ## Controls
 - **`W A S D` / Arrows**: Move / Drive
 - **`Shift`**: Sprint (on foot) / **NOS Boost** (in vehicle)
@@ -79,6 +81,7 @@ python -m http.server 8767
 ## Credits & Licences
 - Map data: © OpenStreetMap contributors (ODbL)
 - Building outlines: [Google Open Buildings v3](https://sites.research.google/open-buildings/); building heights: [Open Buildings 2.5D Temporal](https://sites.research.google/gr/open-buildings/temporal/) by Google Research (both CC BY 4.0; adapted: simplified to boxes, moved to fit the streets, heights rounded to storeys)
+- The whole town in the Android app: places and shops by Overture Maps Foundation (CDLA Permissive 2.0 / Apache 2.0); canopy heights by Meta and World Resources Institute (CC BY 4.0); ESA WorldCover 2021 (CC BY 4.0, contains modified Copernicus Sentinel data processed by the ESA WorldCover consortium); contains modified Copernicus Sentinel-2 data; Copernicus DEM GLO-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA
 - PBR textures, HDRIs & props: Poly Haven (CC0)
 - Vehicles, props & palms: mint.gg (CC0)
 - Scanned townsfolk (`persos/`): Low Sun by Lovis Odin (used with permission for this project only)
