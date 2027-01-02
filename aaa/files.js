@@ -1,5 +1,5 @@
 // written by blender/stamp.py: content mark and size of every file in assets/
-export const BUILD = "dc2f00";
+export const BUILD = "43dd6c";
 export const V = {
 "anim-LICENSES.txt": "2fb5caa9b1-1815",
 "fonts/LICENSE-Mukta.txt": "5de9205a3b-4861",
@@ -59,7 +59,7 @@ export const V = {
 "music/red_soil_riot.mp3": "acf15b7040-1860116",
 "music/smash_run.mp3": "e25f29d3b2-1861933",
 "music/tasha_thunder.mp3": "7e72709397-1866337",
-"nav.bin.gz": "49e9eb28d6-97055",
+"nav.bin.gz": "560c5080d9-95184",
 "people/arms.bin": "366571ddcf-178574",
 "people/arms.json": "efa38d282a-1781",
 "people/army.bin": "7b508f972c-248447",

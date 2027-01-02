@@ -1,8 +1,8 @@
 // The way from here to there: a net of points 1.5 m apart over the middle of the town. Which steps between them are free of walls, fences and trees was tried out once with the solids of
 // the running game (blender/nav.mjs writes assets/nav.bin.gz); without that file every step is tried when it is needed. On foot the way keeps to the pavement and the open ground, on wheels to the
-// left half of the road. The search is cut into small pieces, so that no picture waits for it.
+// left half of the road. (The app's middle of the town has other houses than the browser's: a file of its own, metro/nav.bin.gz.) The search is cut into small pieces, so that no picture waits for it.
 import { MAP } from '../src/mapdata.js';
-import { asset, bin } from './core.js';
+import { asset, bin, METRO } from './core.js';
 
 const { hypot, abs, min, max, floor, round, sin, cos } = Math;
 export const C = 1.5, X0 = -720, Z0 = -684, W = 708, H = 806, SIZE = W * H;      // the net: x -720 to 342, z -684 to 525
@@ -30,14 +30,16 @@ function price(c, d, wheels) {
 let free = null, tried = null, solid = null;
 const WALK = 0.32, WHEEL = 0.88;
 function node(x, z, r) { const q = solid.pousser(x, z, r, 0, 0.35); return q.choc && hypot(q.x - x, q.z - z) > 0.7 ? null : q; }
-function step(a, b, r) { const A = node(xOf(a), zOf(a), r); if (!A) return false; const B = node(xOf(b), zOf(b), r); if (!B) return false; let x = A.x, z = A.z; const n = Math.ceil(hypot(B.x - x, B.z - z) / 0.3) + 3; for (let i = 0; i < n; i++) { const dx = B.x - x, dz = B.z - z, d = hypot(dx, dz); if (d < 0.3) return true; const q = solid.pousser(x + dx / d * 0.3, z + dz / d * 0.3, r, 0, 0.35); x = q.x; z = q.z; } return hypot(B.x - x, B.z - z) < 0.42; }
+// pushed out of one wall straight into another: that is a joint between two houses, not a way through
+function wedged(q, r) { if (!q.choc) return false; const { x, z } = q, p = solid.pousser(x, z, r, 0, 0.35); return p.choc && hypot(p.x - x, p.z - z) > 0.06; }
+function step(a, b, r) { const A = node(xOf(a), zOf(a), r); if (!A) return false; const B = node(xOf(b), zOf(b), r); if (!B) return false; let x = A.x, z = A.z; const n = Math.ceil(hypot(B.x - x, B.z - z) / 0.3) + 3; for (let i = 0; i < n; i++) { const dx = B.x - x, dz = B.z - z, d = hypot(dx, dz); if (d < 0.3) return true; const q = solid.pousser(x + dx / d * 0.3, z + dz / d * 0.3, r, 0, 0.35); x = q.x; z = q.z; if (wedged(q, r)) return false; } return hypot(B.x - x, B.z - z) < 0.42; }
 export function test(i) {
   const u = i % W, v = floor(i / W); let m = 0; if (!solid.clear || !solid.clear(xOf(i), zOf(i), 3.6)) { for (let d = 0; d < 4; d++) { const a = u + DX[d], b = v + DZ[d]; if (a < 0 || b < 0 || a >= W || b >= H) continue; const k = a + b * W; if (step(i, k, WALK)) m |= 1 << d; if (step(i, k, WHEEL)) m |= 16 << d; } } else for (let d = 0; d < 4; d++) { const a = u + DX[d], b = v + DZ[d]; if (a >= 0 && b >= 0 && a < W && b < H) m |= 17 << d; }
   free[i] = m; if (tried) tried[i] = 1; return m;
 }
 const open = (i, d, wheels) => { let c = i, e = d; if (d > 3) { c = i + DX[d] + DZ[d] * W; e = d - 4; } const m = tried && !tried[c] ? test(c) : free[c]; return (m >> (wheels ? e + 4 : e)) & 1; };
 export async function ready(obst) {
-  if (free) return; solid = obst; ground(); const f = new Uint8Array(SIZE); try { const b = new Uint8Array(await bin(asset('nav.bin.gz'))); if (b.length !== SIZE) throw new Error(b.length + ' bytes'); f.set(b); } catch (e) { console.warn('nav', e.message); tried = new Uint8Array(SIZE); } free = f;
+  if (free) return; solid = obst; ground(); const f = new Uint8Array(SIZE); try { const b = new Uint8Array(await bin(METRO ? new URL('./assets/metro/nav.bin.gz', import.meta.url).href : asset('nav.bin.gz'))); if (b.length !== SIZE) throw new Error(b.length + ' bytes'); f.set(b); } catch (e) { console.warn('nav', e.message); tried = new Uint8Array(SIZE); } free = f;
 }
 export const use = (obst) => { if (obst) solid = obst; };      // the solids of the town as they are now (they are built when the game starts)
 export const blank = (obst) => { solid = obst; ground(); free = new Uint8Array(SIZE); tried = null; return free; };      // for the script that tries them all
@@ -48,7 +50,7 @@ function push(k, v) { if (hn === hk.length) { const a = new Float32Array(hn * 2)
 function pop() { const v = hv[0], k = hk[--hn], w = hv[hn]; let i = 0; for (;;) { let c = 2 * i + 1; if (c >= hn) break; if (c + 1 < hn && hk[c + 1] < hk[c]) c++; if (hk[c] >= k) break; hk[i] = hk[c]; hv[i] = hv[c]; i = c; } hk[i] = k; hv[i] = w; return v; }
 // the track of somebody of radius r who walks from a to b and slides along what stands in between; null when the wall wins
 function trail(a, b, r, slack = 0.42) {
-  let [x, z] = a; const T = [], n = Math.ceil(hypot(b[0] - x, b[1] - z) / 0.25) * 2 + 4; for (let i = 0; i < n; i++) { const dx = b[0] - x, dz = b[1] - z, d = hypot(dx, dz); if (d < slack) { T.push(b); return T; } const l = min(0.25, d), q = solid.pousser(x + dx / d * l, z + dz / d * l, r, 0, 0.35); if (hypot(q.x - x, q.z - z) < 0.02) return null; x = q.x; z = q.z; if (i & 1) T.push([x, z]); } return null;
+  let [x, z] = a; const T = [], n = Math.ceil(hypot(b[0] - x, b[1] - z) / 0.25) * 2 + 4; for (let i = 0; i < n; i++) { const dx = b[0] - x, dz = b[1] - z, d = hypot(dx, dz); if (d < slack) { T.push(b); return T; } const l = min(0.25, d), q = solid.pousser(x + dx / d * l, z + dz / d * l, r, 0, 0.35); if (hypot(q.x - x, q.z - z) < 0.02) return null; x = q.x; z = q.z; if (wedged(q, r)) return null; if (i & 1) T.push([x, z]); } return null;
 }
 function gate(x, z, wheels, reach, end) {      // the nearest point of the net that is on this side of the wall
   const c = cell(x, z), u = c % W, v = floor(c / W), L = []; for (let a = -reach; a <= reach; a++) for (let b = -reach; b <= reach; b++) { const m = u + a, n = v + b; if (m < 0 || n < 0 || m >= W || n >= H) continue; const k = m + n * W; L.push([hypot(xOf(k) - x, zOf(k) - z), k]); } L.sort((a, b) => a[0] - b[0]);
@@ -60,7 +62,7 @@ function door(c, wheels, reach) {      // the nearest point of the net one can s
 export const roads = { way: null };      // the streets of the whole town (ways.js, Android app): used where the net does not reach
 const onNet = (x, z) => x > X0 + 6 && x < X0 + W * C - 6 && z > Z0 + 6 && z < Z0 + H * C - 6;
 export function search(ax, az, bx, bz, wheels, most = 260000) {
-  if (roads.way && !(onNet(ax, az) && onNet(bx, bz))) { const T = { path: null, done: false, live: true, run() { if (!T.done) { T.path = roads.way(ax, az, bx, bz, wheels); T.gap = T.path ? T.path.gap : 0; T.done = true; } return true; } }; return T; }
+  if (roads.way && !(onNet(ax, az) && onNet(bx, bz))) { const T = { path: null, done: false, live: true, run() { if (!T.done) { T.path = hooked(roads.way(ax, az, bx, bz, wheels), ax, az, bx, bz, 3); T.gap = T.path ? T.path.gap : 0; T.done = true; } return true; } }; return T; }
   if (!free) return null; if (!G) { G = new Float32Array(SIZE); from = new Uint8Array(SIZE); shut = new Uint8Array(SIZE); } G.fill(1e9); shut.fill(0); hn = 0;
   let a = gate(ax, az, wheels, 3, false), b = gate(bx, bz, wheels, 2, true); if (a < 0) a = door(cell(ax, az), wheels, 3); if (b < 0) b = door(cell(bx, bz), wheels, wheels ? 14 : 4); const bu = b % W, bv = floor(b / W), guess = (i) => hypot(i % W - bu, floor(i / W) - bv) * C; let best = a, bh = guess(a), n = 0, over = false, line = null; G[a] = 0; from[a] = 255; push(bh, a); const T = { ax, az, bx, bz, wheels, path: null, done: false, n: 0, live: true }; now = T;
   T.run = (ms) => {
@@ -75,6 +77,37 @@ export function search(ax, az, bx, bz, wheels, most = 260000) {
   }; return T;
 }
 let now = null;
+
+// Between the door and the street the line of the town's streets (ways.js) is only a straight one, and that may run through a house. Here both ends are led round whatever stands there, as far as
+// the town is loaded: to the first point of the street one can see, or else by the shortest way over a net of 1 m. part: 1 the beginning, 2 the end, 3 both
+function link(O, P, cap = 90, rad = WALK) {      // P: the line, nearest point first. Gives the points from O to some P[k], and k
+  const n = P.length; let run = 0; for (let k = 0; k < n && run < 46; k++) { if (k) run += hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); if (hypot(P[k][0] - O[0], P[k][1] - O[1]) > 60) break; if (clear(O, P[k], rad) === 1) return [[], k]; }
+  let off = 1e9; run = 0; for (let k = 0; k < n && run < cap; k++) { if (k) run += hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); off = min(off, max(abs(P[k][0] - O[0]), abs(P[k][1] - O[1]))); } if (off > 190) return null; const g = off < 40 ? 1 : 2, H_ = g < 2 ? 44 : round(min(200, off + 60) / 2), M = H_ * 2 + 1,      // (a big yard, where the street is far away: a wider and coarser net)
+    from = new Int32Array(M * M).fill(-2), goal = new Map(), mid = H_ * M + H_; run = 0; for (let k = 0; k < n && run < cap; k++) { if (k) run += hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); const u = round((P[k][0] - O[0]) / g) + H_, v = round((P[k][1] - O[1]) / g) + H_; if (u >= 0 && v >= 0 && u < M && v < M && !goal.has(v * M + u)) goal.set(v * M + u, k); }
+  if (!goal.size) return null; const at = (c) => [O[0] + (c % M - H_) * g, O[1] + (floor(c / M) - H_) * g], Q = [mid]; from[mid] = -1; let end = -1;
+  for (let i = 0; i < Q.length; i++) { const c = Q[i]; if (goal.has(c)) { end = c; break; } const u = c % M, v = floor(c / M), p = at(c); for (let d = 0; d < 8; d++) { const x = u + DX[d], z = v + DZ[d]; if (x < 0 || z < 0 || x >= M || z >= M) continue; const k = z * M + x; if (from[k] !== -2) continue; if (c === mid ? !trail(p, at(k), rad) : clear(p, at(k), rad) < 1 || solid.pousser(...at(k), rad, 0, 0.35).choc) continue; from[k] = c; Q.push(k); } }
+  if (end < 0) return null; const L = []; for (let c = end; c !== mid; c = from[c]) L.push(at(c)); L.reverse(); const R_ = []; let a = O; if (L.length && clear(O, L[0], rad) < 1) { R_.push(...(trail(O, L[0], rad) || [])); a = L.shift(); }      // (out of a tight corner the way one slides, not through what stands there)
+  for (let i = 0; i < L.length;) { let j = L.length - 1; while (j > i && clear(a, L[j], rad) < 1) j--; const d = hypot(L[j][0] - a[0], L[j][1] - a[1]), m = max(1, round(d / 2)); for (let q = 1; q <= m; q++) R_.push([a[0] + (L[j][0] - a[0]) * q / m, a[1] + (L[j][1] - a[1]) * q / m]); a = L[j]; i = j + 1; }
+  return [R_, goal.get(end)];
+}
+export function hooked(F, ax, az, bx, bz, part) {
+  if (!F || !solid || F.length < 6) return F; let P = []; for (let i = 0; i < F.length; i += 2) P.push([F[i], F[i + 1]]); let gap = F.gap, same = true, lost = false;
+  const bits = (a, b) => { const d = hypot(b[0] - a[0], b[1] - a[1]), m = max(1, round(d / 2)), L = []; for (let q = 1; q < m; q++) L.push([a[0] + (b[0] - a[0]) * q / m, a[1] + (b[1] - a[1]) * q / m]); return L; };
+  if (part & 1) { const O = [ax, az], r = P.slice(1), q = link(O, r); if (q && (q[1] || q[0].length)) { P = [O, ...q[0], ...r.slice(q[1])]; if (!q[0].length) P.splice(1, 0, ...bits(O, P[1])); same = false; } else if (!q && P.length > 2) { P.shift(); same = false; lost = true; } }
+  if (part & 2 && !gap) { const E = [bx, bz], r = P.slice(0, -1).reverse(), q = link(E, r); if (!q) { P.pop(); gap = hypot(P[P.length - 1][0] - bx, P[P.length - 1][1] - bz); same = false; } else if (q[1] || q[0].length) { P = [E, ...q[0], ...r.slice(q[1])]; if (!q[0].length) P.splice(1, 0, ...bits(E, P[1])); P.reverse(); same = false; } }
+  if (same || P.length < 2) return F; const G_ = new Float32Array(P.length * 2); let len = 0; P.forEach((p, i) => { G_[i * 2] = p[0]; G_[i * 2 + 1] = p[1]; if (i) len += hypot(p[0] - P[i - 1][0], p[1] - P[i - 1][1]); }); G_.len = len; G_.gap = gap; G_.lost = lost; return G_;
+}
+
+// the next stretch of the line, from point i0 to i1, against what stands there now: where it meets a wall, a kiosk or a parked lorry it is led round. Gives the line itself when all of it is free
+export function mend(F, i0, i1, wheels = false) {      // (a car wants its own width; where there is less room than that, at least nobody is led into a wall)
+  if (!F || !solid) return F; const n = F.length / 2, P = (i) => [F[i * 2], F[i * 2 + 1]]; i1 = min(i1, n - 1); const rad = wheels ? WHEEL : WALK, shut = (i, r) => clear(P(i), P(i + 1), r) < 1 || solid.pousser(...P(i + 1), r, 0, 0.35).choc; let out = null, last = 0, k = i0;
+  while (k < i1) {
+    if (!shut(k, rad)) { k++; continue; } const a = max(k > 0 ? k - 1 : 0, last); let b = k + 1; while (b < n - 1 && b < k + 30 && (solid.pousser(...P(b), rad, 0, 0.35).choc || shut(b, rad))) b++;
+    if (b >= n - 1 || b >= k + 30) { k = b; continue; } const rest = []; for (let i = b; i < min(n, b + 24); i++) rest.push(P(i)); let q = link(P(a), rest, 30, rad); if (wheels && (!q || q[0].length > b - a + 8)) { let bad = false; for (let i = a; i < b && !bad; i++) bad = shut(i, WALK); q = bad ? link(P(a), rest, 30) : null; } if (!q) { k = b; continue; }
+    out ||= []; for (let i = last; i <= a; i++) out.push(P(i)); if (q[0].length) out.push(...q[0]); else { const e = rest[q[1]], o = P(a), d = hypot(e[0] - o[0], e[1] - o[1]), m = max(1, round(d / 2)); for (let s = 1; s < m; s++) out.push([o[0] + (e[0] - o[0]) * s / m, o[1] + (e[1] - o[1]) * s / m]); } last = k = b + q[1];
+  }
+  if (!out) return F; for (let i = last; i < n; i++) out.push(P(i)); const G_ = new Float32Array(out.length * 2); let len = 0; out.forEach((p, i) => { G_[i * 2] = p[0]; G_[i * 2 + 1] = p[1]; if (i) len += hypot(p[0] - out[i - 1][0], p[1] - out[i - 1][1]); }); G_.len = len; G_.gap = F.gap; return G_;
+}
 
 // ---- from points of the net to a line one would really take
 function sight(a, b, wheels) {      // may the corner be cut: every step of the straight line is free, and it stays on the same kind of ground

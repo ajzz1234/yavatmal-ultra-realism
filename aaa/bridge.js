@@ -9,7 +9,8 @@ import { World, genre, streetAt } from '../src/world.js';
 import { MAP } from '../src/mapdata.js';
 import { roads as wayRoads } from './nav.js';
 import { Score } from '../src/score.js';
-import { Ville, FUSEES, ARMOURY } from '../src/ville.js';
+import { FUSEES, ARMOURY } from '../src/ville.js';
+import { hollowVille } from './hollow.js'; import { shove } from './shove.js';
 import { Acteurs, createOriginalActorRenderer, loadGear } from './cast.js';
 import { Rx100, ASSISE, RECUL } from '../src/rx100.js';
 import { Sports } from '../src/sports.js';
@@ -471,7 +472,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     };
     world.son = sound; hearing = ears = createHearing({ sound, vfx, kindOf: cle, life: getLife, toast: (station, title) => sound.onRadio(title, station) }); window.__ears = hearing;
 
-    ville = (shared && shared.ville) ? shared.ville : new Ville(gl, { shadowSize: 256 });
+    ville = (shared && shared.ville) ? shared.ville : hollowVille(gl);
     // Hook ville.destroyZone so Kamehameha, RPG, Tank & Gunship physically collapse & char 3D WebGPU buildings into rubble!
     if (ville && ville.destroyZone && !ville._hooked3d) {
       ville._hooked3d = true;
@@ -490,6 +491,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
     }
     crash = new Crash({ gl, world, sound, Q });
     { const f = crash.bodyOfParked; crash.bodyOfParked = function (k) { const b = f.call(this, k), h = smash && smash.ofParked(k); b._tint = tintOfParked(k); b.kindWas = parkedKind(k); if (smash.any(h)) b.dm = h.dm; return b; }; }      // a parked car that is hit keeps its colour and the dents it already had
+    shove(crash);
     crash.on = true; // ALWAYS enable full crash physics, vehicle HP, fire & explosions!
     score = new Score({ crash, hud: true });
     score.onEvent = (ev) => { if (ev && sound && sound.say) sound.say(ev, ev !== 'choc_leger'); };

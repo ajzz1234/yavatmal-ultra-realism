@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CDN = 'https://cdn.jsdelivr.net/npm/three@0.185.1/'
 # packed already: stored as they are, so that the phone reads them quickly
-RAW = {'.webp', '.jpg', '.png', '.glb', '.gz', '.mp3', '.ogg', '.woff2', '.wasm'}
+RAW = {'.webp', '.jpg', '.png', '.mp3', '.ogg', '.woff2', '.wasm'}
 
 
 def files():

@@ -88,7 +88,8 @@ export function createBoard({ roam, mounts, brk, actors, play, seatsOf, meshOf, 
   // ---- the doors of the game: which vehicle it would be is still its own choice; what happens at once in there is kept until the moment comes
   const use = roam.monter.bind(roam), off = roam.descendre.bind(roam), foot = roam.pasPied.bind(roam), wheels = roam.pasVehicule.bind(roam), theft = roam.voler.bind(roam); let took = null; roam.voler = (h) => { took = h; theft(h); };
   roam.monter = () => {
-    if (B) { if (!B.out && B.phase === 'walk') cancel(); return; } if (roam.mode !== 'pied' || roam.message) return use();
+    if (B) { B.only = false; return; }      // (asked while the fallen bike is being lifted: then get on it as well. Pressed again on the way to it: still wanted, that used to call it off, and who kept pressing never got on; the stick pulled the other way calls it off, see steer)
+    if (roam.mode !== 'pied' || roam.message) return use();
     const kept = { fx: [], crime: 0, dire: [] }, was = { moto: { ...roam.moto }, auto: { ...roam.auto } }, m0 = roam.moto, own = { fx: roam.fx, crime: roam.crime, dire: roam.dire }, N = roam.pnj.length; took = null; roam.fx = (...a) => { kept.fx.push(a); return null; }; roam.crime = (q) => { kept.crime += q; }; roam.dire = (l) => { kept.dire.push(l); }; let who = null; roam.hush = true;
     try { use(); } finally { roam.hush = false; Object.assign(roam, own); if (roam.mode !== 'moto' && roam.mode !== 'auto') { for (const a of kept.fx) roam.fx(...a); if (kept.crime) roam.crime(kept.crime); for (const l of kept.dire) roam.dire(l); } } if (roam.mode !== 'moto' && roam.mode !== 'auto') return;
     if (roam.pnj.length > N) who = roam.pnj.pop(); const two = roam.mode === 'moto', v = two ? roam.moto : roam.auto, h = took, lying = !two ? 0 : h ? (h.p && h.p.lying ? -h.p.lying * 1.32 : 0) : was.moto.tombee && v.kind !== 'pedicab' ? was.moto.penche : 0; if (two && h && h.c && !h.p && !h.left) { const k = keyOf(h.c); v.skin = BIKE[k] || null; const q = tone(h.c); v.ink = bikePaint(BIKE[k] || 'moto', q.r * 7 + q.g * 11 + q.b * 5); v.stand = 0; v.steer = 0; }
@@ -98,7 +99,8 @@ export function createBoard({ roam, mounts, brk, actors, play, seatsOf, meshOf, 
   };
   // a fallen bike is set on its wheels again and left standing
   const fallen = () => { const j = roam.j, m = roam.moto; if (B || roam.mode !== 'pied' || roam.message || !j || j.y > 0.6) return null; if (m && m.tombee && !m.wrecked && hypot(m.x - j.x, m.z - j.z) < 3.2) return { m }; const n = mounts.near(); return n && n.p.lying && n.p.kind !== 'pedicab' ? { p: n.p } : null; };
-  function raise() { const f = fallen(); if (!f) return false; if (f.p) { mounts.take(f.p, true); roam.mode = 'pied'; Object.assign(roam.moto, { tombee: true, penche: -f.p.lying * 1.32 }); } const v = roam.moto; if (!begin(v, true, false, { lying: v.penche, only: true })) return false; next('walk'); route(); roam.j.action = null; roam.assis = false; return true; }
+  function raise() { const f = fallen(); if (!f) return false; if (f.p) { mounts.take(f.p, true); roam.mode = 'pied'; Object.assign(roam.moto, { tombee: true, penche: -f.p.lying * 1.32 }); } const v = roam.moto; if (!begin(v, true, false, { lying: v.penche, only: true })) { v.tombee = false; v.penche = pedals(v) ? 0 : 0.10; v.stand = 1; v.v = 0; say('click', 0.8, 0.5); return true; }      // (no room to stand on either side of it: it is set up all the same)
+    next('walk'); route(); roam.j.action = null; roam.assis = false; return true; }
   function release(k, two, h) { for (const a of k.fx) if (a[0] !== 'demarrage' || !(roam.moto.kind && pedals(roam.moto))) roam.fx(...a); if (k.crime) roam.crime(k.crime); for (const l of k.dire) roam.dire(l); if (h && two) mounts.start(roam.moto); }
   // changed one's mind: a vehicle of the traffic drives on
   function cancel() {

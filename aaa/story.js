@@ -9,6 +9,7 @@ import { PEOPLE3, SIDES, tales } from './tales.js';
 import { createThrone } from './throne.js';
 import { createSides } from './sides.js';
 import { by } from './guide.js';
+import { CORE } from './ways.js';
 
 const { sin: sn, cos: cs, hypot, PI, abs, min, max } = Math, HALF = PI / 2, rnd = Math.random, clamp = (x, a, b) => min(b, max(a, x)), wrap = (a) => a - PI * 2 * Math.round(a / (PI * 2)), pick = (a) => a[Math.floor(rnd() * a.length)], sm = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 const GONE = new Error('the mission was left'), $ = (id) => document.getElementById(id), body = document.body, el = (t, c, s) => { const e = document.createElement(t); if (c) e.className = c; if (s) e.textContent = s; return e; }, rupees = (n) => '₹' + Math.round(n).toLocaleString('en-IN');
@@ -45,7 +46,10 @@ export function createStory({ game, more, jobs, ui, store, setSky, skyNow, scene
     if (roam.mode === 'moto' || roam.mode === 'auto') { const v = roam.mode === 'moto' ? roam.moto : roam.auto; v.v = 0; game.roam.mounts.passes.getOff(true); } else if (roam.mode !== 'pied') roam.descendre(true); if (j.act) j.act = null; Object.assign(j, { x, z, y, vy: 0, th, v: 0, action: null, glisse: null }); if (roam.gait) { roam.gait.g.h = th; roam.gait.g.v = 0; } roam.cam.yaw = th; roam.cam.pitch = 0.06; roam.cam.libre = 0; roam.indice = -1; roam.sCourant = roam.gun.proche(x, z, -1).s; if (roam.jet) roam.jet = null; roam.recherche = 0;
   }
   const mine = () => (roam.mode === 'moto' ? roam.moto : roam.mode === 'auto' ? roam.auto : null), me = () => { const v = mine(); return v || (roam.mode === 'heli' && roam.gun.hel) || (roam.mode === 'tank' && roam.forces && roam.forces.tank) || j; };
-  const far = (x, z) => { const m = me(); return hypot(x - m.x, z - m.z); }, onRoad = (s, d) => { const o = {}; T.at(((s % L) + L) % L, d, o); return [o.x, o.z, o.th]; };
+  const far = (x, z) => { const m = me(); return hypot(x - m.x, z - m.z); }, local = (s, d) => { const o = {}; T.at(((s % L) + L) % L, d, o); return [o.x, o.z, o.th]; },
+    // a place of the story is meant on the main road, wherever the hero is at that moment: in the whole town (Android app) the road under his wheels is laid anew on every street, and asked for a far
+    // place it gave one 100 km away. The jeep, the switch boxes and the men of a mission that began on a side street stood there
+    onRoad = (s, d) => { const C = CORE.route, n = C.length / 3, f = (((s % L) + L) % L) / L * n, i = Math.floor(f) % n, t = f - Math.floor(f), e = (i + 1) % n, h = C[i * 3 + 2], th = h + (C[e * 3 + 2] + (e ? 0 : CORE.turn) - h) * t, x = C[i * 3] + (C[e * 3] - C[i * 3]) * t, z = C[i * 3 + 1] + (C[e * 3 + 1] - C[i * 3 + 1]) * t; return [x + cs(th) * d, z - sn(th) * d, th]; };
 
   // ------------------------------------------------------------------ a scene
   // lines: [who, marathi, english, { clip, shot, hero, on }]. A shot is made for each line: over the shoulder of whoever listens, always from the same side of the two
@@ -84,7 +88,7 @@ export function createStory({ game, more, jobs, ui, store, setSky, skyNow, scene
   // reach a place. o: { r, foot, wheels, slow, line, each: fn(dt) }
   // a long way, or a load that has to come on wheels: first to the vehicle that stands ready. Burnt out or left far behind: after a moment another one is brought, so that nobody walks across the town
   const MOUNT = () => (run.rideId === 'jeep' ? 'Get into the jeep' : `Get on ${run.ride && run.rideId === 'tractor' ? 'the tractor' : 'the bike'}`), UP = () => by('Walk to it and press F', 'Walk to it and tap USE'), OFF = () => by('Press F to get off first', 'Tap EXIT to get off first'), ride = (d, must) => { const v = run.ride; if (!v || roam.mode !== 'pied' || (d <= 70 && !must)) { run.lost = 0; return null; } if (!v.wrecked && far(v.x, v.z) < 90) { run.lost = 0; return { x: v.x, z: v.z, r: 1.7, ride: true, main: true, top: 1.7, name: run.rideId === 'tractor' ? 'The tractor' : run.rideId === 'jeep' ? 'The jeep' : 'Your bike' }; } if (run.rideId !== 'rx' && run.rideId !== 'jeep') return null; run.lost = run.lost || time; if (time - run.lost > 3.2 && !j.action) another(); return null; };
-  function another() { const jeep = run.rideId === 'jeep', far3 = jeep ? 5.2 : 3.4; let best = null; for (let i = 0; i < 12; i++) { const a = j.th + PI + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.5, x = j.x + sn(a) * far3, z = j.z + cs(a) * far3; if (!roam.obst.pousser(x, z, jeep ? 1.9 : 1.05, 0, 0.35).choc) { best = [x, z, a + HALF]; break; } } if (!best) { const s = roam.gun.proche(j.x, j.z, -1).s; best = onRoad(s + 4, 6.0); } run.lost = 0; g.wheels(run.rideId, ...best); play(jeep ? 'start_car' : 'start_bike', { x: best[0], z: best[1], y: 0.6, gain: 0.8 }); ui.note(jeep ? 'Another jeep' : 'Another bike', jeep ? 'The chowki sent one. It stands right behind you' : 'Somebody left one right behind you'); const n = time; run.each.add(() => { if (time - n < 4.5) return false; ui.note(null); return true; }); }
+  function another() { const jeep = run.rideId === 'jeep', far3 = jeep ? 5.2 : 3.4; let best = null; for (let i = 0; i < 12; i++) { const a = j.th + PI + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.5, x = j.x + sn(a) * far3, z = j.z + cs(a) * far3; if (!roam.obst.pousser(x, z, jeep ? 1.9 : 1.05, 0, 0.35).choc) { best = [x, z, a + HALF]; break; } } if (!best) { const s = roam.gun.proche(j.x, j.z, -1).s; best = local(s + 4, 6.0); } run.lost = 0; g.wheels(run.rideId, ...best); play(jeep ? 'start_car' : 'start_bike', { x: best[0], z: best[1], y: 0.6, gain: 0.8 }); ui.note(jeep ? 'Another jeep' : 'Another bike', jeep ? 'The chowki sent one. It stands right behind you' : 'Somebody left one right behind you'); const n = time; run.each.add(() => { if (time - n < 4.5) return false; ui.note(null); return true; }); }
   async function reach(x, z, o = {}) {
     const r = o.r || 3, G = { x, z, r: o.ring || min(r, 4), y: o.y || 0.02, name: o.name || '', main: true, top: o.top }; await until((dt) => {
       const d = far(x, z), up = ride(d, o.wheels), bar = o.bar ? o.bar() : undefined; goal(up || G); if (up) { task(MOUNT(), '', bar, UP(), o.bars); return false; }
@@ -93,7 +97,8 @@ export function createStory({ game, more, jobs, ui, store, setSky, skyNow, scene
   }
   // several places in any order, each with its own button. L: [{ x, z, y, r, who, title, label, sub, done: async fn }]
   // go: the task for this one, where: how to find it, name: what stands over its mark. The nearest is the one the way leads to, until another is much nearer
-  let picked = -9; { const W = roam.weapons, near = W && W.nearShop && W.nearShop.bind(W); if (near) W.nearShop = (o) => !(run && (run.near || time - picked < 3)) && near(o); }      // what the mission hands over comes before the armoury next to it, a second press of the key too
+  let picked = -9; { const W = roam.weapons, near = W && W.nearShop && W.nearShop.bind(W); if (near) W.nearShop = (o) => !(run && (run.near || time - picked < 3)) && near(o); const A = street.acts, ask = A.ask; A.ask = (a) => { if (run && time - picked < 3 && a && (a.rank || 0) < 9) return; ask(a); }; }      // (nor does the shop beside it take a second tap on the same spot of the glass)
+           // what the mission hands over comes before the armoury next to it, a second press of the key too
   async function visit(list, line, bar, bars) {
     let left = [...list], cur = null; while (left.length) {
       const GL = left.map((q) => ({ x: q.x, z: q.z, r: (q.r || 2) * 0.55, y: q.y || 0.02, name: q.name || '', top: q.top, of: q })), say = (f, q) => (typeof f === 'function' ? f(q) : f); let hit = null; await until(() => {
@@ -125,7 +130,7 @@ export function createStory({ game, more, jobs, ui, store, setSky, skyNow, scene
     if (!q.blind) { const gap = (d) => { let m = 60; for (const o of W.traffic) { if (o === c || abs(o.d - d) > 1.6 || (q.pals && q.pals.includes(o))) continue; const g = wrapS(o.s - q.s); if (g > -2.5 && g < m) m = max(0, g); } return m; }; if ((q.t = (q.t || 0) - dt) < 0) { q.t = 0.35; let b = q.d0 ?? q.want, bs = gap(b) + 9; for (const d of q.lanes || [1.35, 2.7, 3.7, 4.8, 6.1]) { const g = gap(d) - abs(d - q.d) * 2.2; if (g > bs) { bs = g; b = d; } } q.want = b; } top = min(top, 3.5 + gap(q.d) * 0.95); }
     q.v += clamp(top - q.v, -11 * dt, (q.pull || 6.2) * dt); q.d += clamp(q.want - q.d, -2.8 * dt, 2.8 * dt) * min(1, q.v / 6); q.s += q.v * dt; c.s = roam.recaler(q.s); c.d = q.d; c.v = c.cur = q.v; c.wheel = (c.wheel || 0) + q.v / 0.32 * dt;
   }
-  const herS = () => { const m = me(); return roam.gun.proche(m.x, m.z, roam.indice); }, spot = (q) => { const p = onRoad(q.s, q.d); return { x: p[0], z: p[1], th: p[2] }; }, topple = (q, side = 1) => { if (!q.out) game.knock(q.c, side); };
+  const herS = () => { const m = me(); return roam.gun.proche(m.x, m.z, roam.indice); }, spot = (q) => { const p = local(q.s, q.d); return { x: p[0], z: p[1], th: p[2] }; }, topple = (q, side = 1) => { if (!q.out) game.knock(q.c, side); };
 
   // ------------------------------------------------------------------ a fight. They come from all sides, two or three strike at a time; whoever is down has had enough
   let held = 0; const goons = new Set(), MEN = ['civil6', 'civil4', 'civil2', 'civil7'];

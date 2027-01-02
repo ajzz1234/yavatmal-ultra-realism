@@ -23,7 +23,9 @@ import { pad } from './touch.js';
 import { createStory } from './story.js';
 import { createGuide } from './guide.js';
 import { drawMini, bigMap, town } from './map.js';
-import { Ville, ARMOURY } from '../src/ville.js';
+import { ARMOURY } from '../src/ville.js';
+import { hollowVille } from './hollow.js';
+import { createBack } from './back.js';
 
 const $ = (id) => document.getElementById(id), body = document.body, store = { get: (k, d) => { try { return localStorage.getItem('ytl.' + k) ?? d; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem('ytl.' + k, v); } catch (e) { /* private window */ } } };
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -84,12 +86,14 @@ async function play(smash, tale) {
   if (!game || !game.ready) return; $('fade').classList.add('on'); game.unlock(); await new Promise((r) => setTimeout(r, 420)); go('game'); await game.start(); if (smash) await game.enterSmashMode(); F.refresh(); rainSound(); lastInput = performance.now(); const open = () => $('fade').classList.remove('on'), told = tale && story; if (!told) setTimeout(open, 160);      // the story opens the curtain itself, when its first picture stands
   coach(smash); if (told) { $('hint').classList.remove('on'); try { await story.go(); } finally { if (!body.classList.contains('film')) open(); } }
 }
+// the phone had closed the game in the middle of it: on with it, without the title
+let back = null; async function comeBack() { $('fade').classList.add('on'); await play(false, false); const id = await back.go(setSky); ui.big('पुन्हा सुरू', id ? 'The phone closed the game. On with the mission' : 'The phone closed the game. You are back where you were', null); if (id) { $('fade').classList.add('on'); try { await story.go(id); } finally { if (!body.classList.contains('film')) $('fade').classList.remove('on'); } } }
 let coached = 0; function coach(smash) {
   $('hint').innerHTML = TOUCH ? (smash ? (body.classList.contains('arrowed') ? '<b>Arrows steer</b>GAS and BRAKE are on the right. EXIT gets you out.' : '<b>Left thumb steers</b>Up is gas, down is brake. EXIT gets you out.') : '<b>Left thumb walks</b>Drag the right side to look round. USE is for vehicles, ladders and the shop.') : smash ? '<kbd>W A S D</kbd>Drive<kbd>Shift</kbd>Nitro<kbd>G</kbd>Get out<kbd>Esc</kbd>Menu' : '<kbd>W A S D</kbd>Move<kbd>F</kbd>Vehicles<kbd>V</kbd>Camera<kbd>T</kbd>Weather<kbd>Esc</kbd>Menu, map and jobs';
   $('hint').classList.add('on'); clearTimeout(coached); coached = setTimeout(() => $('hint').classList.remove('on'), 9000);
 }
 // under the map of the pause menu (the whole town, Android app only): how much of the town round the player stands, and what went wrong if anything did. One screenshot of it tells all
-function report() { if (!TOWN || !$('town')) return; const s = TOWN.state(); $('town').textContent = `App ${s.v} · ${tier}${auto ? ' (Auto)' : ''}${DYN.lean ? ' lean' : ''} · ${Math.round(1 / Math.max(took, 0.004))} pictures a second · ${HD.on ? `HD set ${HD.n} (${Math.round(HD.mb)} MB)` : 'HD set: not installed'} · town round here: ${s.up} of ${s.all} squares${s.wait ? `, ${s.wait} on their way` : ''}${s.fails ? ` · ${s.fails} problems, last ${s.last}` : ''}`; }
+function report() { if (!TOWN || !$('town')) return; const s = TOWN.state(); $('town').textContent = `App ${s.v} · ${tier}${auto ? ' (Auto)' : ''}${DYN.lean ? ' lean' : ''} · ${Math.round(1 / Math.max(took, 0.004))} pictures a second · ${HD.on ? `HD set ${HD.n} (${Math.round(HD.mb)} MB)` : 'HD set: not installed'} · town round here: ${s.up} of ${s.all} squares${s.wait ? `, ${s.wait} on their way` : ''}${s.fails ? ` · ${s.fails} problems, last ${s.last}` : ''}${back && back.why() ? ` · last stop: ${back.why()}` : ''}`; }
 HD.ready.then(() => { if (!METRO || HD.on || !$('fine')) return; $('fine').textContent = RICH ? 'Ordinary pictures. For the HD set, install the file Yavatmal-HD as well.' : 'Ordinary pictures, because this phone is short of memory at the moment.'; $('fine').hidden = false; });
 function menu(on, tab) {
   if (more && more.shooting) return;
@@ -154,7 +158,7 @@ function lead(dt) {
 // ---- one frame
 const clock = new THREE.Timer(), focus = new THREE.Vector3(); let n = 0, fpsN = 0, fpsT = 0, took = 0.033;
 function frame() {
-  const dt = Math.min((clock.update(), clock.getDelta()), 0.1); n++; if (state === 'load' || performance.now() < DYN.hold) return; if (more) more.pad.frame(dt); if (GY && game) tiltPhone(); if (touchUi) touchUi.turnWheel(); if (more && more.shooting) { game.step(1e-4); draw(dt); return; } if (paused) { if (n % 30 === 0) report(); if (n % 6) return; } else { adapt(dt); took += (dt - took) * 0.03; }
+  const dt = Math.min((clock.update(), clock.getDelta()), 0.1); n++; if (state === 'load' || performance.now() < DYN.hold) return; if (more) more.pad.frame(dt); if (GY && game) tiltPhone(); if (touchUi) touchUi.turnWheel(); if (back) back.step(dt, state === 'game' && !paused && game.mode !== 'car'); if (more && more.shooting) { game.step(1e-4); draw(dt); return; } if (paused) { if (n % 30 === 0) report(); if (n % 6) return; } else { adapt(dt); took += (dt - took) * 0.03; }
   if (state === 'title') film(dt); else if (state === 'tour') { if (fly && fly.k < 1) { fly.k = Math.min(1, fly.k + dt * 0.55); const e = fly.k * fly.k * (3 - 2 * fly.k); camera.position.lerpVectors(fly.p0, fly.p1, e); controls.target.lerpVectors(fly.t0, fly.t1, e); } controls.update(); if (camera.position.y < 0.5) camera.position.y = 0.5; if (game.ready) game.attract(dt, nearestS(controls.target.x, controls.target.z)); }
   else if (state === 'game' && !paused) { if (guide && guide.card && guide.card.freeze) lead(dt); else { if (more) more.arsenal.real(dt); game.step(more ? dt * more.cheats.pace * more.arsenal.pace : dt); hud(dt); } }
   P.speed.value += ((state === 'game' ? game.getSpeedBlur() : 0) - P.speed.value) * Math.min(1, dt * 8); draw(dt);
@@ -177,7 +181,7 @@ function draw(dt) {
 async function main() {
   prog.add(0.04); await renderer.init(); if (Q.has('fps')) { const f = document.createElement('div'); f.id = 'fps'; body.append(f); }
   { const c = document.createElement('canvas'); c.width = c.height = 16; gl = c.getContext('webgl2', { antialias: false }); if (!gl) throw new Error('This browser has no WebGL 2, which the game needs. Try an up-to-date Chrome, Edge, Safari or Firefox.'); }
-  const pv = new Promise((r) => setTimeout(() => { ville = new Ville(gl, { shadowSize: 256 }); prog.add(0.12); r(); }, 30));
+  const pv = new Promise((r) => setTimeout(() => { ville = hollowVille(gl); prog.add(0.12); r(); }, 30));
   [W, S] = await Promise.all([buildWorld(scene, (v) => prog.add(v * 0.36), T.lvl > 0), buildSky(scene, renderer), pv]); F = await buildFlora(scene, W.bush, (v) => prog.add(v * 0.2)); DUST = buildDust(scene); buildClutter(scene, W).then((v) => { CL = v; if (METRO) CROP = buildCrops(scene, F, v); if (TOWN) TOWN.furnish(null, v); }, (e) => console.warn('clutter', e.message)); P = buildPost(renderer, scene, camera); P.rebuild(T.lvl); F.shadows(T.leaf); S.sun.shadow.autoUpdate = T.every === 1; S.onBolt(thunder); if (METRO) { TOWN = await (await import('./metro.js')).buildMetro({ scene, renderer, camera, W, F, sky: () => WEATHER[sky] }); MAP.bounds = TOWN.index.ext; } await S.set(sky); if (TOWN) await TOWN.go(0, 0, 300); prog.add(0.12); size(); town();
   game = createGameBridge(scene, camera, controls, canvas, {
     getSharedVille: () => ({ ville, gl, ville3d: { applyDestroyZone: (x, z, r) => addRuin(x, z, r), breakables: W.breakables } }), getProps: () => PROP_LIST, getFolk: () => W.man.folk || [], getSolid: () => ({ CL, F, W }), getLife: () => life, crowdSize, ui, getWorldBreakables: () => ({ trees: F.items, palms: null, ville: W.breakables }), minimap, onPause: () => menu(true), dressAll: () => dress(scene),
@@ -188,7 +192,7 @@ async function main() {
   window.__t = { shown: performance.now() };
   // the people, vehicles, street scenes and sounds arrive behind the title
   props = await buildProps(scene, RICH ? 1 : 0.7, W.man.spots, reserved, TOWN && { moped: 720, scooter: 440, moto: 440, bullet: 200, cycle: 300, pedicab: 24, cart: 60, cart2: 50, stall: 40, kiosk: 60, parasol: 30, table: 30, chair: 100, gas: 50, stool: 130, crate: 130, pcrate: 60, sack: 100, barrel: 30, drum: 40, pot: 80, sbin: 40, cow: 60, buffalo: 20, goat: 45, dog: 70 }).catch((e) => { console.warn('props', e); return null; }); if (TOWN) TOWN.furnish(props, CL); buildLife(scene, TOUCH).then((v) => { life = v; }, (e) => console.warn('life', e.message)); window.__t.props = performance.now(); game.hud = window.__style = createStyle({ store, big: ui.big, ping: ui.ping, pay: (n) => { if (game.roam) game.roam.gagner(n); } }); await game.prepare(); more = game.extra = await createMore({ post: P, game, store, scene, camera, canvas, jobs, menu, setSky, skyNow: () => sky, draw, act: ACT, sizeUp }); loud(); rainSound(); window.__touch = touchUi = game.useTouch(ACT); window.__t.game = performance.now(); const famous = await game.famous; guide = window.__guide = createGuide({ scene, camera, roam: game.roam, world: game.world, canvas, ping: ui.ping }); if (famous) { story = window.__story = createStory({ game, more, jobs, ui, store, guide, setSky, skyNow: () => sky, scene, famous, menu, letGo: () => window.__touch && window.__touch.release() }); game.street.plugs.push(story); } await compile(true); window.__t.ready = performance.now();
-  for (const b of document.querySelectorAll('#title button')) b.disabled = false; window.__ready = true; up(); if (Q.get('play') === '1') play(false); if (Q.get('play') === 'smash') play(true);
+  for (const b of document.querySelectorAll('#title button')) b.disabled = false; window.__ready = true; up(); back = createBack({ store, roam: game.roam, story, sky: () => sky, town: TOWN }); if (back.due && !Q.has('fix')) comeBack(); if (Q.get('play') === '1') play(false); if (Q.get('play') === 'smash') play(true);
 }
 Object.assign(window, { __a: { THREE, scene, camera, renderer, U, TIERS, DYN, setTier, setSky, play, menu, showTab, toTitle, addRuin, get W() { return W; }, get F() { return F; }, get CL() { return CL; }, get CROP() { return CROP; }, get life() { return life; }, get S() { return S; }, get P() { return P; }, get props() { return props; }, get game() { return game; }, get jobs() { return jobs; }, get more() { return more; }, get story() { return story; }, get state() { return state; }, get tier() { return tier; }, controls, goView, ACT, draw, frame, lead } });
 main().catch((e) => { console.error(e); renderer.setAnimationLoop(null); trouble(e); });

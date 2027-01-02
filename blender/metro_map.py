@@ -230,6 +230,26 @@ for n_, q in enumerate(B):
     if gr_[:, n_].any(): u, v = (r_ - l_) / 2, (f_ - k_) / 2; q[0] += float(u * c_[n_] + v * s_[n_]); q[1] += float(-u * s_[n_] + v * c_[n_]); q[3] += float(r_ + l_); q[4] += float(f_ + k_)
 log(int((gr_ > 0).any(0).sum()), 'houses closed up to their neighbours')
 log(len(B), 'boxes; floors', np.bincount([b[5] for b in B]).tolist(), 'kinds', np.bincount([b[6] for b in B]).tolist())
+# No house on a road, whatever it came from: outlines turned into boxes, gaps closed, houses set by hand. Every street one drives on (the town's, and the roads and the loop of the old middle as the game
+# has them) keeps its width, at least 3.6 m; a box that reaches into it is cut back on the side that costs least, in two if the street runs right through it
+def bits_(p, w, n=4): p = [tuple(v) for v in p]; return [LineString(p[k:k + n + 1]).buffer(w, quad_segs=3) for k in range(0, max(1, len(p) - 1), n) if len(p[k:k + n + 1]) > 1]      # (in short pieces: quick to ask)
+CR_ = bits_(np.array(M['route']).reshape(-1, 3)[:, :2].tolist() + [M['route'][:2]], 10.7, 12) + [b for w, _, q in M['roads'] if len(q) > 3 for b in bits_(np.array(q).reshape(-1, 2), max(w / 2 + .35, 1.8))]
+KEEP_ = CR_ + [b for r in roads for b in bits_(r['p'], max(r['h'] + .2, 1.8) if r['c'] not in ('track', 'path', 'footway', 'pedestrian') else 1.)]; TK_ = STRtree(KEEP_); shapely.prepare(KEEP_)
+def fit(q, deep=0):
+    g = rect(*q[:5]); near = TK_.query(g, 'intersects')
+    if not len(near): return [q]
+    near = unary_union([KEEP_[j] for j in near]).intersection(g); near = [e for e in (near.geoms if hasattr(near, 'geoms') else [near]) if e.geom_type == 'Polygon' and e.area > .1]
+    if not near: return [q]
+    near.sort(key=lambda e: -e.area)
+    c, s = math.cos(q[2]), math.sin(q[2]); W, D = q[3] / 2, q[4] / 2; o = near[0]; P_ = np.concatenate([np.array(e.exterior.coords) for e in (o.geoms if hasattr(o, 'geoms') else [o]) if e.geom_type == 'Polygon']) - (q[0], q[1]); u, v = P_[:, 0] * c - P_[:, 1] * s, P_[:, 0] * s + P_[:, 1] * c
+    out = [(-W, u.min() - .02, -D, D), (u.max() + .02, W, -D, D), (-W, W, -D, v.min() - .02), (-W, W, v.max() + .02, D)]; out = sorted((e for e in out if e[1] - e[0] > 2.4 and e[3] - e[2] > 2.4 and (e[1] - e[0]) * (e[3] - e[2]) > 9), key=lambda e: -(e[1] - e[0]) * (e[3] - e[2])); res = []
+    if not out or deep > 5: return []
+    pick = [out[0]] + [e for e in out[1:] if e[1] <= out[0][0] or e[0] >= out[0][1] or e[3] <= out[0][2] or e[2] >= out[0][3]][:1]
+    for a, b, e, f in pick: x, z = (a + b) / 2, (e + f) / 2; res += fit([q[0] + x * c + z * s, q[1] - x * s + z * c, q[2], b - a, f - e, *q[5:]], deep + 1)
+    return res
+n_ = len(B); a_ = sum(q[3] * q[4] for q in B); cut_ = 0; B_ = []
+for q in B: k_ = fit(list(q)); cut_ += not (len(k_) == 1 and k_[0][3] == q[3] and k_[0][4] == q[4]); B_ += k_
+B = B_; log('boxes cut back from a road:', cut_, 'boxes', n_, '->', len(B), 'area lost', round(a_ - sum(q[3] * q[4] for q in B)), 'm2')
 BP = [rect(*b[:5]) for b in B]; BT = STRtree(BP)
 trees = []      # (blender/metro_trees.py puts them in)
 # ---------------------------------------------------------------- real names on real houses

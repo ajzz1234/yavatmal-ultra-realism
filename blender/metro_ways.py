@@ -38,7 +38,12 @@ for (p, t, nd), g, r in zip(X, gap, R):
     for sg in (-1, 1):
         a = c + right * sg * (g[:, None] / 2); ray = shapely.linestrings(np.stack([a, a + right * sg * 16], 1)); f = np.full(len(p), 16.); u, v = T.query(ray, 'intersects')
         if len(u): np.minimum.at(f, u, shapely.distance(shapely.points(a[u]), shapely.intersection(ray[u], G[v])))
+        if len(p) > 1:      # (and every metre between two corners: a wall that stands across the road just there counts as well)
+            k8 = (np.arange(8) + .5) / 8; A = (a[:-1, None] + (a[1:] - a[:-1])[:, None] * k8[None, :, None]).reshape(-1, 2); R8 = np.repeat(right[:-1] * sg, 8, 0); r8 = shapely.linestrings(np.stack([A, A + R8 * 16], 1)); e8 = np.full(len(A), 16.); u, v = T.query(r8, 'intersects')
+            if len(u): np.minimum.at(e8, u, shapely.distance(shapely.points(A[u]), shapely.intersection(r8[u], G[v])))
+            e8 = e8.reshape(-1, 8).min(1); f = np.minimum(f, np.minimum(np.r_[e8, 16], np.r_[16, e8]))
         room.append(np.minimum(np.minimum(f, np.r_[f[1:], 16]), np.r_[16, f[:-1]]) + g / 2)
     x = np.round(c * 5).astype(int); d = np.diff(x, axis=0, prepend=np.zeros((1, 2), int)); js = [[k, nid.setdefault(n, len(nid))] for k, n in enumerate(nd) if n]; tot += len(p)
     out.append([r['r'], round(r['h'] * 10), r['one'], r['n'], d.ravel().tolist(), {'track': 1, 'path': 1, 'footway': 1, 'pedestrian': 1, 'service': 2}.get(r['c'], 0), [v for j in js for v in j], np.round(g * 2).astype(int).tolist() if g.any() else 0, np.round(room[0] * 4).astype(int).tolist(), np.round(room[1] * 4).astype(int).tolist()])
+log('corners with less than 2.2 m for a car:', sum(int(((np.array(o[8]) + np.array(o[9])) < 9).sum()) for o in out if o[5] != 1), 'of them on streets with a name', sum(int(((np.array(o[8]) + np.array(o[9])) < 9).sum()) for o in out if o[5] != 1 and o[3]))
 b = gzip.compress(json.dumps(out, separators=(',', ':'), ensure_ascii=False).encode(), 9, mtime=0); [open(p + '/streets.json.gz', 'wb').write(b) for p in (OUT, WK)]; log(len(out), 'streets', tot, 'corners', len(b) // 1024, 'KB')

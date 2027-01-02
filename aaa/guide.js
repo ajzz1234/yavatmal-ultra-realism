@@ -19,12 +19,14 @@ export function createGuide({ scene, camera, roam, world, canvas, ping = () => {
   function follow(dt, me, to, wheels, ms) {
     if (!to || !roam.obst) { if (WAY.to) lose(); return; } nav.use(roam.obst);
     const moved = WAY.to ? hypot(to.x - WAY.to.x, to.z - WAY.to.z) : 1e9, other = moved > 26 || wheels !== WAY.wheels; if (other) { lose(); WAY.wait = 0; }
-    if (WAY.job && WAY.job.run(ms)) { const p = WAY.job.path; WAY.job = null; if (p) { WAY.pts = p; WAY.i = 0; WAY.gap = p.gap; WAY.off = 0; WAY.high = new Float32Array(p.length / 2).fill(NaN); } }
+    if (WAY.job && WAY.job.run(ms)) { const p = WAY.job.path; WAY.job = null; if (p) { WAY.pts = p; WAY.i = WAY.seen = WAY.look = 0; WAY.raw = p.length > 180; WAY.gap = p.gap; WAY.off = 0; WAY.high = new Float32Array(p.length / 2).fill(NaN); } }
     const P = WAY.pts; WAY.wait -= dt;
     if (P) {      // how far along it one has come; what lies behind is no longer shown
-      const n = P.length / 2; let b = WAY.i, bd = 1e9; for (let i = max(0, WAY.i - 4), e = min(n, WAY.i + 45); i < e; i++) { const d = hypot(P[i * 2] - me.x, P[i * 2 + 1] - me.z); if (d < bd) { bd = d; b = i; } } WAY.i = b; WAY.off = bd > (wheels ? 13 : 8) ? WAY.off + dt : 0; if (moved > 0.5 && moved < 26) { P[n * 2 - 2] = to.x; P[n * 2 - 1] = to.z; }
+      const n = P.length / 2; let b = WAY.i, bd = 1e9; for (let i = max(0, WAY.i - 4), e = min(n, WAY.i + 45); i < e; i++) { const d = hypot(P[i * 2] - me.x, P[i * 2 + 1] - me.z); if (d < bd) { bd = d; b = i; } } WAY.i = b; WAY.off = bd > (wheels ? 13 : 8) ? WAY.off + dt : 0; if (WAY.raw && n - b < 90) { WAY.raw = false; const q = nav.hooked(P, me.x, me.z, to.x, to.z, 2); if (q !== P) { WAY.pts = q; WAY.seen = 0; WAY.gap = q.gap; WAY.high = new Float32Array(q.length / 2).fill(NaN); return; } }
+      if ((WAY.look = (WAY.look || 0) - dt) < 0 && WAY.pts.length === n * 2) { WAY.look = 0.7; const from = max(WAY.i, WAY.seen || 0), to_ = min(n - 1, WAY.i + 60); if (to_ > from + 8 || to_ === n - 1 && to_ > from) { const q = nav.mend(P, from, to_, wheels); WAY.seen = to_; if (q !== P) { WAY.seen = max(0, to_ + q.length / 2 - n); WAY.pts = q; WAY.high = new Float32Array(q.length / 2).fill(NaN); return; } } }      // (the next 120 m, as far as the town stands round the player)
+      if (moved > 0.5 && moved < 26 && !(WAY.gap > 3)) { P[n * 2 - 2] = to.x; P[n * 2 - 1] = to.z; }
     }
-    if (!WAY.job && (!WAY.to || ((WAY.off > 0.5 || moved > 4) && WAY.wait < 0))) { WAY.job = nav.search(me.x, me.z, to.x, to.z, wheels); if (WAY.job) { WAY.to = { x: to.x, z: to.z }; WAY.wheels = wheels; WAY.wait = 1.2; } }
+    if (!WAY.job && (!WAY.to || ((WAY.off > 0.5 || moved > 4) && WAY.wait < 0))) { WAY.job = nav.search(me.x, me.z, to.x, to.z, wheels); if (WAY.job) { WAY.to = { x: to.x, z: to.z }; WAY.wheels = wheels; WAY.wait = WAY.pts && WAY.pts.lost ? 5 : 1.2; } }
   }
 
   // ------------------------------------------------------------------ arrows on the ground, running ahead along the way

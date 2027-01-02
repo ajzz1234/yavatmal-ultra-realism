@@ -86,7 +86,8 @@ export function createPeople(scene, first = ['heros', ...Array.from({ length: 8 
       const nl = dot(n, U.sunDir), soft = (k) => pow(max(nl.add(k).div(1 + k), 0), 2).sub(max(nl, 0)).max(0), glow = vec3(soft(0.55).mul(0.95), soft(0.28).mul(0.34), soft(0.16).mul(0.20)), sun = bakedSun(P.add(vec3(0, 0.3, 0))), sk = M.a.mul(float(1).sub(hair)), edge = pow(float(1).sub(max(dot(V, n), 0)), 4);
       mat.emissiveNode = mat.emissiveNode.add(T.rgb.mul(U.sunColor).mul(glow).mul(sun).mul(sk).mul(M.r).mul(0.55)).add(T.rgb.sqrt().mul(U.gi.add(U.sunColor.mul(sun).mul(0.10))).mul(edge).mul(M.a.oneMinus()).mul(float(1).sub(hair)).mul(M.r).mul(0.35));
     }
-    return grounded(lit(mat, M.r, n));
+    // the shadow under the hair was baked pitch black, and a finger's width of it lay bare along the hairline: no sky light there, only the warm one, an orange band. Skin of the upper head keeps some sky
+    return grounded(lit(mat, mix(M.r, max(M.r, 0.66), smoothstep(hy + LIPY + 0.015, hy + LIPY + 0.05, G.y).mul(float(1).sub(hair))), n));
   }
 
   // ---- one frame

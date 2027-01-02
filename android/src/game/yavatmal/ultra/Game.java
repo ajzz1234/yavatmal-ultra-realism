@@ -3,6 +3,8 @@
 package game.yavatmal.ultra;
 
 import android.app.Activity;
+import android.app.ActivityManager;
+import android.app.ApplicationExitInfo;
 import android.content.ActivityNotFoundException;
 import android.content.ContentValues;
 import android.content.Intent;
@@ -65,6 +67,7 @@ public final class Game extends Activity {
   private WebView web;
   private long backAt;
   private int fell;
+  private static volatile String gone = "";      // why the game was closed while this app went on running
   private volatile String edges = "0,0,0,0";
 
   @Override protected void onCreate(Bundle saved) {
@@ -84,6 +87,25 @@ public final class Game extends Activity {
     });
     wide();
     begin();
+  }
+
+  private String memory() {
+    ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo();
+    ((ActivityManager) getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(m);
+    return (m.availMem >> 20) + " MB free of " + (m.totalMem >> 20);
+  }
+
+  // what the system itself noted when it ended the app (Android 11 and later); nothing after an ordinary goodbye
+  private String before() {
+    if (Build.VERSION.SDK_INT < 30) return "";
+    try {
+      for (ApplicationExitInfo e : ((ActivityManager) getSystemService(ACTIVITY_SERVICE)).getHistoricalProcessExitReasons(getPackageName(), 0, 1)) {
+        int r = e.getReason();
+        String s = r == ApplicationExitInfo.REASON_LOW_MEMORY ? "too little memory" : r == ApplicationExitInfo.REASON_CRASH || r == ApplicationExitInfo.REASON_CRASH_NATIVE ? "the app broke down" : r == ApplicationExitInfo.REASON_ANR ? "the app did not answer" : r == ApplicationExitInfo.REASON_SIGNALED ? "ended by the system" : r == ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE ? "used too much" : "";
+        return s.isEmpty() ? "" : s + ", it held " + (e.getPss() >> 10) + " MB";
+      }
+    } catch (RuntimeException e) { return ""; }
+    return "";
   }
 
   private void begin() {
@@ -129,6 +151,7 @@ public final class Game extends Activity {
       }
       @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail why) {      // the phone took the memory back: start again instead of closing (the page then chooses lighter pictures by itself)
         if (v != web) return true;
+        gone = (why.didCrash() ? "the web engine broke down" : "the phone took the memory back") + ", " + memory();
         root.removeView(web);
         web.destroy();
         web = null;
@@ -178,6 +201,9 @@ public final class Game extends Activity {
   // what the page may ask of the phone
   private final class Shell {
     @JavascriptInterface public String edges() { return edges; }
+
+    // why the game was closed the last time, for the line in the settings
+    @JavascriptInterface public String past() { return gone.isEmpty() ? before() : gone; }
 
     // while the phone itself steers or aims, turning it must not turn the picture
     @JavascriptInterface public void steady(boolean on) {
