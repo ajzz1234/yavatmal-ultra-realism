@@ -16,9 +16,15 @@ for r in range(ROWS):
         for y in range(1, P):
             edge = ~w[y - 1] & w[y]; s0 = np.where(edge, amp, s0 * fade) * w[y]; w0 = np.where(edge, metal[max(0, y - 6)], w0) * w[y]; D[y] = s0; Wm[y] = w0
 dirt = gaussian_filter(dirt, (P * .002, P * .0016)); warm = gaussian_filter(warm, P * .003); shade = 1 - (dirt * .72)[..., None] * (1 - np.array([.52, .44, .36]) * (.55 + .5 * warm[..., None])); base = .8 * shade * (.35 + .65 * near[..., None])
-a = np.dstack([col * (1 - m[..., :1]) + base * m[..., :1], wall]); Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8), 'RGBA').save(f'{O}/kit_a.webp', quality=84, alpha_quality=80, method=6, exact=True)
+a = np.dstack([col * (1 - m[..., :1]) + base * m[..., :1], wall]);
+import os
+if os.environ.get('HD'):      # the app's big set: the same pictures at full size and without loss; hd.py packs them (kit_a with CUT=-1: its alpha is a mask, not a hole)
+    b8 = lambda x: (np.clip(x, 0, 1) * 255 + .5).astype(np.uint8); Image.fromarray(b8(a), 'RGBA').save(f'{O}/kit_a.png', compress_level=1); del a, col, base, shade, dirt, warm
+    s = lambda x, w: np.asarray(Image.fromarray(b8(x)).resize((w, w // 2), Image.LANCZOS)); w = min(W, 8192); Image.fromarray(b8(n)).resize((w, w // 2), Image.LANCZOS).save(f'{O}/kit_n.png', compress_level=1)
+    Image.fromarray(np.dstack([s(k, w // 2), s(m[..., 1], w // 2), s(m[..., 2], w // 2)])).save(f'{O}/kit_m.png', compress_level=1); print('HD', W, H); raise SystemExit
+Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8), 'RGBA').save(f'{O}/kit_a.webp', quality=84, alpha_quality=80, method=6, exact=True)
 u8 = (np.clip(a, 0, 1) * 255).astype(np.uint8); Image.fromarray(np.dstack([np.asarray(Image.fromarray(u8[..., i]).resize((3072, 1536), Image.LANCZOS)) for i in range(4)]), 'RGBA').save(f'{O}/kit_a_s.webp', quality=84, alpha_quality=80, method=6, exact=True)      # for phones (channel by channel: resizing RGBA as one would multiply the colour by the alpha)
 Image.fromarray((n * 255).astype(np.uint8)).resize((4096, 2048), Image.LANCZOS).save(f'{O}/kit_n.webp', quality=84, method=6)
 h = lambda x: np.asarray(Image.fromarray((np.clip(x, 0, 1) * 255).astype(np.uint8)).resize((2048, 1024), Image.LANCZOS))
 Image.fromarray(np.dstack([h(k), h(m[..., 1]), h(m[..., 2])])).save(f'{O}/kit_m.webp', quality=84, method=6)
-import os; print({f: os.path.getsize(f'{O}/{f}') // 1024 for f in ('kit_a.webp', 'kit_a_s.webp', 'kit_n.webp', 'kit_m.webp')}, 'KB')
+print({f: os.path.getsize(f'{O}/{f}') // 1024 for f in ('kit_a.webp', 'kit_a_s.webp', 'kit_n.webp', 'kit_m.webp')}, 'KB')

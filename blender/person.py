@@ -172,7 +172,9 @@ def assemble(s, name, out, size=1024, tris=None, lods=(1, .3, .08), margin=.004,
     if not fine: bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(rotate=True, margin_method='FRACTION', margin=margin, shape_method='CONCAVE'); bpy.ops.object.mode_set(mode='OBJECT')
     if fine:
-        me = o.data; L = me.uv_layers['atlas'].data; U = np.empty(len(me.loops) * 2, np.float32); L.foreach_get('uv', U); U = U.reshape(-1, 2) * (1 - 1 / 40); vi = np.empty(len(me.loops), int); me.loops.foreach_get('vertex_index', vi); pi = np.repeat(np.arange(len(me.polygons)), [q.loop_total for q in me.polygons]); h = hairs[pi]; first = np.full(len(s.parts), 1 << 40); [first.__setitem__(k, vi[(pa[pi] == k)].min()) for k in fine]
+        me = o.data; L = me.uv_layers['atlas'].data; U = np.empty(len(me.loops) * 2, np.float32); L.foreach_get('uv', U); U = U.reshape(-1, 2); 
+        vi = np.empty(len(me.loops), int); me.loops.foreach_get('vertex_index', vi); pi = np.repeat(np.arange(len(me.polygons)), [q.loop_total for q in me.polygons]); h = hairs[pi]; lo = U[~h].min(0); hi = float((U[~h] - lo).max()); print('pieces fill', round(hi, 3)); U = (U - lo) * (.998 / hi * (1 - 1 / 40));      # (with very many pieces Blender packs them into a corner of the square)
+        first = np.full(len(s.parts), 1 << 40); [first.__setitem__(k, vi[(pa[pi] == k)].min()) for k in fine]
         k5 = (vi - first[pa[pi]])[h].astype(int) % 5; c = np.array([[.1, .05], [.9, .05], [.9, .55], [.1, .55], [.5, .95]])[k5]; U[h] = 1 - 1 / 44 + c / 46; L.foreach_set('uv', U.ravel())
     g = arrays(o); pics = paint(s, o, g, size, highs, ao); lv = [g]
     for r in lods[1:]:

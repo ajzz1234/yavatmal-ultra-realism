@@ -1,5 +1,5 @@
 // written by blender/stamp.py: content mark and size of every file in assets/
-export const BUILD = "1349e7";
+export const BUILD = "dc2f00";
 export const V = {
 "anim-LICENSES.txt": "2fb5caa9b1-1815",
 "fonts/LICENSE-Mukta.txt": "5de9205a3b-4861",
@@ -236,7 +236,7 @@ export const V = {
 "tex/signs_game_s.webp": "85ed21ba34-261760",
 "tex/signs_shop.webp": "01abbc0f93-432918",
 "tex/signs_shop_s.webp": "8e41011101-206012",
-"tex/skyline.webp": "6d408f3d83-127114",
+"tex/skyline.webp": "c1a4efb118-61632",
 "tex/story_a.webp": "e353a6eec8-541946",
 "world/city.bin.gz": "bb7a7b2d02-5490079",
 "world/city.json": "cd59ea137c-434916",

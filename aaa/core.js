@@ -113,6 +113,38 @@ export function townFog() {
   return fog(col, clamp(f, 0, 0.985));
 }
 
+// ---- the true colours of a picture. Samsung Internet's dark mode dims every picture that a page hands to the graphics chip, also those that hold no colours at all but shine, shade and bumps:
+// people turned into dark metal, the noon sky into dusk. It does not touch plain numbers. So there (and wherever `dimmed` finds a picture changed) each one is read into numbers first and
+// those are handed over. ?bytes=1 does it in any browser, ?bytes=0 never
+export const PLAIN = { on: Q.has('bytes') ? Q.get('bytes') !== '0' : /SamsungBrowser/i.test(navigator.userAgent), n: 0, seen: Q.has('bytes') || /SamsungBrowser/i.test(navigator.userAgent) };
+const exact = new WeakMap(), paper = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const numbers = (b) => { const w = b.naturalWidth || b.width, h = b.naturalHeight || b.height; if (b instanceof HTMLCanvasElement) { const g = b.getContext('2d'); return g && g.getImageData(0, 0, w, h).data; } const c = paper(w, h), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(b, 0, 0, w, h); const d = g.getImageData(0, 0, w, h).data; c.width = c.height = 0; return d; };
+for (const P of [self.WebGL2RenderingContext && WebGL2RenderingContext.prototype]) if (P) for (const f of ['texImage2D', 'texSubImage2D', 'texSubImage3D']) {
+  const send = P[f]; P[f] = function (...a) {
+    const s = a[a.length - 1]; if (!PLAIN.on || !s || typeof s !== 'object' || a[a.length - 2] !== 5121 || a[a.length - 3] !== 6408 || !(s instanceof ImageBitmap || s instanceof HTMLImageElement || s instanceof HTMLCanvasElement)) return send.apply(this, a);
+    let d = null; try { d = exact.get(s) || numbers(s); } catch (e) { console.warn('picture as numbers', e); } if (!d) return send.apply(this, a);
+    const w = s.naturalWidth || s.width, h = s.naturalHeight || s.height, own = s instanceof ImageBitmap, flip = own && this.getParameter(this.UNPACK_FLIP_Y_WEBGL), mul = own && this.getParameter(this.UNPACK_PREMULTIPLY_ALPHA_WEBGL); d = new Uint8Array(d.buffer, d.byteOffset, d.byteLength);
+    if (flip) this.pixelStorei(this.UNPACK_FLIP_Y_WEBGL, false); if (mul) this.pixelStorei(this.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);      // (the browser ignores both for an ImageBitmap)
+    if (f === 'texImage2D' && a.length === 6) send.call(this, a[0], a[1], a[2], w, h, 0, a[3], a[4], d); else if (f === 'texSubImage2D' && a.length === 7) send.call(this, a[0], a[1], a[2], a[3], w, h, a[4], a[5], d); else send.apply(this, [...a.slice(0, -1), d]);
+    if (flip) this.pixelStorei(this.UNPACK_FLIP_Y_WEBGL, true); if (mul) this.pixelStorei(this.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); PLAIN.n++;
+  };
+}
+// A canvas forgets the colour of a clear pixel, and some pictures keep a mask in the alpha: the same file without its alpha part gives the colours, the whole one the alpha
+async function opaque(blob) {
+  const v = new DataView(await blob.arrayBuffer()), id = (o) => String.fromCharCode(v.getUint8(o), v.getUint8(o + 1), v.getUint8(o + 2), v.getUint8(o + 3)); if (v.byteLength < 30 || id(0) !== 'RIFF' || id(8) !== 'WEBP' || id(12) !== 'VP8X' || !(v.getUint8(20) & 16)) return null;
+  for (let o = 12; o + 8 <= v.byteLength;) { const n = v.getUint32(o + 4, true); if (id(o) === 'VP8 ') { const h = new DataView(new ArrayBuffer(12)); h.setUint32(0, 0x52494646); h.setUint32(4, 4 + 8 + n + (n & 1), true); h.setUint32(8, 0x57454250); return new Blob([h.buffer, new Uint8Array(v.buffer, o, 8 + n + (n & 1))], { type: 'image/webp' }); } o += 8 + n + (n & 1); }
+  return null;
+}
+async function keepExact(blob, b) { const o = await opaque(blob); if (!o || !unpack) return; const c = await unpack(o, { ...RAW, resizeWidth: b.width, resizeHeight: b.height, resizeQuality: 'high' }), d = numbers(c), m = numbers(b); c.close(); for (let i = 3; i < d.length; i += 4) d[i] = m[i]; exact.set(b, d); }
+// is this browser one of those? One picture goes to a graphics chip of its own and is read back
+function dimmed(b) {
+  PLAIN.seen = true; try {
+    const g = paper(1, 1).getContext('webgl2'); if (!g) return; const w = Math.min(b.width, 64), h = Math.min(b.height, 64), x = (b.width - w) >> 1, y = (b.height - h) >> 1, c = paper(b.width, b.height), q = c.getContext('2d', { willReadFrequently: true }); q.drawImage(b, 0, 0); const want = q.getImageData(x, y, w, h).data, got = new Uint8Array(w * h * 4);
+    g.bindTexture(g.TEXTURE_2D, g.createTexture()); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, b); g.bindFramebuffer(g.FRAMEBUFFER, g.createFramebuffer()); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, g.getParameter(g.TEXTURE_BINDING_2D), 0); g.readPixels(x, y, w, h, g.RGBA, g.UNSIGNED_BYTE, got);
+    let off = 0; for (let i = 0; i < got.length; i++) if (i % 4 < 3) off += Math.abs(got[i] - want[i]); off /= w * h * 3; PLAIN.off = off; if (off > 6) { PLAIN.on = true; console.warn('this browser changes pictures', off.toFixed(1)); } const l = g.getExtension('WEBGL_lose_context'); if (l) l.loseContext(); c.width = 0;
+  } catch (e) { console.warn('picture check', e); }
+}
+
 // ---- files
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 // Files come with a few more tries (a phone drops a connection now and then). Pictures are never unpacked with img.decode(): under load Chrome refuses good files with it, "The source image
@@ -144,9 +176,9 @@ async function picture(url, w, h) {
   const got = await turn(async () => {
     let b = null, why; if (unpack) try { b = await patient(() => unpack(blob, RAW), name); } catch (e) { why = e; }
     if (!b) try { b = await byTag(blob); } catch (e) { const p = name.replace('.webp', '_s.webp'); if (SMALL.test(name) && V[p]) { files.again.push(p); small = HOME + p + '?v=' + V[p]; return null; } throw new Error(`${name}: ${(why || e).message}`); }
-    files.pics++; files.big = Math.max(files.big, b.width * b.height);
+    files.pics++; files.big = Math.max(files.big, b.width * b.height); if (!PLAIN.seen && b.close && b.width >= 64 && !/^world\//.test(name) && !(await opaque(blob))) dimmed(b);
     if (w && h && (b.width !== w || b.height !== h)) { let c = null; if (unpack) try { c = await unpack(b, { ...RAW, resizeWidth: w, resizeHeight: h, resizeQuality: 'high' }); } catch {} if (!c) { c = canvas(w, h); c.getContext('2d').drawImage(b, 0, 0, w, h); } free(b); b = c; }
-    return b;
+    if (PLAIN.on && b.close) await keepExact(blob, b).catch((e) => console.warn('picture kept', name, e)); return b;
   });
   return got || picture(small, w, h);      // no room for the large one: its smaller copy
 }

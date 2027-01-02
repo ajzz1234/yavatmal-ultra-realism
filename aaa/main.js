@@ -1,7 +1,7 @@
 // Yavatmal, Blender edition: loads the town built by blender/, runs the game of src/ and showcase/ in it, and draws the menus.
 import './fix.js';
 import { buildFit, firstLoad, firstTier, mixed, pixels, sharpness } from './fit.js';
-import { THREE, U, Q, TOUCH, RICH, dress, addRuin, clearRuins, trouble, guard, startLean, up, BUILD, METRO, HD } from './core.js';
+import { THREE, U, Q, TOUCH, RICH, dress, addRuin, clearRuins, trouble, guard, startLean, up, BUILD, METRO, HD, PLAIN } from './core.js';
 import { MAP } from '../src/mapdata.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { buildWorld } from './world.js';
@@ -93,7 +93,7 @@ function report() { if (!TOWN || !$('town')) return; const s = TOWN.state(); $('
 HD.ready.then(() => { if (!METRO || HD.on || !$('fine')) return; $('fine').textContent = RICH ? 'Ordinary pictures. For the HD set, install the file Yavatmal-HD as well.' : 'Ordinary pictures, because this phone is short of memory at the moment.'; $('fine').hidden = false; });
 function menu(on, tab) {
   if (more && more.shooting) return;
-  if (on) { if (document.pointerLockElement) document.exitPointerLock(); body.classList.add('menu'); paused = state === 'game'; if (paused) { game.keys.clear(); if (game.sound) game.sound.suspend(); } $('mode-btn').textContent = game && game.mode === 'car' ? 'Back on foot' : 'Smash run'; if (TOWN && !$('town')) { const p = document.createElement('p'); p.id = 'town'; $('bigmap').parentNode.append(p); } report(); showTab(tab || (state === 'game' ? 'map' : 'settings')); mark(); }
+  if (on) { if (document.pointerLockElement) document.exitPointerLock(); body.classList.add('menu'); paused = state === 'game'; if (paused) { game.keys.clear(); if (game.sound) game.sound.suspend(); } $('mode-btn').textContent = game && game.mode === 'car' ? 'Back on foot' : 'Smash run'; if (TOWN && !$('town')) { const p = document.createElement('p'); p.id = 'town'; $('bigmap').parentNode.append(p); } $('plain').hidden = !PLAIN.on; if (PLAIN.on) $('plain').textContent = `Colour protection on: ${PLAIN.n} pictures kept safe from this browser's dark mode.`; report(); showTab(tab || (state === 'game' ? 'map' : 'settings')); mark(); }
   else { body.classList.remove('menu'); if (paused && game.sound) game.sound.resume(); paused = false; }
 }
 function showTab(t) { for (const e of document.querySelectorAll('.tab')) e.classList.toggle('on', e.dataset.for === t); for (const b of document.querySelectorAll('#menu nav button')) b.classList.toggle('on', b.dataset.tab === t); if (t === 'map' && big) { const m = me(); big.centre(m.x, m.z); } if (t === 'jobs') listJobs(); if (t === 'story' && story) story.list($('story')); if (more) more.tab(t); }

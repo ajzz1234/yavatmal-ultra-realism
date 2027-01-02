@@ -48,7 +48,7 @@ export function createTricks({ roam, mounts, crash, world, skids, brk, play, hon
     if (!two) { const w = wrap(v.th - th0) / max(dt, 1e-3), a = (v.v - v0) / max(dt, 1e-3), k = 1 - exp(-dt * 6); v.sway = (v.sway || 0) + (clamp(w * v.v * 0.0042, -0.032, 0.032) - (v.sway || 0)) * k; v.dive = (v.dive || 0) + (clamp(-a * 0.0016, -0.014, 0.022) - (v.dive || 0)) * k; }
   };
   // the camera looks where one is going, not where the nose points
-  const look = roam.camera.bind(roam); roam.camera = (dt) => { const v = mine(), a = v && v.slip ? clamp(v.slip, -1, 1) * 0.62 : 0; if (!a) return look(dt); v.th -= a; try { return look(dt); } finally { v.th += a; } };
+  const look = roam.camera.bind(roam); roam.camera = (dt) => { const v = mine(), a = v && v.slip ? clamp(v.slip, -1, 1) * 0.30 : 0; if (!a) return look(dt); v.th -= a; try { return look(dt); } finally { v.th += a; } };
 
   // ---- a kick or a blow from the saddle
   const place = (c) => { world.road.at(c.s, A); return [A.x + cos(A.th) * c.d, A.z - sin(A.th) * c.d, A.th]; };

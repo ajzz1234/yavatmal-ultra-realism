@@ -37,4 +37,4 @@ def encode(out, name, block, srgb, ims, cut=0, normal=False, quality=60., thread
     with open(p, 'wb') as f: f.write(b'YTX1' + struct.pack('<I', len(head)) + head); [f.write(b) for b in blobs]
     print(name, w, h, len(L), block, os.path.getsize(p) // 1024, 'KB', flush=True)
 if __name__ == '__main__':
-    o, n, b, s, *f = sys.argv[1:]; encode(o, n, b, s == 's', [Image.open(x) for x in f], float(os.environ.get('CUT', 0)), bool(os.environ.get('NORMAL')))
+    o, n, b, s, *f = sys.argv[1:]; to = int(os.environ.get('TO', 0)); encode(o, n, b, s == 's', [Image.open(x) if not to else Image.open(x).resize((to, to * Image.open(x).height // Image.open(x).width), Image.LANCZOS) for x in f], float(os.environ.get('CUT', 0)), bool(os.environ.get('NORMAL')))

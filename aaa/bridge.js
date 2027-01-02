@@ -1068,6 +1068,7 @@ export function createGameBridge(scene, camera, controls, domCanvas, options = {
           let dh = target - carCam.heading; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
           carCam.heading += dh * (1 - Math.exp(-cdt * 3.5));
           carCam.x += (px - carCam.x) * (1 - Math.exp(-cdt * 6.5)); carCam.z += (pz - carCam.z) * (1 - Math.exp(-cdt * 6.5));
+          { const ax = Math.cos(carCam.heading), az = -Math.sin(carCam.heading), off = ((px - carCam.x) * ax + (pz - carCam.z) * az) * (1 - Math.exp(-cdt * 12)); carCam.x += ax * off; carCam.z += az * off; }      // sideways it keeps up at once: the car stays in the middle while it changes lanes
           const k = Math.abs(p.v || 0) / 72;
           carCam.kick += (Math.max(0, p.acc || 0) / 17 - carCam.kick) * (1 - Math.exp(-cdt * 3));
           const far = nomCam === 'Far chase', back = (far ? 10.5 : 6.35) + k * 1.1 + carCam.kick * 0.55, height = far ? 3.6 : 2.32, pitch = far ? 0.17 : 0.136;
