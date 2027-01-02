@@ -41,7 +41,9 @@ def sample(im, uv):
     return (g(x0, y0) * (1 - fx) + g(x0 + 1, y0) * fx) * (1 - fy) + (g(x0, y0 + 1) * (1 - fx) + g(x0 + 1, y0 + 1) * fx) * fy
 # value noise in 3D, tileless: used for cloth weave shade, stubble, camouflage, dirt
 _rng = np.random.default_rng(7); _grid = _rng.random((64, 64, 64)).astype(np.float32)
+HD = int(__import__('os').environ.get('HD', 0))      # the big set of the Android app: finer meshes, pores, threads and folds in the pictures, real strands of beard
 def noise(P, f=1.0, seed=0):
+    if len(P) > 400000: return np.concatenate([noise(P[i:i + 400000], f, seed) for i in range(0, len(P), 400000)])
     q = P * f + seed * 17.31; i = np.floor(q).astype(int); t = q - i; t = t * t * (3 - 2 * t); r = 0
     for dx in (0, 1):
         for dy in (0, 1):
@@ -81,7 +83,7 @@ class Person:
     def part(s, name, v, f, uv=None, fuv=None, W=None, paint=None, tris=1e9, dens=1.0, fab=None, high=None, nmap=None, two=False, smooth=True, solid=0):
         """adds a mesh; v in metres (game axes)"""
         assert len(f), 'empty part ' + name
-        s.parts.append(dict(name=name, v=np.asarray(v, float), f=[list(dict.fromkeys(map(int, q))) for q in f], f0=[list(map(int, q)) for q in f], uv=uv, fuv=fuv, W=W, paint=paint, tris=tris, dens=dens, fab=fab, high=high, nmap=nmap, two=two, smooth=smooth, solid=solid)); return s.parts[-1]
+        s.parts.append(dict(name=name, v=np.asarray(v, float), f=[list(dict.fromkeys(map(int, q))) for q in f], f0=[list(map(int, q)) for q in f], uv=uv, fuv=fuv, W=W, paint=paint, tris=tris, dens=dens, fab=fab, high=high, nmap=nmap, two=two, smooth=smooth, solid=solid, fine=False)); return s.parts[-1]
     def mhpart(s, path, paint, tris, dens=1, sel=None, move=None, name=None, nmap=True, hide=True, two=False):
         m = mh.mhclo(path + '.mhclo', s.vd); v = (m['v'] - [0, s.y0, 0]) * .1; f, fuv = m['f'], m['fuv']
         if hide: s.hide |= set(m['dele'].tolist())
@@ -119,7 +121,7 @@ def raster(uv, size):
         d = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
         if abs(d) < 1e-9: continue
         X, Y = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1)); v = ((X - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (Y - a[1])) / d; w = ((b[0] - a[0]) * (Y - a[1]) - (X - a[0]) * (b[1] - a[1])) / d; u = 1 - v - w; k = (u >= -.02) & (v >= -.02) & (w >= -.02)
-        if k.any(): ys.append(Y[k]); xs.append(X[k]); ts.append(np.full(k.sum(), t)); bs.append(np.stack([u[k], v[k], w[k]], 1))
+        if k.any(): ys.append(Y[k].astype(np.int32)); xs.append(X[k].astype(np.int32)); ts.append(np.full(k.sum(), t, np.int32)); bs.append(np.stack([u[k], v[k], w[k]], 1).astype(np.float32))
     return np.concatenate(ys), np.concatenate(xs), np.concatenate(ts), np.concatenate(bs)
 def spread(img, mask, n=10):
     """grow the painted texels into the empty ones, so that mip levels never pick up the background"""
@@ -156,20 +158,32 @@ def assemble(s, name, out, size=1024, tris=None, lods=(1, .3, .08), margin=.004,
         if p['uv'] is None and p.get('unwrap', 1):
             select([o]); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=math.radians(70), island_margin=0); bpy.ops.object.mode_set(mode='OBJECT')
         if p['high'] is not None: h = mesh_ob(p['name'] + '_hi', *p['high']); highs.append((k, h))
-        decimate(o, p['tris'])
+        decimate(o, p['tris'] * (1 if not HD or p['fine'] else 2.4 if name == 'heros' else 1.6))
         # uniform texel density: the island scale follows the size of the cloth
         me = o.data; me.calc_loop_triangles(); co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3); U = np.empty(len(me.loops) * 2); me.uv_layers['atlas'].data.foreach_get('uv', U); U = U.reshape(-1, 2)
         tl = np.array([t.loops[:] for t in me.loop_triangles]); tv = np.array([t.vertices[:] for t in me.loop_triangles]); A3 = np.linalg.norm(np.cross(co[tv[:, 1]] - co[tv[:, 0]], co[tv[:, 2]] - co[tv[:, 0]]), axis=1).sum(); e1, e2 = U[tl[:, 1]] - U[tl[:, 0]], U[tl[:, 2]] - U[tl[:, 0]]; A2 = np.abs(e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]).sum()
         p['mpu'] = math.sqrt(A3 / max(A2, 1e-9)); U *= p['mpu'] * p['dens']; me.uv_layers['atlas'].data.foreach_set('uv', U.astype(np.float32).ravel()); at = me.attributes.new('part', 'INT', 'FACE'); at.data.foreach_set('value', np.full(len(me.polygons), k)); obs.append(o)
     select(obs); bpy.ops.object.join(); o = bpy.context.view_layer.objects.active; o.name = name; o.data.uv_layers.active = o.data.uv_layers['atlas']
     if tris: decimate(o, tris)
-    select([o]); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(rotate=True, margin_method='FRACTION', margin=margin, shape_method='CONCAVE'); bpy.ops.object.mode_set(mode='OBJECT')
+    fine = [k for k, p in enumerate(s.parts) if p['fine']]; me = o.data
+    if fine:      # single hairs are thinner than a texel: they stay out of the packing and share one patch in the corner, root at its foot, tip at its top
+        pa = np.empty(len(me.polygons), int); me.attributes['part'].data.foreach_get('value', pa); hairs = np.isin(pa, fine); me.polygons.foreach_set('select', ~hairs); me.update()
+    select([o]); bpy.ops.object.mode_set(mode='EDIT')
+    if not fine: bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(rotate=True, margin_method='FRACTION', margin=margin, shape_method='CONCAVE'); bpy.ops.object.mode_set(mode='OBJECT')
+    if fine:
+        me = o.data; L = me.uv_layers['atlas'].data; U = np.empty(len(me.loops) * 2, np.float32); L.foreach_get('uv', U); U = U.reshape(-1, 2) * (1 - 1 / 40); vi = np.empty(len(me.loops), int); me.loops.foreach_get('vertex_index', vi); pi = np.repeat(np.arange(len(me.polygons)), [q.loop_total for q in me.polygons]); h = hairs[pi]; first = np.full(len(s.parts), 1 << 40); [first.__setitem__(k, vi[(pa[pi] == k)].min()) for k in fine]
+        k5 = (vi - first[pa[pi]])[h].astype(int) % 5; c = np.array([[.1, .05], [.9, .05], [.9, .55], [.1, .55], [.5, .95]])[k5]; U[h] = 1 - 1 / 44 + c / 46; L.foreach_set('uv', U.ravel())
     g = arrays(o); pics = paint(s, o, g, size, highs, ao); lv = [g]
     for r in lods[1:]:
-        c = o.copy(); c.data = o.data.copy(); sc.collection.objects.link(c); decimate(c, int(ntris(o) * r)); lv.append(arrays(c)); bpy.data.objects.remove(c)
+        c = o.copy(); c.data = o.data.copy(); sc.collection.objects.link(c); fine = [k for k, p in enumerate(s.parts) if p['fine']]
+        if fine: drop(c, fine)
+        decimate(c, int(ntris(c) * r / (1 if not HD else 2.4 if name == 'heros' else 1.6))); lv.append(arrays(c)); bpy.data.objects.remove(c)
     for i, im in pics.items(): Image.fromarray((np.clip(im, 0, 1) * 255 + .5).astype(np.uint8)).save(f'{out}/{name}_{i}.png')
     s.ob = o; return lv
 
+def drop(o, parts):
+    a = np.empty(len(o.data.polygons), int); o.data.attributes['part'].data.foreach_get('value', a); b = bmesh.new(); b.from_mesh(o.data); b.faces.ensure_lookup_table(); bmesh.ops.delete(b, geom=[b.faces[i] for i in np.nonzero(np.isin(a, parts))[0]], context='FACES'); b.to_mesh(o.data); b.free()
 def arrays(o):
     me = o.data; me.calc_loop_triangles(); nl = len(me.loops); co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', co); co = from_b(co.reshape(-1, 3)); no = np.empty(nl * 3); me.corner_normals.foreach_get('vector', no); no = from_b(no.reshape(-1, 3))
     U = {}
@@ -181,8 +195,8 @@ def arrays(o):
     return dict(co=co, no=no, U=U, tl=tl, vi=vi, part=pa[pi], W=W)
 
 def paint(s, o, g, size, highs, aospp):
-    tl, vi = g['tl'], g['vi']; A = g['U']['atlas'][tl]; y, x, t, b = raster(A, size); ix = lambda a: (a[tl[t]] * b[:, :, None]).sum(1); P = (g['co'][vi[tl[t]]] * b[:, :, None]).sum(1); N = ix(g['no']); N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9); src, fab = ix(g['U']['src']), ix(g['U']['fab']); part = g['part'][t]
-    col = np.zeros((len(P), 3)); al = np.ones(len(P)); ro = np.full(len(P), .8); tint = np.zeros(len(P)); nt = N.copy(); V = g['co'][vi[tl]]
+    tl, vi = g['tl'], g['vi']; A = g['U']['atlas'][tl]; y, x, t, b = raster(A, size); y, x, t, b = y.astype(np.int32), x.astype(np.int32), t.astype(np.int32), b.astype(np.float32); big = len(b) > 4e6; ix = lambda a: (np.concatenate([(a[tl[t[i:i + 1000000]]].astype(np.float32) * b[i:i + 1000000, :, None]).sum(1) for i in range(0, len(t), 1000000)])); P = ix(g['co'][vi]); N = ix(g['no']); N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9); src, fab = ix(g['U']['src']), ix(g['U']['fab']); part = g['part'][t]
+    f4 = np.float32; col = np.zeros((len(P), 3), f4); al = np.ones(len(P), f4); ro = np.full(len(P), .8, f4); tint = np.zeros(len(P), f4); nt = N.copy(); V = g['co'][vi[tl]]
     e1, e2 = V[:, 1] - V[:, 0], V[:, 2] - V[:, 0]
     def frame(uv):      # directions of growing u and v on every triangle
         d1, d2 = uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0]; det = d1[:, 0] * d2[:, 1] - d2[:, 0] * d1[:, 1]; det = np.where(np.abs(det) < 1e-12, 1e-12, det)[:, None]; T = (e1 * d2[:, 1:] - e2 * d1[:, 1:]) / det; B = (e2 * d1[:, :1] - e1 * d2[:, :1]) / det; return T / np.maximum(np.linalg.norm(T, axis=1, keepdims=True), 1e-9), B / np.maximum(np.linalg.norm(B, axis=1, keepdims=True), 1e-9)
@@ -205,12 +219,12 @@ def paint(s, o, g, size, highs, aospp):
         if len(r) > 2 and r[2] is not None: tint[m] = r[2]
         if len(r) > 3 and r[3] is not None: al[m] = r[3]
         if len(r) > 4 and r[4] is not None:      # bump: heights in metres, sampled along the two directions of the texel grid
-            H = np.zeros((size, size)); M = np.zeros((size, size), bool); H[y[m], x[m]] = r[4]; M[y[m], x[m]] = 1; px = np.sqrt(np.linalg.norm(np.cross(e1, e2), axis=1) / np.maximum(np.abs(x2(A[:, 1] - A[:, 0], A[:, 2] - A[:, 0])), 1e-12))[t[m]] / size
+            H = np.zeros((size, size), f4); M = np.zeros((size, size), bool); H[y[m], x[m]] = r[4]; M[y[m], x[m]] = 1; px = np.sqrt(np.linalg.norm(np.cross(e1, e2), axis=1) / np.maximum(np.abs(x2(A[:, 1] - A[:, 0], A[:, 2] - A[:, 0])), 1e-12))[t[m]] / size
             gx = (np.roll(H, -1, 1) - np.roll(H, 1, 1)) * (np.roll(M, -1, 1) & np.roll(M, 1, 1)) / 2; gy = (np.roll(H, 1, 0) - np.roll(H, -1, 0)) * (np.roll(M, 1, 0) & np.roll(M, -1, 0)) / 2; n = n - Ta[t[m]] * (gx[y[m], x[m]] / px)[:, None] - Ba[t[m]] * (gy[y[m], x[m]] / px)[:, None]
         nt[m] = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
     T = Ta[t]; T = T - N * (T * N).sum(1, keepdims=True); T /= np.maximum(np.linalg.norm(T, axis=1, keepdims=True), 1e-9); B = np.cross(N, T); B *= np.sign((B * Ba[t]).sum(1, keepdims=True) + 1e-12); tn = np.stack([(nt * T).sum(1), (nt * B).sum(1), np.maximum((nt * N).sum(1), .05)], 1); tn /= np.linalg.norm(tn, axis=1, keepdims=True)
     # light that reaches every texel from all around: rays on the finished person
-    sc = bpy.context.scene; im = bpy.data.images.new('ao', size // 2, size // 2, float_buffer=True); m = bpy.data.materials.new('ao'); m.use_nodes = True; nd = m.node_tree.nodes.new('ShaderNodeTexImage'); nd.image = im; m.node_tree.nodes.active = nd; o.data.materials.clear(); o.data.materials.append(m); [setattr(h, 'hide_render', True) for _, h in highs]
+    sc = bpy.context.scene; ak = min(size // 2, 1024); im = bpy.data.images.new('ao', ak, ak, float_buffer=True); m = bpy.data.materials.new('ao'); m.use_nodes = True; nd = m.node_tree.nodes.new('ShaderNodeTexImage'); nd.image = im; m.node_tree.nodes.active = nd; o.data.materials.clear(); o.data.materials.append(m); [setattr(h, 'hide_render', True) for _, h in highs]
     o.data.polygons.foreach_set('material_index', [0] * len(o.data.polygons)); wd = sc.world or bpy.data.worlds.new('w'); sc.world = wd; wd.light_settings.distance = .5; sc.render.engine = 'CYCLES'; sc.cycles.samples = aospp; sc.cycles.use_denoising = False; sc.render.bake.margin = 8; o.data.uv_layers.active = o.data.uv_layers['atlas']; o.data.uv_layers['atlas'].active_render = True; select([o]); bpy.ops.object.bake(type='AO'); a = np.empty(im.size[0] * im.size[1] * 4, np.float32); im.pixels.foreach_get(a); a = a.reshape(im.size[1], im.size[0], 4)[::-1, :, 0]; a = np.asarray(Image.fromarray(a).resize((size, size), Image.BILINEAR)); bpy.data.images.remove(im)
     mk = np.zeros((size, size), bool); mk[y, x] = 1; put = lambda c, w: (lambda I: (I.__setitem__((y, x), c), spread(I, mk))[1])(np.zeros((size, size, w), np.float32)); C4 = put(np.concatenate([unlin(np.clip(col, 0, 1)), al[:, None]], 1), 4); aa = np.zeros((size, size, 1), np.float32); aa[..., 0] = a
-    return dict(c=C4, n=put(tn * .5 + .5, 3), m=np.concatenate([np.clip(aa, 0, 1), put(ro[:, None], 1), put(tint[:, None], 1)], 2))
+    return dict(c=C4, n=put(tn * .5 + .5, 3), m=np.concatenate([np.clip(aa, 0, 1), put(ro[:, None], 1), put(tint[:, None], 1)] + ([put(np.isin(part, [k for k, p in enumerate(s.parts) if p['name'] in ('head', 'limbs')])[:, None].astype(float), 1)] if HD else []), 2))

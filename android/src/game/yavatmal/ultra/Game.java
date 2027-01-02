@@ -8,6 +8,8 @@ import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.res.AssetManager;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -149,12 +151,23 @@ public final class Game extends Activity {
     if (kind == null) kind = "application/octet-stream";
     boolean words = kind.startsWith("text/") || kind.endsWith("json") || kind.endsWith("xml");
     try {
-      InputStream in = getAssets().open(p);
+      InputStream in = (p.startsWith(FINE) ? fine() : getAssets()).open(p);
       h.put("Cache-Control", words ? "no-cache" : "max-age=31536000");
       return new WebResourceResponse(kind, words ? "utf-8" : null, 200, "OK", h, in);
     } catch (IOException e) {
       return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", h, new ByteArrayInputStream(new byte[0]));
     }
+  }
+
+  // the big set of pictures: a second app with the same signature that carries nothing but files. Without it the game has its ordinary pictures
+  private static final String FINE = "aaa/assets/hd/", FINE_APP = "game.yavatmal.ultra.hd";
+  private AssetManager fine;
+  private synchronized AssetManager fine() throws IOException {
+    if (fine == null) try {
+      if (getPackageManager().checkSignatures(getPackageName(), FINE_APP) != PackageManager.SIGNATURE_MATCH) throw new IOException("not there");
+      fine = createPackageContext(FINE_APP, 0).getAssets();
+    } catch (PackageManager.NameNotFoundException | RuntimeException e) { throw new IOException(e); }
+    return fine;
   }
 
   private void visit(Uri u) {

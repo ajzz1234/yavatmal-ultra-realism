@@ -19,8 +19,20 @@ def skin(light, dark, tone, k=.35, beard=0, bcol='#120d0a', rough=.52, bindi=Non
         lip = np.clip(1.25 - ((x / .027) ** 2 + (y / .0115) ** 2), 0, 1)[:, None] * front[:, None]; g = (L(c) / L(tone[None])[0])[:, None]; c = c * (1 - lip * .8) + tone * [.86, .60, .60] * np.clip(g, .3, 1.5) * lip * .8
         if bindi: r_ = np.hypot(P[:, 0], P[:, 1] - E[1] - fs * .34); m = ((r_ < bindi[1]) & (P[:, 2] > E[2]))[:, None]; c = np.where(m, hexlin(bindi[0]), c)
         if tilak: m = ((x < .0035) & (P[:, 1] > E[1] + fs * .22) & (P[:, 1] < E[1] + fs * .72) & (P[:, 2] > E[2]))[:, None]; c = np.where(m, hexlin(tilak), c)
+        if HD:      # what a skin looks like from half a metre: pores, fine creases, lines of the forehead and round the eyes, oil on nose and brow, blood near the surface of nose, cheeks and ears
+            fc = sm(M[1] - .09, M[1] - .05, P[:, 1]) * sm(s.J['neck03'][0][2] - .02, s.J['neck03'][0][2] + .03, P[:, 2]); nose = np.exp(-((x / .017) ** 2 + ((P[:, 1] - M[1] - fs * .48) / .02) ** 2)) * front; cheek = np.exp(-(((x - .036) / .018) ** 2 + ((P[:, 1] - M[1] - fs * .52) / .018) ** 2)) * front; brow = np.exp(-((x / .04) ** 2 + ((P[:, 1] - E[1] - .035) / .018) ** 2)) * front
+            pits = sm(.60, .86, noise(P, 1250, 11)) + .6 * sm(.62, .88, noise(P, 2100, 12)); h -= pits * (.00002 + .00011 * fc * (1 - .5 * lip[:, 0]) * (1 + .8 * nose + .5 * cheek)); net = np.abs(noise(P * [1, 1.5, 1], 420, 13) - .5) * 2; h += (1 - np.clip(net * 4, 0, 1)) * -.00006 * (1 - .4 * fc)
+            warp = (fbm(P, 45, 2, 14) - .5) * .010; fy = P[:, 1] - E[1] - .024 + warp
+            for k_, a_ in ((.0, .6), (.011, 1.), (.021, .8)): h -= np.exp(-((fy - k_) / .0011) ** 2) * .00030 * a_ * sm(.045, .02, x) * front * sm(.25, .6, noise(P, 70, 15 + int(k_ * 1000)))
+            crow = sm(.040, .050, x) * sm(.066, .056, x) * sm(.020, .008, np.abs(P[:, 1] - E[1])) * front; h -= crow * .00022 * sm(.55, .9, np.cos((P[:, 1] - E[1] + warp * .6) / .0042 * math.pi) * .5 + .5)
+            h -= lip[:, 0] * .00022 * sm(.5, .9, noise(P * [1, .12, .5], 1500, 16)); blood = np.clip(nose * .8 + cheek * .55 + sm(.066, .074, x) * sm(.045, .02, np.abs(P[:, 1] - E[1] + .01)) * .8, 0, 1)[:, None]; c = c * (1 + blood * np.array([.16, -.06, -.09])); eye = np.exp(-(((x - .032) / .017) ** 2 + ((P[:, 1] - E[1] + .013) / .008) ** 2)) * front; c *= 1 - .16 * eye[:, None]; c *= (1 - .10 * pits * fc)[:, None]; c *= (.94 + .12 * fbm(P, 240, 3, 17))[:, None]
+            ro = np.clip(ro - .12 * nose - .09 * brow - .05 * cheek - .10 * lip[:, 0] + .10 * pits * fc + .03, .28, .9)
         return c, ro, None, None, h
     return f
+def threads(q, U, k=1.0):
+    """the cloth up close (HD): the two thread directions, a slub here and there, and the small folds that a worn garment keeps"""
+    P = q['P']; d = .0013; a = np.sin(U[:, 0] / d * math.tau); b = np.sin(U[:, 1] / d * math.tau); w = np.maximum(a * sm(-.2, .2, a * b), b * sm(.2, -.2, a * b)); slub = noise(np.stack([U[:, 0] * 90, U[:, 1] * 1400, U[:, 0] * 0], 1), 1, 21)
+    f1 = 1 - np.abs(2 * fbm(P * [1, .55, 1], 11, 3, 22) - 1); f2 = 1 - np.abs(2 * fbm(P * [.7, 1.2, 1], 24, 2, 23) - 1); return (w * .00009 + sm(.72, .95, slub) * .00010) * k + (sm(.72, 1, f1) * .0032 + sm(.75, 1, f2) * .0011) * sm(.25, .6, noise(P, 5, 24))
 def hair(path, col='#0d0a08', rough=.42, cut=None, sheen=1.0, floor=.35):
     def f(q):
         t = sample(picture(path), q['uv']); l = lin(L(t)); mk = t[:, 3] > .5; l = l / max(np.median(l[mk]) if mk.any() else l.mean(), 1e-3); al = t[:, 3].copy()
@@ -35,6 +47,7 @@ def picture_paint(path, gain=1, tone=None, rough=.8, tint=0, sat=1, alpha=False,
         if tone: g = L(c); g = g / max(np.median(g), 1e-4); c = hexlin(tone) * (np.clip(g, 0, 4) ** blend)[:, None]
         c = c * gain; r = np.full(len(c), rough); ti = np.full(len(c), float(tint)); q['c'], q['r'], q['t'], q['h'] = c, r, ti, None
         if extra: extra(q)
+        if HD and rough > .7: g = threads(q, q['uv'] * q['mpu'], .8); q['h'] = g if q['h'] is None else q['h'] + g
         return q['c'], q['r'], q['t'], t[:, 3] if alpha else None, q['h']
     return f
 def cloth(col, pattern=None, rough=.85, tint=1, weave=900, extra=None, dirt=.06, ao=None):
@@ -48,6 +61,7 @@ def cloth(col, pattern=None, rough=.85, tint=1, weave=900, extra=None, dirt=.06,
         if ao: c = c * lin(np.clip(sample(picture(ao), q['uv'])[:, :1], 0, 1)) ** .35
         q['c'], q['r'], q['t'], q['h'] = c, np.full(n, rough), t, None
         if extra: extra(q)
+        if HD: g = threads(q, U); q['h'] = g if q['h'] is None else q['h'] + g
         return q['c'], q['r'], q['t'], q.get('a'), q['h']
     return f
 def srcm(f):      # the same paint, laid out on the garment's own panels instead of the fabric coordinates

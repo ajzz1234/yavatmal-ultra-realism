@@ -14,7 +14,7 @@ export async function loadTextures(progress = () => {}) {
   const LS = await json(asset('tex/layers.json')), n2 = (i) => String(i).padStart(2, '0'), S = RICH ? 1024 : 512, an = RICH ? 6 : 2;
   MEAN = uniformArray(LS.mean.concat([[1, 1, 1]]).map((m) => new THREE.Vector3(...m)), 'vec3'); SIZE = uniformArray(LS.size.concat([1]), 'float');
   const jobs = [
-    texArray(LS.name.map((_, i) => asset(`tex/${n2(i)}_a.webp`)), S, { srgb: true, aniso: an }), texArray(LS.name.map((_, i) => asset(`tex/${n2(i)}_n.webp`)), 512, { aniso: 2 }),
+    texArray(LS.name.map((_, i) => asset(`tex/${n2(i)}_a.webp`)), S, { srgb: true, aniso: an, all: 'tex/layers_a' }), texArray(LS.name.map((_, i) => asset(`tex/${n2(i)}_n.webp`)), 512, { aniso: 2, all: 'tex/layers_n' }),
     texRaw(asset('tex/kit_a.webp'), { srgb: true, aniso: RICH ? 8 : 4 }), texRaw(asset('tex/kit_n.webp'), { aniso: 2, ...(RICH ? {} : { w: 2048, h: 1024 }) }), tex2D(asset('tex/kit_m.webp'), { cap: RICH ? 0 : 1024 }),
     METRO ? Promise.resolve(roadTex.value) : tex2D(asset('world/ground.webp'), { cap: RICH ? 0 : 2048, aniso: 4 }), METRO ? Promise.resolve(coverTex.value) : tex2D(asset('world/cover.webp'), { cap: RICH ? 0 : 1024 }),
     tex2D(asset('tex/signs_game.webp'), { srgb: true, aniso: 6, cap: RICH ? 0 : 1024 }), tex2D(asset('tex/signs_shop.webp'), { srgb: true, aniso: 6, cap: RICH ? 0 : 1024 }),

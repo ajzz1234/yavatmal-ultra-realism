@@ -3,9 +3,10 @@
 // graphics chip is slow, sharpness first, then the setting; where the processor is slow the picture stays as good as it was and fewer far things are drawn (DYN.less). It is kept for the day.
 import { Q, TOUCH, RICH, BUILD, startLean } from './core.js';
 // The screen gets more pixels than are drawn: clear.js makes up the rest out of the pictures before. SHARE: how much of the width is really drawn, on phones and on computers
-export const CLEAR = Q.get('clear') !== '0'; const SHARE = TOUCH ? { Low: 0.66, Medium: 0.64, High: 0.66, Ultra: 0.78 } : { Low: 0.67, Medium: 0.77, High: 1, Ultra: 1 };
+export const CLEAR = Q.get('clear') === '1'; const SHARE = TOUCH ? { Low: 0.66, Medium: 0.64, High: 0.66, Ultra: 0.78 } : { Low: 0.67, Medium: 0.77, High: 1, Ultra: 1 };
 export function pixels(dpr, tier, k) { if (!CLEAR) return { canvas: dpr * k, part: 1 }; const c = Math.min(1, Math.max(0.6, k * 1.25)), s = +Q.get('share') || SHARE[tier] || 1; return { canvas: dpr * c, part: Math.min(1, Math.max(0.3, s * k / c)) }; }
-const DPR = CLEAR ? { Low: 1.5, Medium: 1.9, High: 2.25, Ultra: 2.6 } : { Low: 1.3, Medium: 1.6, High: 2, Ultra: 2.25 }, GOOD = 16, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), day = () => Math.floor(Date.now() / 864e5), nap = () => new Promise((r) => requestAnimationFrame(r));
+const DPR = CLEAR ? { Low: 1.5, Medium: 1.9, High: 2.25, Ultra: 2.6 } : { Low: 1.3, Medium: 1.6, High: 2, Ultra: 2.6 }, LEAST = { Low: 0.5, Medium: 0.66, High: 0.82, Ultra: 0.88 }, GOOD = 16, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), day = () => Math.floor(Date.now() / 864e5), nap = () => new Promise((r) => requestAnimationFrame(r));
+// (LEAST: how far the sharpness may go down before a setting is left for a lighter one; Low and Medium are there to be smooth, High and Ultra to look good: whoever picks those gets them sharp)
 // phones: drawn pixels per page pixel (their screens have 2.6 to 3.5)
 export function sharpness(TIERS) { const px = +Q.get('px'); for (const n in TIERS) if (px) TIERS[n].dpr = px; else if (TOUCH) TIERS[n].dpr = DPR[n]; return TIERS; }
 const read = (key) => { try { const v = JSON.parse(localStorage.getItem(key)); return TOUCH && v && v.b === BUILD && v.d === day() && v.r === RICH ? v : null; } catch { return null; } };
@@ -16,7 +17,7 @@ export function firstTier(key, fresh) { if (!TOUCH) return 'High'; if (startLean
 
 // g: { renderer, DYN, ORDER, tier (get), auto (get), set(name), size(), draw(), compile() }
 export function buildFit(key, g) {
-  const { DYN, ORDER } = g, low = () => (TOUCH && g.tier === ORDER[0] ? 0.42 : 0.62), was = read(key); let from = null, bound = false, tries = 0, savedAt = 0; if (was && g.auto && was.t === g.tier) DYN.k = clamp(was.k, 0.42, 1);
+  const { DYN, ORDER } = g, low = () => (TOUCH ? LEAST[g.tier] : 0.62), was = read(key); let from = null, bound = false, tries = 0, savedAt = 0; if (was && g.auto && was.t === g.tier) DYN.k = clamp(was.k, 0.42, 1);
   const keep = () => { savedAt = performance.now(); if (TOUCH && g.auto) try { localStorage.setItem(key, JSON.stringify({ b: BUILD, d: day(), r: RICH, t: g.tier, k: +DYN.k.toFixed(2), less: DYN.less, lean: DYN.lean })); } catch { /* private window */ } };
   const row = new Uint8Array(4);
   // milliseconds between two frames when the processor and the graphics chip work side by side, as they do in the game (the game's own thinking comes on top of the processor's share); and whether there is a picture at all (some phones' drivers accept a setting and draw nothing with it)

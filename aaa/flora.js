@@ -1,5 +1,5 @@
 // Trees and bushes from scanned foliage (blender/trees.py): leaf sprays near, lighter meshes further off, 24-view impostors beyond.
-import { THREE, U, TOUCH, RICH, asset, bin, json, unpackMesh, texRaw, tex2D, texArray, pixels, lit, toView, bakedSun, townAO, ruinAt, METRO, felled } from './core.js';
+import { THREE, U, TOUCH, RICH, asset, bin, json, unpackMesh, texRaw, tex2D, texArray, big, pixels, lit, toView, bakedSun, townAO, ruinAt, METRO, felled } from './core.js';
 import { Fn, vec2, vec3, vec4, float, attribute, texture, uv, varying, mix, smoothstep, clamp, max, min, abs, dot, pow, sin, cos, fract, floor, normalize, length, step, mod, atan, asin, cross, round, time, int,
   positionLocal, normalLocal, positionWorld, normalWorld, cameraPosition, uniformArray, faceDirection, fwidth, distance, screenCoordinate, specularF90 } from 'three/tsl';
 import { MAP } from '../src/mapdata.js';
@@ -7,7 +7,7 @@ import { MAP } from '../src/mapdata.js';
 const SP = ['neem', 'rain', 'peepal', 'banyan', 'bush', 'palm'], PI = Math.PI;
 export async function buildFlora(scene, bush, progress = () => {}) {
   const [b, man, LA, LN, IA, IN, bark] = await Promise.all([bin(asset('models/trees.bin')), json(asset('models/trees.json')), texRaw(asset('tex/leaf_a.webp'), { srgb: true, aniso: 4 }), texRaw(asset('tex/leaf_n.webp'), { aniso: 1, ...(RICH ? {} : { w: 768, h: 1152 }) }), texRaw(asset('tex/imp_a.webp'), { srgb: true, aniso: 2, ...(RICH ? {} : { w: 640, h: 1440 }) }), texRaw(asset('tex/imp_n.webp'), { aniso: 1, ...(RICH ? {} : { w: 640, h: 1440 }) }),
-    pixels(asset('tex/bark.webp'), 512, 512 * 12).then((d) => { const t = new THREE.DataArrayTexture(new Uint8Array(d.data.buffer), 512, 512, 12); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t; })]); progress(0.7);
+    big('tex/bark').then((hd) => (hd ? (hd.wrapS = hd.wrapT = THREE.RepeatWrapping, hd.anisotropy = 4, hd) : pixels(asset('tex/bark.webp'), 512, 512 * 12).then((d) => { const t = new THREE.DataArrayTexture(new Uint8Array(d.data.buffer), 512, 512, 12); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t; })))]); progress(0.7);
   // ---- where they stand: every tree of the map, with the scan that suits its kind
   let sd = 4711; const rnd = () => { sd = (sd * 16807) % 2147483647; return (sd - 1) / 2147483646; }, trees = [];
   const ROAD = new Set(METRO ? [788,815,823,833,1153,1266,1374,1393,1454,1534,1610,1653,1751,1863,1907,1975,1998,2033,2049,2087,2104,2147,2192,2195,2206,2312,2338,2342,2352,2421,2424,2447,2461,2479,2509,2515,2543,2652,2666,2685,2737,2775,2863,2907,3080,3230] : []); let nr = -1;      // (in the app the side streets are driven on: these trees stood in the middle of one)

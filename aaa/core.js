@@ -35,6 +35,7 @@ export const U = {
   hlPos: uniform(new THREE.Vector3(0, -99, 0)), hlDir: uniform(new THREE.Vector3(0, 0, 1)), hlOn: uniform(0), boomPos: uniform(new THREE.Vector3(0, -999, 0)), boomCol: uniform(new THREE.Color(0, 0, 0)),
   brush: uniform(new THREE.Vector4(0, -99, 0, 0)), wake: uniform(new THREE.Vector4(0, -99, 0, 0)),      // who pushes the leaves aside: place, how much (above 1: wider); and where they were a moment ago
   eye: uniform(new THREE.Vector4(0, 0, 0, 0)), gi: uniform(new THREE.Vector3(0, 0, 0)), sunE: uniform(new THREE.Vector3(1, 0.9, 0.75)), haze: uniform(0.4), sunC: uniform(new THREE.Vector3(1, 0.85, 0.6)), eyeR: uniform(1.2), grass: uniform(40), fine: uniform(1), shC: uniform(new THREE.Vector3()), shR: uniform(60),
+  key: uniform(new THREE.Vector3(0, 0, 0)), keyDir: uniform(new THREE.Vector3(0, 0, 1)),      // the lamp beside the lens that lifts faces (post.js sets it, people3d.js shows it)
   ruins: uniformArray(Array.from({ length: 8 }, () => new THREE.Vector4(1e6, 1e6, 0, 0)), 'vec4'), ruinOn: uniform(0),
 };
 
@@ -151,14 +152,34 @@ async function picture(url, w, h) {
 }
 const free = (b) => { if (b.close) b.close(); else if (b.getContext) b.width = b.height = 0; };
 export async function pixels(url, w, h) { const b = await picture(url); w ||= b.width; h ||= b.height; const c = canvas(w, h), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(b, 0, 0, w, h); const d = g.getImageData(0, 0, w, h); free(b); free(c); return d; }
+// ---- the big set (blender/hd.py): the Android app brings every picture with four times as many pixels, in the format that the graphics chip reads by itself (ASTC). It takes the room of the
+// ordinary ones and nothing has to be unpacked; where the chip or the files are missing, the ordinary pictures come
+export const HD = { on: false, n: 0, mb: 0, list: {}, people: {}, max: 0, ready: null };
+const FORM = { '4x4': THREE.RGBA_ASTC_4x4_Format, '5x5': THREE.RGBA_ASTC_5x5_Format, '6x6': THREE.RGBA_ASTC_6x6_Format, '8x8': THREE.RGBA_ASTC_8x8_Format };
+const hdReady = HD.ready = (METRO && RICH && Q.get('hd') !== '0') ? (async () => {
+  const g = canvas(1, 1).getContext('webgl2'); if (!g || !g.getExtension('WEBGL_compressed_texture_astc')) return; HD.max = g.getParameter(g.MAX_TEXTURE_SIZE); const x = g.getExtension('WEBGL_lose_context'); if (x) x.loseContext();
+  const r = await net(HOME + 'hd/list.json').catch(() => null); if (!r || !r.ok) return; const j = await r.json(); HD.list = j.files; HD.people = j.people || {}; HD.v = j.v; HD.on = true;
+})().catch((e) => console.warn('big pictures', e)) : Promise.resolve();
+export async function big(name) {      // 'tex/kit_a' -> a finished texture, or null
+  await hdReady; const l = HD.list[name]; if (!l || Math.max(l[0], l[1]) > HD.max) return null;
+  try {
+    const b = await turn(() => grab(HOME + 'hd/' + name + '.tx?v=' + HD.v)), v = new DataView(b), n = v.getUint32(4, true); if (v.getUint32(0, false) !== 0x59545831) throw new Error('not a picture'); const m = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 8, n))); let o = 8 + n;
+    const mips = m.levels.map(([w, h, k]) => { const d = new Uint8Array(b, o, k); o += k; return { data: d, width: w, height: h }; }), t = m.d ? new THREE.CompressedArrayTexture(mips, m.w, m.h, m.d, FORM[m.b]) : new THREE.CompressedTexture(mips, m.w, m.h, FORM[m.b]);
+    t.colorSpace = m.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.flipY = false; t.onUpdate = () => { t.onUpdate = null; for (const p of t.mipmaps) p.data = null; }; t.needsUpdate = true; HD.n++; HD.mb += b.byteLength / 1048576; return t;
+  } catch (e) { files.again.push('hd/' + name); console.warn('big picture', name, e); return null; }
+}
+export const bigBin = (name) => bin(HOME + 'hd/' + name + '?v=' + HD.v);
+const bigOf = (url) => big(short(url).replace(/(_s)?\.webp$/, ''));
 const skin = (src, srgb, aniso) => { const t = new THREE.Texture(src); t.flipY = false; t.premultiplyAlpha = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = aniso; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.onUpdate = () => { t.onUpdate = null; free(src); }; t.needsUpdate = true; return t; };
 export async function tex2D(url, { srgb = false, aniso = 4, repeat = false, cap = 0 } = {}) {
+  const hd = await bigOf(url); if (hd) { hd.anisotropy = aniso; if (repeat) hd.wrapS = hd.wrapT = THREE.RepeatWrapping; return hd; }
   let src = await picture(url); if (cap && src.width > cap) { const c = canvas(cap, Math.round(src.height * cap / src.width)); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); free(src); src = c; }
   const t = skin(src, srgb, aniso); if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 // images with alpha as raw data: a canvas or an <img> upload may multiply the colour by the alpha
-export async function texRaw(url, { srgb = false, aniso = 4, w, h } = {}) { return skin(await picture(url, w, h), srgb, aniso); }
-export async function texArray(urls, size, { srgb = false, aniso = 4 } = {}) {
+export async function texRaw(url, { srgb = false, aniso = 4, w, h } = {}) { const hd = await bigOf(url); if (hd) { hd.anisotropy = aniso; return hd; } return skin(await picture(url, w, h), srgb, aniso); }
+export async function texArray(urls, size, { srgb = false, aniso = 4, all = '' } = {}) {
+  const hd = all && await big(all); if (hd) { hd.wrapS = hd.wrapT = THREE.RepeatWrapping; hd.anisotropy = aniso; return hd; }
   const data = new Uint8Array(size * size * 4 * urls.length); await Promise.all(urls.map(async (u, i) => data.set((await pixels(u, size, size)).data, i * size * size * 4)));
   const t = new THREE.DataArrayTexture(data, size, size, urls.length); t.format = THREE.RGBAFormat; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = aniso; if (TOUCH) t.onUpdate = () => { t.onUpdate = null; t.image.data = null; }; t.needsUpdate = true; return t;      // (once the graphics chip has them, a phone need not hold them twice)
 }

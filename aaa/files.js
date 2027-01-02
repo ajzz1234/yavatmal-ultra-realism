@@ -1,5 +1,5 @@
 // written by blender/stamp.py: content mark and size of every file in assets/
-export const BUILD = "cc8051";
+export const BUILD = "1349e7";
 export const V = {
 "anim-LICENSES.txt": "2fb5caa9b1-1815",
 "fonts/LICENSE-Mukta.txt": "5de9205a3b-4861",
@@ -60,8 +60,8 @@ export const V = {
 "music/smash_run.mp3": "e25f29d3b2-1861933",
 "music/tasha_thunder.mp3": "7e72709397-1866337",
 "nav.bin.gz": "49e9eb28d6-97055",
-"people/arms.bin": "20fbeae14f-133324",
-"people/arms.json": "bafa63fa37-1218",
+"people/arms.bin": "366571ddcf-178574",
+"people/arms.json": "efa38d282a-1781",
 "people/army.bin": "7b508f972c-248447",
 "people/army_c.webp": "0e9d55093d-93646",
 "people/army_m.webp": "2a0481c94b-24086",
@@ -209,6 +209,8 @@ export const V = {
 "tex/23_a.webp": "8d463b1efb-365920",
 "tex/23_n.webp": "24eb248faf-344192",
 "tex/bark.webp": "952b65fdbe-417390",
+"tex/blood.webp": "f1b93aeef7-58568",
+"tex/broken.webp": "6dbe0012c6-39508",
 "tex/car_a.webp": "5139091a4a-415474",
 "tex/car_m.webp": "d4a4c81259-1718",
 "tex/clutter_a.webp": "45fa3301a0-988194",

@@ -54,16 +54,16 @@ export function createSpit(scene, { roam, world, hearing }) {
     for (const [, s] of near) { N.set(s.nx, s.ny, s.nz); if (s.wall) { Y.set(0, 1, 0); X.crossVectors(Y, N).normalize(); Y.crossVectors(N, X); } else { X.set(Math.cos(s.turn), 0, Math.sin(s.turn)); Y.crossVectors(N, X); } M.makeBasis(X, Y, N); M.scale(S.set(s.size, s.size * (s.wall ? 1.35 : s.long || 1), 1)); M.setPosition(s.x, s.y, s.z); stains.setMatrixAt(n, M); info.array.set([s.seed, s.wall, s.age], n * 3); n++; }
     stains.count = n; stains.visible = n > 0; stains.instanceMatrix.needsUpdate = info.needsUpdate = true;
   }
-  return {
-    spit, mark, lay, marks, olds, fly, floor: floorAt, stale() { dirty = true; }, step(dt, cam) {
+  const api = {
+    blood: null, spit, mark, lay, marks, olds, fly, floor: floorAt, stale() { dirty = true; }, step(dt, cam) {
       for (let i = fly.length - 1; i >= 0; i--) {
         const d = fly[i]; d.t += dt; if (d.t < 0) continue; const px = d.x, pz = d.z; d.vy -= 9.81 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; const q = d.y < 3.2 ? roam.obst.pousser(d.x, d.z, 0.05, d.y, 0.1) : null;
-        if (q && q.choc && Math.hypot(q.nx || 0, q.nz || 0) > 0.9) { if (d.main) mark(q.x - q.nx * 0.05, d.y, q.z - q.nz * 0.05, q.nx, 0, q.nz, (0.34 + rnd() * 0.18) * d.big); else if (rnd() < 0.4) mark(q.x - q.nx * 0.05, d.y, q.z - q.nz * 0.05, q.nx, 0, q.nz, 0.10 + rnd() * 0.08); fly.splice(i, 1); continue; }
-        const y = floorAt(d.x, d.z, d.y + 0.3); if (d.y <= y || d.t > 3) { if (d.t <= 3) { if (d.main) { const s = mark(d.x, y, d.z, 0, 1, 0, (0.30 + rnd() * 0.16) * d.big); s.turn = Math.atan2(d.vx, d.vz) + Math.PI; s.long = 1.35; } else if (rnd() < 0.35) mark(px, y, pz, 0, 1, 0, 0.07 + rnd() * 0.07); } fly.splice(i, 1); }
+        if (q && q.choc && Math.hypot(q.nx || 0, q.nz || 0) > 0.9) { if (d.blood) { if (d.main || rnd() < 0.3) api.blood.add(d.main ? 'splash' : 'drips', q.x - q.nx * 0.05, d.y, q.z - q.nz * 0.05, d.main ? 0.5 * d.big : 0.3, { nx: q.nx, ny: 0, nz: q.nz }); } else if (d.main) mark(q.x - q.nx * 0.05, d.y, q.z - q.nz * 0.05, q.nx, 0, q.nz, (0.34 + rnd() * 0.18) * d.big); else if (rnd() < 0.4) mark(q.x - q.nx * 0.05, d.y, q.z - q.nz * 0.05, q.nx, 0, q.nz, 0.10 + rnd() * 0.08); fly.splice(i, 1); continue; }
+        const y = floorAt(d.x, d.z, d.y + 0.3); if (d.y <= y || d.t > 3) { if (d.t <= 3) { if (d.blood) { if (d.main || rnd() < 0.45) api.blood.land(d.x, y, d.z, d.vx, d.vy, d.vz, d.main ? (0.42 + rnd() * 0.25) * d.big : 0.16 + rnd() * 0.16, d.main); } else if (d.main) { const s = mark(d.x, y, d.z, 0, 1, 0, (0.30 + rnd() * 0.16) * d.big); s.turn = Math.atan2(d.vx, d.vz) + Math.PI; s.long = 1.35; } else if (rnd() < 0.35) mark(px, y, pz, 0, 1, 0, 0.07 + rnd() * 0.07); } fly.splice(i, 1); }
       }
       for (const s of marks) if (s.age < 1) { const a = Math.floor(s.age * 12); s.age = Math.min(1, s.age + dt / 90); if (Math.floor(s.age * 12) !== a) dirty = true; }
       let n = 0; for (const d of fly) if (d.t > 0) { D.set(d.vx, d.vy, d.vz); const v = D.length(); Q.setFromUnitVectors(Zp, D.divideScalar(v || 1)); drops.setMatrixAt(n++, M.compose(P.set(d.x, d.y, d.z), Q, S.set(d.r, d.r, d.r * (1.2 + v * 0.35)))); } drops.count = n; drops.visible = n > 0; if (n) drops.instanceMatrix.needsUpdate = true; draw(cam);
     },
     hide() { drops.visible = stains.visible = false; stains.count = drops.count = 0; dirty = true; fly.length = 0; },
-  };
+  }; return api;
 }

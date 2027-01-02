@@ -2,7 +2,7 @@
 // Every person on screen is one row of a small texture that holds the 36 bones; the graphics card bends the skin, so a whole street costs a few draws.
 // Steps follow the ground really covered (no sliding feet), hands reach what they hold, bodies lean into turns, flinch under blows, fall and get up.
 import { moves } from './moves.js';
-import { THREE, U, TOUCH, RICH, asset, bin, json, tex2D, texRaw, lit, toView, grounded } from './core.js';
+import { THREE, U, TOUCH, RICH, asset, bin, json, tex2D, texRaw, lit, toView, grounded, bakedSun, HD, bigBin } from './core.js';
 import { createMotion, TIMES } from './motion.js';
 import { distance, Fn, vec3, vec4, float, int, ivec2, attribute, uv, texture, textureLoad, varying, positionLocal, positionWorld, normalLocal, normalize, cross, dot, mix, max, dFdx, dFdy, inverseSqrt, faceDirection, smoothstep, pow, cameraPosition, positionGeometry, mx_noise_float } from 'three/tsl';
 
@@ -56,10 +56,11 @@ export function createPeople(scene, first = ['heros', ...Array.from({ length: 8 
   function load(n) {
     if (looks[n]) return looks[n].wait; if (!man || !man[n]) return null; const L = looks[n] = { n, ok: false, m: man[n] };
     return (L.wait = (async () => {
-      const big = n === 'heros', cap = RICH ? 2048 : big ? 1024 : 512, capN = TOUCH && RICH && !big ? 512 : cap, [b, c, nm, mk] = await Promise.all([bin(asset(`people/${n}.bin`)), texRaw(asset(`people/${n}_c.webp`), { srgb: true, aniso: big ? 8 : 4, ...(RICH ? {} : { w: cap, h: cap }) }), tex2D(asset(`people/${n}_n.webp`), { cap: capN, aniso: 2 }), tex2D(asset(`people/${n}_m.webp`))]), m = L.m;
+      await HD.ready; const fine = HD.people[n] && ['c', 'n', 'm'].every((k) => HD.list[`people/${n}_${k}`]); if (fine) L.m = HD.people[n]; L.fine = !!fine;      // (the app: a finer body and pictures with four times as many pixels)
+      const big = n === 'heros', cap = RICH ? 2048 : big ? 1024 : 512, capN = TOUCH && RICH && !big ? 512 : cap, [b, c, nm, mk] = await Promise.all([fine ? bigBin(`people/${n}.bin`) : bin(asset(`people/${n}.bin`)), texRaw(asset(`people/${n}_c.webp`), { srgb: true, aniso: big ? 8 : 4, ...(RICH ? {} : { w: cap, h: cap }) }), tex2D(asset(`people/${n}_n.webp`), { cap: capN, aniso: 2 }), tex2D(asset(`people/${n}_m.webp`))]), m = L.m;
       L.rest = Array.from({ length: NB }, (_, i) => m.rest.slice(i * 3, i * 3 + 3)); L.J = REST.map((i) => L.rest[i]); L.leg = L.rest[PI.thigh0L][1]; L.hip = [0, L.leg, (L.rest[PI.thigh0L][2] + L.rest[PI.thigh0R][2]) / 2]; L.tip = Array.from({ length: 5 }, (_, i) => m.tips.slice(i * 3, i * 3 + 3));
       L.hand = {}; for (const [s, t] of [['L', 1], ['R', 2]]) { const h = L.rest[PI['hand' + s]], f = unit(sub(L.rest[PI['fingA' + s]], h)), th0 = sub(L.rest[PI['thumb' + s]], h), k = dotv(th0, f), th = unit([th0[0] - f[0] * k, th0[1] - f[1] * k, th0[2] - f[2] * k]); let p = crossv(f, th); if (p[1] > 0) p = p.map((x) => -x); const g = [0, 1, 2].map((i) => h[i] + (L.rest[PI['fingA' + s]][i] - h[i]) * 0.86 + p[i] * 0.028), ax = crossv(f, p); L.hand[s] = { f, th, p, g, ax }; }
-      L.mat = material(c, nm, mk, m); L.lod = m.lods.map((g) => mesh(b, g, m, L.mat)); L.ok = true;
+      L.mat = material(c, nm, mk, m, fine && !!nm.isCompressedTexture && !!mk.isCompressedTexture); L.lod = m.lods.map((g) => mesh(b, g, m, L.mat)); L.ok = true;
     })().catch((e) => { console.warn('person', n, e); }));
   }
   function mesh(b, g, m, mat) {
@@ -68,7 +69,7 @@ export function createPeople(scene, first = ['heros', ...Array.from({ length: 8 
     geo.setAttribute('position', new THREE.BufferAttribute(p, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(q, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(t, 2)); geo.setAttribute('boneI', new THREE.BufferAttribute(new Float32Array(new Uint8Array(b, g.bi, n * 4)), 4)); geo.setAttribute('boneW', new THREE.BufferAttribute(new Float32Array(new Uint8Array(b, g.bw, n * 4)).map((x) => x / 255), 4)); geo.setIndex(new THREE.BufferAttribute(new Uint16Array(b, g.idx, g.ni), 1));
     const who = new THREE.InstancedBufferAttribute(new Float32Array(ROWS * 4), 4); who.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('who', who); geo.instanceCount = 0; const o = new THREE.Mesh(geo, mat); o.frustumCulled = false; o.castShadow = o.receiveShadow = true; o.visible = false; scene.add(o); return { o, who, n: 0 };
   }
-  function material(c, nm, mk, m) {
+  function material(c, nm, mk, m, fine) {
     const mat = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, metalness: 0 }), who = attribute('who', 'vec4'), vN = varying(vec3(0, 1, 0), 'vManN'), vT = varying(vec3(0), 'vManT'), vR = varying(float(0), 'vManR'), hy = m.rest[PI.head * 3 + 1], hz = m.rest[PI.head * 3 + 2];
     mat.positionNode = Fn(() => {
       const I = attribute('boneI', 'vec4'), W = attribute('boneW', 'vec4'), r = int(who.x.add(0.5)), row = (k) => { const g = (c) => textureLoad(bones, ivec2(int(I[c].add(0.5)).mul(3).add(k), r)).mul(W[c]); return g('x').add(g('y')).add(g('z')).add(g('w')).toVar(); };
@@ -80,7 +81,11 @@ export function createPeople(scene, first = ['heros', ...Array.from({ length: 8 
     const n = normalize(Tn.mul(inv).mul(nd.x).sub(Bn.mul(inv).mul(nd.y)).add(N.mul(nd.z))).toVar(), lum = dot(T.rgb, vec3(0.2126, 0.7152, 0.0722)), dye = vT.mul(lum.div(Math.max(m.tl, 0.02))).clamp(0, 0.95), on = smoothstep(0.003, 0.004, vT.x.add(vT.y).add(vT.z)).mul(M.b);
     const hair = float(1).sub(smoothstep(0.006, 0.022, lum)), strand = mx_noise_float(vec3(positionGeometry.x.mul(150), positionGeometry.y.mul(24), positionGeometry.z.mul(150))).mul(0.5).add(0.5), skin = mix(T.rgb, dye, on).add(vec3(0.020, 0.014, 0.010).mul(hair).mul(strand.mul(1.7).add(0.15))).toVar(), G = positionGeometry, lips = down(0.0165, 0.007, G.y.sub(hy + LIPY).abs()).mul(down(0.034, 0.018, G.x.abs())).mul(smoothstep(0.045, 0.06, G.z.sub(hz))).mul(vR).mul(float(1).sub(hair.mul(0.7))), col = mix(skin, vec3(0.20, 0.020, 0.012).mul(lum.mul(1.6).add(0.55)), lips.mul(0.5)).toVar(); mat.colorNode = vec4(col.mul(float(1).sub(dot(col, vec3(0.3)).mul(0.36))), T.a); mat.alphaTest = 0.42; mat.normalNode = toView(n); mat.roughnessNode = mix(M.g, strand.mul(0.25).add(0.62), hair).sub(U.wet.mul(0.22)).clamp(0.12, 1);
     // light that passes through ears, noses and thin cloth at the edge of the body, against the sun
-    const V = normalize(cameraPosition.sub(P)), rim = pow(float(1).sub(max(dot(V, n), 0)), 3.5).mul(max(dot(V.negate(), U.sunDir), 0)).mul(0.5); mat.emissiveNode = T.rgb.mul(U.sunColor).mul(rim);
+    const V = normalize(cameraPosition.sub(P)), rim = pow(float(1).sub(max(dot(V, n), 0)), 3.5).mul(max(dot(V.negate(), U.sunDir), 0)).mul(0.5); mat.emissiveNode = T.rgb.mul(U.sunColor).mul(rim).add(col.pow(vec3(0.86)).mul(U.key).mul(dot(n, U.keyDir).mul(0.6).add(0.4).clamp(0, 1)).mul(smoothstep(16, 5, distance(cameraPosition, P))));
+    if (fine) {      // skin: light goes in, turns red and comes out a little further on, past the edge of the shadow; cloth: the fuzz of the threads catches light at the edge of the body
+      const nl = dot(n, U.sunDir), soft = (k) => pow(max(nl.add(k).div(1 + k), 0), 2).sub(max(nl, 0)).max(0), glow = vec3(soft(0.55).mul(0.95), soft(0.28).mul(0.34), soft(0.16).mul(0.20)), sun = bakedSun(P.add(vec3(0, 0.3, 0))), sk = M.a.mul(float(1).sub(hair)), edge = pow(float(1).sub(max(dot(V, n), 0)), 4);
+      mat.emissiveNode = mat.emissiveNode.add(T.rgb.mul(U.sunColor).mul(glow).mul(sun).mul(sk).mul(M.r).mul(0.55)).add(T.rgb.sqrt().mul(U.gi.add(U.sunColor.mul(sun).mul(0.10))).mul(edge).mul(M.a.oneMinus()).mul(float(1).sub(hair)).mul(M.r).mul(0.35));
+    }
     return grounded(lit(mat, M.r, n));
   }
 

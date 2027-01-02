@@ -7,7 +7,7 @@ from common import *
 from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
 from PIL import Image
-C, LAB, OM, OT = sys.argv[1:5]; COLS, ROWS, CELL = 6, 6, 512; R = random.Random(11); atlas = np.zeros((ROWS * CELL, COLS * CELL, 3), np.uint8) + 90
+C, LAB, OM, OT = sys.argv[1:5]; BIG = 2 if os.environ.get('HD') else 1; COLS, ROWS, CELL = 6, 6, 512 * BIG; R = random.Random(11); atlas = np.zeros((ROWS * CELL, COLS * CELL, 3), np.uint8) + 90
 #        name: model, object filter, triangles, texture gain
 SRC = {'bag': ('trashbag', '', 420, 1), 'carton': ('cardboard_box_01', '', 260, 1), 'cement': ('cement_bag', '', 300, 1), 'tyre': ('old_tyre', '', 420, 1), 'crate': ('plastic_crate_01', '', 700, 1), 'crate2': ('plastic_crate_02', '', 620, 1), 'chest': ('wooden_crate_01', '', 420, 1),
        'drum': ('barrel_03', '', 420, 1), 'jerry': ('metal_jerrycan', '', 420, 1), 'can20': ('plastic_jerrycan', '', 420, 1), 'pot': ('planter_pot_clay', '', 240, 1), 'stool': ('wooden_stool_01', '', 380, 1), 'chair': ('plastic_monobloc_chair_01', '', 760, 1),
@@ -31,7 +31,7 @@ for n, (mod, flt, tg, gain) in SRC.items():
 WOOD = cell_of('wood', Image.open([f'{C}/wooden_crate_01/textures/' + f for f in os.listdir(f'{C}/wooden_crate_01/textures') if '_diff' in f][0]).crop((40, 40, 480, 480))); CLOTH = Image.open(f'{LAB}/cloth.png').convert('RGB'); KC = [cell_of(f'cloth{i}', CLOTH.crop((i * 256, 0, i * 256 + 512, 512))) for i in (0, 4)]; KL = cell_of('labels', Image.open(f'{LAB}/labels.png').convert('RGB').crop((0, 0, 1024, 1024)))
 # plain materials: brushed steel, corrugated sheet, chipped paint, cloth, fried food, and a card of flat colours
 NR = np.random.default_rng(5); from scipy.ndimage import gaussian_filter as GF
-def nz(sx, sy, k=1): q = GF(NR.random((CELL, CELL)), (sy, sx), mode='wrap'); q -= q.min(); return (q / q.max()) ** k
+def nz(sx, sy, k=1): sx, sy = sx * BIG, sy * BIG; q = GF(NR.random((CELL, CELL)), (sy, sx), mode='wrap'); q -= q.min(); return (q / q.max()) ** k
 def made(name, a): return cell_of(name, Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)))
 yy, xx = np.mgrid[0:CELL, 0:CELL] / CELL; g3 = lambda a: np.repeat(a[..., None], 3, 2); lerp = lambda a, b, t: np.asarray(a) * (1 - t[..., None]) + np.asarray(b) * t[..., None]
 ST = made('steel', g3(.66 + .10 * (nz(40, .6) - .5) + .10 * (nz(30, 30) - .5) - .07 * (nz(5, 5) > .74)) * np.array([.98, 1, 1.02]))
@@ -289,7 +289,7 @@ def glb(path, a, cw=384, cols=4, dye=None):
     open(path, 'wb').write(struct.pack('<III', 0x46546C67, 2, 28 + len(j) + len(out)) + struct.pack('<II', len(j), 0x4E4F534A) + j + struct.pack('<II', len(out), 0x004E4942) + out); print(path, os.path.getsize(path) // 1024, 'KB', len(used), 'cells')
 for n in ('cart_fruit', 'cart_veg'): glb(f'{OM}/{n}.glb', packs.pop(n))
 glb(f'{OM}/kiosk_tea.glb', packs.pop('kiosk'), 256, 4, '#1c5fa8'); glb(f'{OM}/stall_veg.glb', packs['tarp_veg'], 256, 4, '#d9b13b')
-np.savez(f'{OM}/packs.npz', **{f'{n}|{k}': v for n, a in packs.items() for k, v in a.items()}); write_pack(f'{OM}/clutter', packs, {'names': list(packs)}); import gzip; open(f'{OM}/clutter.bin.gz', 'wb').write(gzip.compress(open(f'{OM}/clutter.bin', 'rb').read(), 9)); os.remove(f'{OM}/clutter.bin'); Image.fromarray(atlas).save(f'{OT}/clutter_a.webp', quality=82, method=6)
+np.savez(f'{OM}/packs.npz', **{f'{n}|{k}': v for n, a in packs.items() for k, v in a.items()}); write_pack(f'{OM}/clutter', packs, {'names': list(packs)}); import gzip; open(f'{OM}/clutter.bin.gz', 'wb').write(gzip.compress(open(f'{OM}/clutter.bin', 'rb').read(), 9)); os.remove(f'{OM}/clutter.bin'); Image.fromarray(atlas).save(f'{OT}/clutter_a.webp', quality=82, method=6) if BIG == 1 else Image.fromarray(atlas).save(f'{OT}/clutter_a.png', compress_level=1)
 
 if 'nograss' in sys.argv: sys.exit()
 # ------------------------------------------------------------------ grass: tufts of scanned blades seen from the side
@@ -308,12 +308,12 @@ def tuft(cx, lst, n, w, k0, k1, lean=.12):
         o = R.choice(lst); q = o.copy(); sc.collection.objects.link(q); x = (i + .5) / n - .5 + R.uniform(-.5, .5) / n; k = R.uniform(k0, k1) * (1.12 - 1.1 * abs(x)); q.rotation_mode = 'XYZ'; q.rotation_euler = (R.uniform(-lean, lean), R.uniform(-lean, lean) + x * .5, R.random() * 6.28); q.scale = (k,) * 3; q.location = (cx + x * w, R.uniform(-.1, .1), 0)
 big = lambda m, s: [o for o in objs[m] if s in o.name]
 tuft(0, big('grass_medium_02', ''), 24, .72, 2.4, 4.0); tuft(1.2, big('grass_medium_01', 'mid') + big('grass_medium_01', 'small'), 18, .8, 2.4, 3.6); tuft(2.4, [o for o in objs['grass_bermuda_01'] if 'medium' in o.name or 'large' in o.name or 'long' in o.name or 'dead' in o.name], 80, .95, 3.0, 5.5); tuft(3.6, objs['weed_plant_02'] + objs['dandelion_01'], 12, .7, 2.0, 3.6, .3)
-cycles(sc, 12, 4096, 1024); sc.cycles.max_bounces = 8; sc.cycles.transparent_max_bounces = 32; sc.render.film_transparent = True; sc.view_settings.view_transform = 'Raw'; sc.render.image_settings.file_format = 'PNG'; sc.render.image_settings.color_mode = 'RGBA'; cam = bpy.data.cameras.new('c'); cam.type = 'ORTHO'; cam.ortho_scale = 4.8; cob = bpy.data.objects.new('c', cam); sc.collection.objects.link(cob); sc.camera = cob; el = .16; cob.location = (1.8, -20 * math.cos(el), .585 + 20 * math.sin(el)); cob.rotation_euler = (math.pi / 2 - el, 0, 0)
+cycles(sc, 12, 4096 * BIG, 1024 * BIG); sc.cycles.max_bounces = 8; sc.cycles.transparent_max_bounces = 32; sc.render.film_transparent = True; sc.view_settings.view_transform = 'Raw'; sc.render.image_settings.file_format = 'PNG'; sc.render.image_settings.color_mode = 'RGBA'; cam = bpy.data.cameras.new('c'); cam.type = 'ORTHO'; cam.ortho_scale = 4.8; cob = bpy.data.objects.new('c', cam); sc.collection.objects.link(cob); sc.camera = cob; el = .16; cob.location = (1.8, -20 * math.cos(el), .585 + 20 * math.sin(el)); cob.rotation_euler = (math.pi / 2 - el, 0, 0)
 sc.render.filepath = f'{LAB}/grass.png'; bpy.ops.render.render(write_still=True); a = np.asarray(Image.open(f'{LAB}/grass.png').convert('RGBA')).astype(np.float32) / 255; rgb, al = a[..., :3] / np.maximum(a[..., 3:], 1e-3) if False else a[..., :3], a[..., 3]
 from scipy.ndimage import distance_transform_edt
 i = distance_transform_edt(al < .6, return_distances=False, return_indices=True); rgb = rgb[i[0], i[1]]; L = rgb @ np.array([.3, .59, .11]); G = a.shape[0]; y = np.clip(np.linspace(2.6, 0, G), 0, 1)[:, None, None]; tiles = []
 for k, (lo, hi, own) in enumerate((((.20, .145, .06), (.72, .55, .27), .12), ((.13, .115, .035), (.50, .43, .16), .35), ((.12, .10, .035), (.42, .37, .15), .3), ((.05, .075, .02), (.24, .30, .08), .6))):          # straw, half dry, mown and dusty, green
     s = slice(k * G, k * G + G); l = L[:, s] / max(np.percentile(L[:, s][al[:, s] > .6], 85), 1e-3); g = np.array(lo) * (1 - y ** .8) + np.array(hi) * y ** .8; rgb[:, s] = np.clip(l[..., None] ** .8 * g * (1 - own) + rgb[:, s] / max(L[:, s].mean(), 1e-3) * np.array(hi) * .55 * own * l[..., None] ** .3, 0, 1); m = al[:, s] > .4; xs, ys = np.flatnonzero(m.sum(0) > 1), np.flatnonzero(m.sum(1) > 3); x0, x1, y0, y1 = xs[0], xs[-1] + 1, ys[0], G; w = max(x1 - x0, y1 - y0); cx = (x0 + x1) // 2; h = w; box = (k * G + cx - w // 2, G - h, k * G + cx - w // 2 + w, G)          # cut to a square, standing on the lower edge
-    t = np.where(rgb <= .0031308, rgb * 12.92, 1.055 * np.maximum(rgb, 1e-6) ** (1 / 2.4) - .055); tiles.append([np.asarray(Image.fromarray((np.clip(c, 0, 1) * 255 + .5).astype(np.uint8)).crop(box).resize((768, 768), Image.LANCZOS)) for c in (t, al)]); print('tuft', k, w / G * 1.2)
-q = [np.dstack(t) for t in tiles]; Image.fromarray(np.vstack([np.hstack(q[:2]), np.hstack(q[2:])]), 'RGBA').save(f'{OT}/grass_a.webp', quality=84, alpha_quality=92, method=6, exact=True)
+    t = np.where(rgb <= .0031308, rgb * 12.92, 1.055 * np.maximum(rgb, 1e-6) ** (1 / 2.4) - .055); tiles.append([np.asarray(Image.fromarray((np.clip(c, 0, 1) * 255 + .5).astype(np.uint8)).crop(box).resize((768 * BIG, 768 * BIG), Image.LANCZOS)) for c in (t, al)]); print('tuft', k, w / G * 1.2)
+q = [np.dstack(t) for t in tiles]; G4 = Image.fromarray(np.vstack([np.hstack(q[:2]), np.hstack(q[2:])]), 'RGBA'); G4.save(f'{OT}/grass_a.webp', quality=84, alpha_quality=92, method=6, exact=True) if BIG == 1 else G4.save(f'{OT}/grass_a.png', compress_level=1)
 print({f: os.path.getsize(f) // 1024 for f in (f'{OM}/clutter.bin', f'{OT}/clutter_a.webp', f'{OT}/grass_a.webp')})

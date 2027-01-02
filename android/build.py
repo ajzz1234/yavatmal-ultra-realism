@@ -57,11 +57,31 @@ def run(*a, **k):
     return r.stdout
 
 
+def pack(a, password, code):
+    """the big set of pictures, an app that only carries files and has the same signature"""
+    work, out = Path(tempfile.mkdtemp(prefix='ytlhd')), a.out.with_name(a.out.stem + '-HD.apk')
+    (work / 'AndroidManifest.xml').write_text('<?xml version="1.0" encoding="utf-8"?>\n<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="game.yavatmal.ultra.hd" android:installLocation="auto"><application android:label="Yavatmal HD pictures" android:icon="@mipmap/icon" android:hasCode="false" android:allowBackup="false" /></manifest>')
+    run(a.tools / 'aapt2', 'compile', '--dir', ROOT / 'android/res', '-o', work / 'res.zip')
+    run(a.tools / 'aapt2', 'link', '-I', a.platform, '--manifest', work / 'AndroidManifest.xml', '-o', work / 'base.apk', '--min-sdk-version', 24, '--target-sdk-version', 35, '--version-code', code, '--version-name', a.version, work / 'res.zip')
+    with zipfile.ZipFile(work / 'base.apk') as base, zipfile.ZipFile(work / 'all.apk', 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for i in base.infolist():
+            z.writestr(zipfile.ZipInfo(i.filename, (2026, 1, 1, 0, 0, 0)), base.read(i), zipfile.ZIP_STORED if i.filename == 'resources.arsc' else zipfile.ZIP_DEFLATED)
+        for f in sorted(a.hd.rglob('*')):
+            if f.is_file():
+                z.writestr(zipfile.ZipInfo('assets/aaa/assets/hd/' + f.relative_to(a.hd).as_posix(), (2026, 1, 1, 0, 0, 0)), f.read_bytes(), zipfile.ZIP_DEFLATED)
+    run(a.tools / 'zipalign', '-f', '-P', '16', '4', work / 'all.apk', work / 'aligned.apk')
+    run(a.tools / 'apksigner', 'sign', '--ks', a.key, '--ks-key-alias', 'game', '--ks-pass', 'env:YTL_KEY_PASS', '--min-sdk-version', 24, '--v4-signing-enabled', 'false', '--out', out, work / 'aligned.apk')
+    print(run(a.tools / 'apksigner', 'verify', '--verbose', '--min-sdk-version', 24, out).splitlines()[0])
+    shutil.rmtree(work)
+    print(f'{out}: {out.stat().st_size / 1e6:.1f} MB')
+
+
 def main():
     p = argparse.ArgumentParser()
     for k in ('three', 'platform', 'tools', 'key', 'city', 'out'):
         p.add_argument('--' + k, type=Path, required=True)
     p.add_argument('--version', default='1.0')
+    p.add_argument('--hd', type=Path, help='folder of the big set of pictures (blender/hd.py, hd_list.py): also builds the second app that carries it, <out>-HD.apk')
     a = p.parse_args()
     password = os.environ.get('YTL_KEY_PASS') or sys.exit('YTL_KEY_PASS is not set')
     run(sys.executable, ROOT / 'blender/stamp.py', 'check')
@@ -107,6 +127,8 @@ def main():
     run(a.tools / 'apksigner', 'sign', '--ks', a.key, '--ks-key-alias', 'game', '--ks-pass', 'env:YTL_KEY_PASS', '--min-sdk-version', 24, '--v4-signing-enabled', 'false', '--out', a.out, work / 'aligned.apk')
     print(run(a.tools / 'apksigner', 'verify', '--verbose', '--min-sdk-version', 24, a.out).splitlines()[0])
     shutil.rmtree(work)
+    if a.hd:
+        pack(a, password, code)
     print(f'{a.out}: {n} files, {size / 1e6:.1f} MB, the app {a.out.stat().st_size / 1e6:.1f} MB, version {a.version} ({code})')
 
 

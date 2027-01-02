@@ -13,9 +13,35 @@ def base_body(s, paint, garments, tris=(2300, 1500), extra_hide=None):
     return r
 def eye_paint(q):
     c = lin(sample(picture('eyes/materials/brown_eye.png'), q['uv'])[:, :3]); g = L(c)[:, None]; w = sm(.16, .34, g); return (g * np.array([1.25, .92, .62]) * .55) * (1 - w) + (g + (c - g) * .45) * .92 * w, np.full(len(c), .12)
-def eyes(s, dens=1.6): s.mhpart('eyes/low-poly/low-poly', eye_paint, 220, dens, name='eyes')
+def eyes(s, dens=1.6): s.mhpart('eyes/low-poly/low-poly', eye_paint, 220, dens * (1.6 if HD else 1), name='eyes')
 def brows(s, k='001', col='#0c0907', tris=120): s.mhpart(f'eyebrows/eyebrow{k}/eyebrow{k}', hair(f'eyebrows/eyebrow{k}/eyebrow{k}.png', col, .6), tris, 1.5, name='brows', two=True)
 def lashes(s, k='01'): s.mhpart(f'eyelashes/eyelashes{k}/eyelashes{k}', hair(f'eyelashes/eyelashes{k}/eyelashes{k}.png', '#060504', .6), 260, 1.5, name='lashes', two=True)
+def strands(s, n=5200, dens=1.0, col='#0d0906', stub=False):
+    """HD: a short beard of real hairs, each a thin curved blade that leaves the skin where the painted beard is (the same outline as wardrobe.skin)"""
+    if not HD: return
+    M, E = s.mouth, s.eye; fs = E[1] - M[1]; rnd = np.random.default_rng(77); hd = s.W[:, [BI['head'], BI['neck']]].sum(1) > .5; T = s.tri[hd[s.tri].all(1)]; V = s.v[T]; A = np.linalg.norm(np.cross(V[:, 1] - V[:, 0], V[:, 2] - V[:, 0]), axis=1); c = V.mean(1); k = (np.abs(c[:, 0]) < .1) & (c[:, 1] < E[1] + .02) & (c[:, 1] > M[1] - fs - .03); T, A = T[k], A[k]; N_ = 60000
+    i = rnd.choice(len(T), N_, p=A / A.sum()); u, v = rnd.random((2, N_)); f = u + v > 1; u[f], v[f] = 1 - u[f], 1 - v[f]; P = s.v[T[i, 0]] * (1 - u - v)[:, None] + s.v[T[i, 1]] * u[:, None] + s.v[T[i, 2]] * v[:, None]; n_ = s.n[T[i, 0]] * (1 - u - v)[:, None] + s.n[T[i, 1]] * u[:, None] + s.n[T[i, 2]] * v[:, None]; n_ /= np.linalg.norm(n_, axis=1, keepdims=True)
+    x, y = np.abs(P[:, 0]), P[:, 1] - M[1]; top = np.interp(x, [0, .012, .03, .045, .058, .068, .08], [fs * .40, fs * .38, fs * .08, -.006, fs * .16, fs * .72, fs * .98]); low = -fs * .76 + np.clip(E[2] - .035 - P[:, 2], 0, .1) * .42; lips = ((x / .029) ** 2 + (y / .0125) ** 2) < 1
+    m = sm(0, .008, top - y) * sm(-.002, .012, y - low) * ~lips * (P[:, 2] > E[2] - .076) * (P[:, 2] > s.J['neck03'][0][2]) * (n_[:, 2] > -.25); k = np.nonzero(rnd.random(N_) < m)[0][:int(n * dens)]; P, n_, x, y = P[k], n_[k], x[k], y[k]; r = rnd.random((len(k), 4))
+    d = np.stack([np.sign(P[:, 0]) * (.25 + .5 * (y > 0) * (x < .03)), -np.ones(len(k)), np.full(len(k), .05)], 1) + (r[:, :3] - .5) * .9; d -= n_ * (d * n_).sum(1, keepdims=True); d /= np.linalg.norm(d, axis=1, keepdims=True); w = np.cross(d, n_) * (.00022 + .00014 * r[:, 3:]); l = (.0034 + .0034 * r[:, 3:] + .0024 * ((y < -.012) & (x < .035))[:, None]) * (.5 if stub else 1)
+    a = P - n_ * .0004; b = P + d * l * .55 + n_ * l * .34; e = P + d * l + n_ * l * .38; q = np.stack([a - w, a + w, b + w * .8, b - w * .8, e], 1).reshape(-1, 3); j = np.arange(len(k))[:, None] * 5; F_ = [list(map(int, z)) for z in np.concatenate([j + [0, 1, 2], j + [0, 2, 3], j + [3, 2, 4]])]; C = hexlin(col)
+    W = np.zeros((len(q), len(BONES))); W[:, BI['head']] = 1; o = s.part('strands', q, F_, None, None, W, lambda z: (C * (.35 + .8 * noise(z['P'], 900, 31))[:, None], np.full(len(z['P']), .46)), 1e9, .22, two=True); o['fine'] = True; o['unwrap'] = 0; o['fab'] = np.stack([q[:, 0], q[:, 1]], 1); return o
+def wisps(s, hp, path, col, n=3600, long=.016, width=.00028):
+    """HD: single hairs along the combed hair, so that it has a soft edge and no helmet"""
+    if not HD: return
+    rnd = np.random.default_rng(78); v = hp['v']; uv = hp['uv']; T, U = [], []
+    for q, r in zip(hp['f0'], hp['fuv']): T.append(q[:3]); U.append(r[:3]); T.append([q[0], q[2], q[-1]]); U.append([r[0], r[2], r[-1]])
+    T, U = np.array(T), np.array(U); k = (T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 0] != T[:, 2]); T, U = T[k], U[k]; V = v[T]; uvt = uv[U]; e1, e2 = V[:, 1] - V[:, 0], V[:, 2] - V[:, 0]; d1, d2 = uvt[:, 1] - uvt[:, 0], uvt[:, 2] - uvt[:, 0]; det = d1[:, 0] * d2[:, 1] - d2[:, 0] * d1[:, 1]; det = np.where(np.abs(det) < 1e-12, 1e-12, det)[:, None]; B = (e2 * d1[:, :1] - e1 * d2[:, :1]) / det; B /= np.maximum(np.linalg.norm(B, axis=1, keepdims=True), 1e-9); A = np.linalg.norm(np.cross(e1, e2), axis=1)
+    i = rnd.choice(len(T), n * 6, p=A / A.sum()); a, b = rnd.random((2, n * 6)); f = a + b > 1; a[f], b[f] = 1 - a[f], 1 - b[f]; w3 = np.stack([1 - a - b, a, b], 1)[:, :, None]; P = (V[i] * w3).sum(1); uu = (uvt[i] * w3).sum(1); al = sample(picture(path), uu)[:, 3]; c = np.array([0, s.eye[1] + .02, s.eye[2] - .09]); o = P - c; o /= np.linalg.norm(o, axis=1, keepdims=True); k = np.nonzero(al > .45)[0][:n]; P, o, d = P[k], o[k], -B[i][k]; d = d + (rnd.random((len(k), 3)) - .5) * .35; d -= o * (d * o).sum(1, keepdims=True); d /= np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9)
+    r = rnd.random((len(k), 1)); w = np.cross(d, o) * width * (.7 + .6 * r); l = long * (.5 + r); lift = .0006 + .0022 * rnd.random((len(k), 1)) ** 3; a0 = P + o * .0003; b0 = P + d * l * .5 + o * lift; e0 = P + d * l + o * (lift * .6 - .0006); q = np.stack([a0 - w, a0 + w, b0 + w, b0 - w, e0], 1).reshape(-1, 3); j = np.arange(len(k))[:, None] * 5; F_ = [list(map(int, z)) for z in np.concatenate([j + [0, 1, 2], j + [0, 2, 3], j + [3, 2, 4]])]; W = np.zeros((len(q), len(BONES))); W[:, BI['head']] = 1; C = hexlin(col)
+    p = s.part('wisps', q, F_, None, None, W, lambda z: (C * (.5 + .9 * noise(z['P'], 700, 33))[:, None], np.full(len(z['P']), .42)), 1e9, .18, two=True); p['fine'] = True; p['unwrap'] = 0; p['fab'] = np.stack([q[:, 0], q[:, 1]], 1); return p
+def hairline(s, hp, col, n=3000):
+    """HD: short hairs grow out of the skin in front of the combed hair, fewer and fewer towards the face"""
+    if not HD: return
+    rnd = np.random.default_rng(79); E = s.eye; hd = s.W[:, BI['head']] > .8; T = s.tri[hd[s.tri].all(1)]; V = s.v[T]; A = np.linalg.norm(np.cross(V[:, 1] - V[:, 0], V[:, 2] - V[:, 0]), axis=1); k = V.mean(1)[:, 1] > E[1] + .004; T, A = T[k], A[k]; m = 40000; i = rnd.choice(len(T), m, p=A / A.sum()); u, v = rnd.random((2, m)); f = u + v > 1; u[f], v[f] = 1 - u[f], 1 - v[f]; w3 = np.stack([1 - u - v, u, v], 1)[:, :, None]; P = (s.v[T[i]] * w3).sum(1); o = (s.n[T[i]] * w3).sum(1); o /= np.linalg.norm(o, axis=1, keepdims=True)
+    tr = BVHTree.FromPolygons(hp['v'].tolist(), hp['f']); d = np.array([(lambda q: q[3] if q[3] is not None else 9.)(tr.find_nearest(Vector(p), .012)) for p in P]); front = (P[:, 2] > E[2] - .085); k = np.nonzero((rnd.random(m) < np.clip(1 - d / .0095, 0, 1) ** 1.7) & front)[0][:n]; P, o = P[k], o[k]
+    b = np.array([0, E[1] + .085, E[2] - .13]) - P; b += (rnd.random(b.shape) - .5) * .05; b -= o * (b * o).sum(1, keepdims=True); b /= np.linalg.norm(b, axis=1, keepdims=True); r = rnd.random((len(k), 1)); w = np.cross(b, o) * (.00016 + .00010 * r); l = .008 + .010 * r; a0, b0, e0 = P - o * .0003, P + b * l * .5 + o * (.0011 + .0012 * r), P + b * l + o * (.0016 + .0022 * r); q = np.stack([a0 - w, a0 + w, b0 + w, b0 - w, e0], 1).reshape(-1, 3); j = np.arange(len(k))[:, None] * 5; F_ = [list(map(int, z)) for z in np.concatenate([j + [0, 1, 2], j + [0, 2, 3], j + [3, 2, 4]])]; W = np.zeros((len(q), len(BONES))); W[:, BI['head']] = 1; C = hexlin(col)
+    p = s.part('hairline', q, F_, None, None, W, lambda z: (C * (.5 + .8 * noise(z['P'], 700, 34))[:, None], np.full(len(z['P']), .42)), 1e9, .18, two=True); p['fine'] = True; p['unwrap'] = 0; p['fab'] = np.stack([q[:, 0], q[:, 1]], 1); return p
 def moustache(s, w=.034, h=.013, t=.006, col='#0c0907', droop=.35, curl=0, tris=220):
     """a thick moustache: a cushion of strands over the upper lip"""
     M, E = s.mouth, s.eye; fs = E[1] - M[1]; nu, nv = 25, 6; v, fab = [], []
@@ -96,8 +122,8 @@ def heros():
     fl = srcm(cloth('#b3121c', flowers('#b0111b', '#f2e6cf', '#f0b43c', '#1f6b46', .085), .72, 0, extra=buttons(col='#f3ead6')))
     sh = shirt03(s, fl, .62, 2600); sh['nk'] = 1.2; jeans = s.mhpart(CL + 'male_casualsuit03/male_casualsuit03', picture_paint(CL + 'male_casualsuit03/male_casualsuit03_diffuse.png', .8, sat=.85, rough=.86), 2300, .9, sel=LOW, name='jeans', hide=False)
     s.mhpart(SHOES('shoes05'), picture_paint(CL + 'shoes05/shoes05_diffuse.png', 1.25, sat=.35, rough=.6), 1300, .8)
-    sk = skin('young_lightskinned_male_diffuse2.png', 'young_darkskinned_male_diffuse.png', '#8c5f40', .3, beard=.93); base_body(s, sk, [sh, jeans], (3600, 1700)); eyes(s); brows(s, '004'); lashes(s)
-    s.mhpart(HA + 'short04/short04', hair(HA + 'short04/short04_diffuse.png', '#17110d', .58), 2400, 1.1, two=True); chain(s); bangle(s, 'R', .93, n=1, thick=.0038, col='#b8b4aa'); return s
+    sk = skin('young_lightskinned_male_diffuse2.png', 'young_darkskinned_male_diffuse.png', '#8c5f40', .3, beard=.93); base_body(s, sk, [sh, jeans], (3600, 1700)); eyes(s); brows(s, '004'); lashes(s); strands(s)
+    hp = s.mhpart(HA + 'short04/short04', hair(HA + 'short04/short04_diffuse.png', '#17110d', .58), 2400, 1.1, two=True); wisps(s, hp, HA + 'short04/short04_diffuse.png', '#17110d'); hairline(s, hp, '#17110d'); chain(s); bangle(s, 'R', .93, n=1, thick=.0038, col='#b8b4aa'); return s
 
 # ---------------------------------------------------------------- the clothes of Vidarbha
 def bp(s, th, y, off=.0): r, c = hull_r(s, y, np.array([th])); return np.array([c[0] + math.sin(th) * (r[0] + off), y, c[1] + math.cos(th) * (r[0] + off)])
@@ -248,7 +274,10 @@ def shorts(s, col, y1, trim_='#ffffff'):
 def trousers(s, col, src='male_elegantsuit01', tint=0, tris=1700, gain=.0, extra=None, top=9):
     sel = lambda v, f: split_low(.84)[1](v, f) & (v[f][:, :, 1].mean(1) > .05) & (v[f][:, :, 1].min(1) < top); return s.mhpart(CL + f'{src}/{src}', srcm(cloth(col, None, .85, tint, extra=extra, dirt=.10)), tris, .9, sel=sel, name='trousers', hide=False)
 HAIRTEX = lambda n: HA + f'{n}/{n}'
-def hairdo(s, n, col, tris=1900, rough=.55, dens=1.05): s.mhpart(HAIRTEX(n), hair(HAIRTEX(n) + '_diffuse.png', col, rough), tris, dens, two=True, hide=False)
+def hairdo(s, n, col, tris=1900, rough=.55, dens=1.05):
+    p = s.mhpart(HAIRTEX(n), hair(HAIRTEX(n) + '_diffuse.png', col, rough), tris, dens, two=True, hide=False)
+    if HD: wisps(s, p, HAIRTEX(n) + '_diffuse.png', col, 1300); hairline(s, p, col, 1100)
+    return p
 YL, YD = 'young_lightskinned_male_diffuse2.png', 'young_darkskinned_male_diffuse.png'; ML, MD_ = 'middleage_lightskinned_male_diffuse2.png', 'middleage_darkskinned_male_diffuse.png'; OL, OD = 'old_lightskinned_male_diffuse2.png', 'old_darkskinned_male_diffuse.png'; FL, FD = 'young_lightskinned_female_diffuse2.png', 'young_darkskinned_female_diffuse.png'; MFL, MFD = 'middleage_lightskinned_female_diffuse2.png', 'middleage_darkskinned_female_diffuse.png'; OFL, OFD = 'old_lightskinned_female_diffuse2.png', 'old_darkskinned_female_diffuse.png'
 IND = (.60, .22, .18); NOSE = [('nose/nose-hump-incr', .3), ('nose/nose-scale-depth-incr', .25), ('nose/nose-width2-incr', .3)]
 
