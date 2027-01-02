@@ -8,6 +8,7 @@ import {
 } from 'three/tsl';
 import { repaint } from './fleet.js';
 import { pose, surface, mirrored, pane as film } from './cars.js';
+import { moves } from './moves.js';
 import { lit, grounded } from './core.js';
 import { bikePaint } from './bikes.js';
 
@@ -210,6 +211,7 @@ export function createWrecks(scene, parts = null) {
   function frame(list, crash, dt = 1 / 60) {
     seen = new Set();
     for (const w of list) {
+      moves.at(w.body, w.x, w.y, w.z, w.yaw, w.bike ? 0.6 : 1.1, w.bike ? 1.9 : 2.4, w.bike ? 1.2 : 2.6);
       let e = live.get(w.body);
       if (e && e.key !== w.key) { release(w.body, e); e = null; }
       if (!e) {
@@ -235,7 +237,7 @@ export function createWrecks(scene, parts = null) {
       if (g.userData.bike) setBike(g, w); else { setDamage(g.userData.dmg, w.body, crash); if (w.door > 0 && g.userData.dmg.door) g.userData.dmg.door.x = 1; const cr = g.userData.dmg.crush.x, wo = g.userData.dmg.wheelsOff; for (const o of g.userData.engine) o.position.z = o.userData.z0 - cr * 0.55; g.userData.hubs.forEach((o, i) => { o.visible = wo.getComponent(i) > 0.5; });
         // a car on three wheels sits down on the corner that has none
         if (w.th === undefined) { const c = [wo.x, wo.y, wo.z, wo.w]; g.rotation.z += ((c[0] + c[2]) - (c[1] + c[3])) * 0.045; g.rotation.x += ((c[0] + c[1]) - (c[2] + c[3])) * 0.03; } }
-      shed(e, w, g);
+      shed(e, w, g); if (w.posed) { g.updateMatrix(); w.posed(g.matrix); }
     }
     for (const [body, e] of live) if (!seen.has(body)) release(body, e);
   }

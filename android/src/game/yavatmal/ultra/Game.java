@@ -6,6 +6,7 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageInfo;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
@@ -164,6 +165,11 @@ public final class Game extends Activity {
   // what the page may ask of the phone
   private final class Shell {
     @JavascriptInterface public String edges() { return edges; }
+
+    // while the phone itself steers or aims, turning it must not turn the picture
+    @JavascriptInterface public void steady(boolean on) {
+      runOnUiThread(() -> setRequestedOrientation(on ? ActivityInfo.SCREEN_ORIENTATION_LOCKED : ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR));
+    }
 
     @JavascriptInterface public void share(String text) {
       runOnUiThread(() -> startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null)));

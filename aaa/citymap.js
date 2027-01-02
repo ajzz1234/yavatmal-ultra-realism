@@ -1,6 +1,6 @@
 // The map of the whole town (Android app only): drawn from the real streets, houses and places, square by square as somebody looks at it. map.js asks for the ground and for the names.
 import { MAP } from '../src/mapdata.js';
-import { bin, json } from './core.js';
+import { bin, json, hood, HOOD } from './core.js';
 import { toMap, town, wide } from './map.js';
 import { CORE } from './ways.js';
 
@@ -21,7 +21,7 @@ export async function cityMap(M, st) {
     for (const [r, col] of SKIN.slice().reverse()) for (const s of L) { if (s.kind || min(s.r, 5) !== r) continue; let gap = 0; if (s.g) for (let i = 0; i < s.n; i += 4) gap = max(gap, s.g[i] / 2); g.strokeStyle = col; g.lineWidth = max((s.h * 2 + gap) * k * (fine ? 1.05 : 1.2), r >= 3 ? (fine ? 7 : 1.6) : fine ? 4 : 0.8); poly(g, s.X, (x, i) => (i ? g.lineTo(X(x), Z(s.Z[i])) : g.moveTo(X(x), Z(s.Z[i])))); g.stroke(); }
     for (const [t, P] of index.rails) { const line = () => { g.beginPath(); P.forEach(([x, z], i) => (i ? g.lineTo(X(x / 5), Z(z / 5)) : g.moveTo(X(x / 5), Z(z / 5)))); g.stroke(); }; if (k < 0.2 && t !== 'narrow_gauge') continue; g.strokeStyle = '#0f1012'; g.lineWidth = max(3.4 * k, 1.6); line(); g.strokeStyle = '#8f8a80'; g.lineWidth = max(2 * k, 1); g.setLineDash([7 * k, 7 * k]); line(); g.setLineDash([]); }
     // the middle of the town as the game has drawn it always
-    if (x0 < CORE.bounds[1] && x0 + w > CORE.bounds[0] && z0 < CORE.bounds[3] && z0 + d > CORE.bounds[2]) { const b = town(), [bx, by] = toMap(x0 + w, z0 + d); g.imageSmoothingQuality = 'high'; g.drawImage(b, -bx * k / K, -by * k / K, b.width * k / K, b.height * k / K); }
+    if (x0 < CORE.bounds[1] && x0 + w > CORE.bounds[0] && z0 < CORE.bounds[3] && z0 + d > CORE.bounds[2]) { const b = town(), [bx, by] = toMap(x0 + w, z0 + d); g.imageSmoothingQuality = 'high'; g.save(); g.beginPath(); g.rect(0, 0, c.width, c.height); HOOD.forEach(([x, z], i) => (i ? g.lineTo(X(x), Z(z)) : g.moveTo(X(x), Z(z)))); g.closePath(); g.clip('evenodd'); g.drawImage(b, -bx * k / K, -by * k / K, b.width * k / K, b.height * k / K); g.restore(); }
     return c;
   }
   // three sizes: squares of 256 m for the corner of the screen, of 1024 m for the big map, and one of everything
@@ -34,7 +34,7 @@ export async function cityMap(M, st) {
     if (base && late) { const f = late; late = null; requestAnimationFrame(f); }
   }
   // ---- names: chowks, neighbourhoods, places, and the roads written along themselves
-  const spots = [...names.chowks.map(([n, x, z]) => ({ n, x, z, r: 1, k: '' })), ...names.areas.map(([n, x, z]) => ({ n, x, z, r: 0, k: '', area: 1 })), ...index.places.filter((p) => !p[1].startsWith('area:') && !(p[2] > CORE.bounds[0] && p[2] < CORE.bounds[1] && p[3] > CORE.bounds[2] && p[3] < CORE.bounds[3] && p[1] === 'spot')).map(([n, g, x, z]) => ({ n: n.length > 34 ? n.slice(0, 32) + '…' : n, x, z, r: RANK[g] ?? 6, k: KIND[g] || 'dot', g }))].sort((a, b) => a.r - b.r), roads = [];
+  const spots = [...names.chowks.map(([n, x, z]) => ({ n, x, z, r: 1, k: '' })), ...names.areas.map(([n, x, z]) => ({ n, x, z, r: 0, k: '', area: 1 })), ...index.places.filter((p) => !p[1].startsWith('area:') && !(p[2] > CORE.bounds[0] && p[2] < CORE.bounds[1] && p[3] > CORE.bounds[2] && p[3] < CORE.bounds[3] && p[1] === 'spot' && !hood(p[2], p[3]))).map(([n, g, x, z]) => ({ n: n.length > 34 ? n.slice(0, 32) + '…' : n, x, z, r: RANK[g] ?? 6, k: KIND[g] || 'dot', g }))].sort((a, b) => a.r - b.r), roads = [];
   { const by = new Map(); for (const s of S) if (s.name) { let l = 0; for (let i = 1; i < s.n; i++) l += hypot(s.X[i] - s.X[i - 1], s.Z[i] - s.Z[i - 1]); if (l < 60) continue; const m = s.n >> 1 || 1, x = (s.X[m] + s.X[m - 1]) / 2, z = (s.Z[m] + s.Z[m - 1]) / 2, L = by.get(s.name) || []; if (L.some((q) => hypot(q.x - x, q.z - z) < 420)) continue; const q = { n: s.name, x, z, a: atan2(-(s.Z[m] - s.Z[m - 1]), -(s.X[m] - s.X[m - 1])), l }; L.push(q); by.set(s.name, L); roads.push(q); } }
   function labels(g, at, W, H, d, px, taken, mark) {
     const text = (n, x, y, size, col, a) => { g.font = `500 ${size}px Teko, sans-serif`; const w = g.measureText(n).width / 2 + 3 * d, h = size * 0.5, s = a ? Math.abs(Math.sin(a)) : 0, c = a ? Math.abs(Math.cos(a)) : 1, bw = w * c + h * s, bh = w * s + h * c; if (x + bw < 0 || x - bw > W || y + bh < 0 || y - bh > H || taken.some((q) => x - bw < q[2] && x + bw > q[0] && y - bh < q[3] && y + bh > q[1])) return false; taken.push([x - bw, y - bh, x + bw, y + bh]); g.save(); g.translate(x, y); if (a) g.rotate(a); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3.6 * d; g.strokeStyle = 'rgba(15,15,18,.9)'; g.fillStyle = col; g.strokeText(n, 0, 0); g.fillText(n, 0, 0); g.restore(); return true; };
@@ -44,5 +44,5 @@ export async function cityMap(M, st) {
   // the name of where one stands: the chowk, the road, or the neighbourhood
   let memo = '', said = 'Yavatmal'; function here(x, z) { const k = floor(x / 6) + '_' + floor(z / 6); if (k !== memo) { memo = k; said = name(x, z); } return said; }
   function name(x, z) { const c = names.chowks.find((q) => hypot(q[1] - x, q[2] - z) < 62); if (c) return c[0]; const s = st.near(x, z, 45); if (s && s.s.name && s.off < s.s.h + 26) return s.s.name; let b = null, bd = 520; for (const q of names.areas) { const d = hypot(q[1] - x, q[2] - z); if (d < bd) { bd = d; b = q[0]; } } if (b) return b; let p = null, pd = 130; for (const q of index.places) { if (q[1].startsWith('area:') || (RANK[q[1]] ?? 6) > 3) continue; const d = hypot(q[2] - x, q[3] - z); if (d < pd) { pd = d; p = q[0]; } } return p || 'Yavatmal'; }
-  const api = { ground, labels, here, names, ext: index.ext, places: index.places, set late(f) { late = f; }, inCore: (x, z) => x > CORE.bounds[0] && x < CORE.bounds[1] && z > CORE.bounds[2] && z < CORE.bounds[3] }; wide(api); return api;
+  const api = { ground, labels, here, names, ext: index.ext, places: index.places, set late(f) { late = f; }, inCore: (x, z) => x > CORE.bounds[0] && x < CORE.bounds[1] && z > CORE.bounds[2] && z < CORE.bounds[3] && !hood(x, z) }; wide(api); return api;
 }

@@ -35,6 +35,7 @@
     <button data-do="leave">Leave the room</button>
   </section>
   <div class="set"><span>Graphics</span><div class="gfx" role="group" aria-label="Graphics"></div></div>
+  <div class="set phone"><span>Gyroscope</span><div class="gfx gyro" data-g="look" role="group" aria-label="Gyroscope"></div></div>
   <p id="note" role="status"></p>
 </main>
 <div id="tags"></div>
@@ -53,7 +54,7 @@
 <div id="touch"><div id="stick"><i></i></div><button id="t-fire" aria-label="Fire"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg></button><button id="t-aim">Aim</button><button id="t-jump">Jump</button><button id="t-load">Reload</button><button id="t-swap">Swap</button><button id="t-pause" data-do="pause" aria-label="Pause"><svg viewBox="0 0 18 18"><path d="M3 2h4v14H3zM11 2h4v14h-4z"/></svg></button></div>
 
 <div id="done"><p></p><h2></h2><table></table><div><button class="main" data-do="again">Next match</button><button data-do="leave">Leave</button></div></div>
-<div id="pause"><h2>Paused</h2><p>The match goes on without you.</p><button class="main" data-do="resume">Back to the match</button><label>Look speed <input id="speed" type="range" min="0.3" max="2.5" step="0.05"></label><div class="set"><span>Graphics</span><div class="gfx" role="group" aria-label="Graphics"></div></div><div class="set"><span>Music</span><div class="gfx vol" data-k="music" role="group" aria-label="Music"></div></div><div class="set"><span>Sound</span><div class="gfx vol" data-k="fx" role="group" aria-label="Sound"></div></div><button data-do="mute" id="mute">Silence</button><button data-do="leave">Leave the match</button>
+<div id="pause"><h2>Paused</h2><p>The match goes on without you.</p><button class="main" data-do="resume">Back to the match</button><label>Look speed <input id="speed" type="range" min="0.3" max="2.5" step="0.05"></label><div class="set phone"><span>Gyroscope</span><div class="gfx gyro" data-g="look" role="group" aria-label="Gyroscope"></div></div><div class="set phone"><span>Gyroscope strength</span><div class="gfx gyro" data-g="force" role="group" aria-label="Gyroscope strength"></div></div><p id="gyro-say" role="status"></p><div class="set"><span>Graphics</span><div class="gfx" role="group" aria-label="Graphics"></div></div><div class="set"><span>Music</span><div class="gfx vol" data-k="music" role="group" aria-label="Music"></div></div><div class="set"><span>Sound</span><div class="gfx vol" data-k="fx" role="group" aria-label="Sound"></div></div><button data-do="mute" id="mute">Silence</button><button data-do="leave">Leave the match</button>
   <dl><div><dt>W A S D</dt><dd>Move</dd></div><div><dt>Mouse</dt><dd>Fire. Right button aims</dd></div><div><dt>Shift, Space</dt><dd>Run, jump</dd></div><div><dt>R</dt><dd>Reload</dd></div><div><dt>1–4, wheel</dt><dd>Change weapon</dd></div><div><dt>E</dt><dd>Swap with what lies there</dd></div></dl></div>
 
 <script>

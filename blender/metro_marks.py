@@ -377,11 +377,11 @@ def gantry(s, to, road):
 def stop(s, w, d, n):
     B_ = mat('#1f5f9c', 16, .45); s.block(-w / 2, w / 2, 0, .16, -d / 2, d / 2, 'pave'); [s.post(x, z, .16, 2.75 if z < 0 else 2.95, .05, STEEL) for x in (-w / 2 + .2, 0, w / 2 - .2) for z in (-d / 2 + .15, d / 2 - .25)]; s.quad([(-w / 2 - .15, 2.72, -d / 2), (w / 2 + .15, 2.72, -d / 2), (w / 2 + .15, 3.05, d / 2 + .25), (-w / 2 - .15, 3.05, d / 2 + .25)], (0, .99, -.14), 'tinb'); s.quad([(-w / 2 - .15, 2.69, -d / 2), (w / 2 + .15, 2.69, -d / 2), (w / 2 + .15, 3.02, d / 2 + .25), (-w / 2 - .15, 3.02, d / 2 + .25)], (0, -1, 0), 'tin'); s.hard(-w / 2, w / 2, -d / 2, d / 2, 3.0, 2.7)
     s.box(-w / 2 + .1, w / 2 - .1, .5, 2.4, -d / 2 + .12, -d / 2 + .17, mat('#d9dee2', 16, .4), ''); s.hard(-w / 2 + .1, w / 2 - .1, -d / 2 + .1, -d / 2 + .2, 2.4); s.box(-w / 2 + .5, w / 2 - .5, .6, .68, -d / 2 + .35, -d / 2 + .8, STEEL, ''); [s.box(x - .04, x + .04, .16, .6, -d / 2 + .4, -d / 2 + .75, STEEL) for x in (-w / 2 + .8, 0, w / 2 - .8)]; s.hard(-w / 2 + .5, w / 2 - .5, -d / 2 + .35, -d / 2 + .8, .68); s.on('F', d / 2 + .2, -w / 2, w / 2, 2.95, 3.6, 0, .06, B_, skip=''); s.sign('F', d / 2 + .26, 0, 2.98, 2.9, f'बस थांबा|gov|{n}', .012, back=False)
-def hoard(s, w, d, ads):
-    n = len(ads); h = w * 102 / 512; y = 3.0
+def hoard(s, w, d, ads, nat=False):      # nat: one large print of the Natraj Music Academy instead of three boards (drawn by aaa/flex.js)
+    n = 3 if nat else len(ads); h = w * 102 / 512; y = 3.0
     for x in (-w * .32, w * .32): s.box(x - .13, x + .13, 0, y + n * (h + .06), -.3, -.05, 'rust'); s.hard(x - .13, x + .13, -.3, -.05, y + n * h); s.tube((x, 0, -.5 - d * .2), (x, y + n * h * .6, -.2), .05, 'rust', 5)
     s.box(-w / 2 - .1, w / 2 + .1, y - .1, y + n * (h + .06) + .04, -.05, .05, mat('#6d6f70', 16, .6, .4), ''); s.hard(-w / 2, w / 2, -.06, .06, y + n * h, y)
-    for i, (nm, g) in enumerate(ads): s.sign('F', .05, 0, y + i * (h + .06), w, f'{nm}|{g}', .012, back=False)
+    for i, (nm, g) in enumerate(() if nat else ads): s.sign('F', .05, 0, y + i * (h + .06), w, f'{nm}|{g}', .012, back=False)
     [s.tube((x, y + n * (h + .06), 0), (x, y + n * (h + .06) + .4, .9), .025, 'iron', 4) for x in (-w * .3, 0, w * .3)]; [s.box(x - .16, x + .16, y + n * (h + .06) + .32, y + n * (h + .06) + .44, .8, 1.05, LAMP, '') for x in (-w * .3, 0, w * .3)]
 def chimney(s): b, c = mat('#a4573c', 4, .9), mat('#d8d0c0', 5); s.block(-2.2, 2.2, 0, 3.4, -2.2, 2.2, b); s.lathe(0, 0, [(1.9, 3.4), (1.25, 27), (1.4, 27.2, c), (1.4, 28.2), (1.15, 28.3), (1.0, 28.2)], b, 20); s.hard(-1.4, 1.4, -1.4, 1.4, 28)
 def pylon(s, x, z, th, to):
@@ -405,8 +405,26 @@ def raw(P, N, m): QP.append([tuple(p) for p in P]); QN.append([tuple(N)] * len(P
 def begin(): global MK; MK = (len(QP), len(BAYS), len(NAMES), len(EXTRA), len(RAILS))
 def finish(x, z, spots=()):
     f0, b0, n0, e0, r0 = MK; full = lambda q: [*q[:6], q[6] if len(q) > 6 else -1]; AT.append([round(x, 2), round(z, 2), f0, len(QP), [[round(v, 4) if isinstance(v, float) else v for v in b] for b in BAYS[b0:]], [list(n) for n in NAMES[n0:]], [full(q) for q in EXTRA[e0:]], list(spots), [], RAILS[r0:]]) if len(QP) > f0 else None
-MASS, COUNT, LABEL = [], {}, []
+MASS, COUNT, LABEL, FLEX, LIVE = [], {}, [], [], []      # LIVE: stalls and pandals that come alive in the game (aaa/lively.js)
+def mass_(e0):      # what throws shade in the light maps
+    for e in EXTRA[e0:]:
+        if e[5] > 2.4 and (len(e) < 7 or e[6] < 1) and e[3] * e[4] > 1.6: MASS.append([e[0], e[1], e[2], 2 * e[3], 2 * e[4], e[5]])
+CUT = 0
+def close(s):
+    global CUT
+    meshes(s); QD.extend([0] * (len(QP) - len(QD)))
+    for i in range(CUT, len(QP)):      # long faces are cut: the squares of the town are 128 m wide
+        P = np.array(QP[i], float); L = np.ptp(P, axis=0).max()
+        if L > 60 and len(P) == 4:
+            n = math.ceil(L / 48); N = np.array(QN[i], float); r = 0 if np.linalg.norm(P[1] - P[0]) > np.linalg.norm(P[2] - P[1]) else 1; P, N = np.roll(P, -r, 0), np.roll(N, -r, 0); f = lambda A, t, u: [tuple(A[0] + (A[1] - A[0]) * t), tuple(A[0] + (A[1] - A[0]) * u), tuple(A[3] + (A[2] - A[3]) * u), tuple(A[3] + (A[2] - A[3]) * t)]
+            for j in range(n):
+                pp, nn = f(P, j / n, (j + 1) / n), f(N, j / n, (j + 1) / n)
+                if j: QP.append(pp); QN.append(nn); QM.append(QM[i]); QD.append(QD[i])
+                else: QP[i], QN[i] = pp, nn
+    CUT = len(QP)
 def place(q):
+    if q['k'] in BIG:
+        e0 = len(EXTRA); BIG[q['k']](q); mass_(e0); q['k'] in ('snack', 'pandal') and LIVE.append([q['k'], round(q['x'], 2), round(q['z'], 2), round(q['a'], 4), q['v'], q.get('at', '')]); q['k'] in ('stadium', 'busmain', 'ringcollege', 'mart', 'dhall', 'church', 'gurudwara', 'cinema', 'firest') and LABEL.append([q['n'], q['k'], q['x'], q['z']]); return
     begin(); k = q['k']; s = Site(q['a'], (q['x'], q['z'])); W, D = q['w'], q['d']; n = q.get('n', ''); v = q.get('v', int(abs(q['x'] * 3 + q['z'])) % 97)
     if k == 'temple': temple(s, W, D, n, v)
     elif k == 'hemad': hemad(s, W, D, n)
@@ -420,7 +438,9 @@ def place(q):
     elif k == 'mast': mast(s)
     elif k == 'gantry': gantry(s, q['to'], q['road'])
     elif k == 'stop': stop(s, W, D, n)
-    elif k == 'hoard': hoard(s, W, D, q['ads'])
+    elif k == 'hoard':
+        nat = len(FLEX) < 16 and (len(FLEX) + 1) * 8 <= COUNT.get('hoard', [0])[0] + 8 and all(math.hypot(q['x'] - f[0], q['z'] - f[2]) > 700 for f in FLEX); hoard(s, W, D, q['ads'], nat)
+        if nat: FLEX.append([round(q['x'] + math.sin(q['a']) * .075, 2), 3.0, round(q['z'] + math.cos(q['a']) * .075, 2), round(q['a'], 4), W, round(3 * (W * 102 / 512 + .06), 2)])
     elif k == 'rail_old': rail_old(s, W, D, q['gap'])
     elif k == 'rail_new': rail_new(s, W, D, q['gap'])
     elif k == 'bus': bus(s, W, D, n)
@@ -428,31 +448,26 @@ def place(q):
     elif k == 'cmast': cmast(s)
     elif k == 'chimney': chimney(s)
     elif k == 'pylon': pylon(s, q['x'], q['z'], q['a'], q['to'])
-    e0 = MK[3]; meshes(s); QD.extend([0] * (len(QP) - len(QD)))
-    for i in range(MK[0], len(QP)):      # long faces are cut: the squares of the town are 128 m wide
-        P = np.array(QP[i], float); L = np.ptp(P, axis=0).max()
-        if L > 60 and len(P) == 4:
-            n = math.ceil(L / 48); N = np.array(QN[i], float); r = 0 if np.linalg.norm(P[1] - P[0]) > np.linalg.norm(P[2] - P[1]) else 1; P, N = np.roll(P, -r, 0), np.roll(N, -r, 0); f = lambda A, t, u: [tuple(A[0] + (A[1] - A[0]) * t), tuple(A[0] + (A[1] - A[0]) * u), tuple(A[3] + (A[2] - A[3]) * u), tuple(A[3] + (A[2] - A[3]) * t)]
-            for j in range(n):
-                pp, nn = f(P, j / n, (j + 1) / n), f(N, j / n, (j + 1) / n)
-                if j: QP.append(pp); QN.append(nn); QM.append(QM[i]); QD.append(QD[i])
-                else: QP[i], QN[i] = pp, nn
+    e0 = MK[3]; close(s)
     finish(q['x'], q['z'])
-    for e in EXTRA[e0:]:
-        if e[5] > 2.4 and (len(e) < 7 or e[6] < 1) and e[3] * e[4] > 1.6: MASS.append([e[0], e[1], e[2], 2 * e[3], 2 * e[4], e[5]])
+    mass_(e0)
     if k in ('temple', 'mosque', 'vihara', 'hemad', 'bus', 'rail_old', 'rail_new', 'shivaji', 'ambedkar', 'wtower'): LABEL.append([n, k, q['x'], q['z']])
 def lake(q):
+    if q.get('mat'):      # floating weed: no bank, no wall
+        begin()
+        for t in q['tri']: raw([(p[0], .06 if q['mat'] == 1 else .035, p[1]) for p in t], (0, 1, 0), mat('#2a431f' if q['mat'] == 1 else ('#33502a', '#3a552b', '#2f4a27')[int(q['x'] // 64 * 7 + q['z'] // 64 * 3) % 3], 15, .95))
+        finish(q['x'], q['z']); return
     G_ = {}; key = lambda x, z: (int(x // 64), int(z // 64)); [G_.setdefault(key(sum(p[0] for p in t) / 3, sum(p[1] for p in t) / 3), ([], []))[0].append(t) for t in q['tri']]; E = [tuple(p) for p in q['edge']]; E = E[:-1] if E[0] == E[-1] else E; A2 = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(E, E[1:] + E[:1])); sg = 1 if A2 > 0 else -1; n = len(E); area = abs(A2) / 2
     N2 = []
     for i in range(n): a, b = E[i - 1], E[(i + 1) % n]; dx, dz = b[0] - a[0], b[1] - a[1]; l = math.hypot(dx, dz) or 1; N2.append((dz / l * sg, -dx / l * sg))      # outwards
     for i in range(n): p = E[i]; G_.setdefault(key(*p), ([], []))[1].append(i)
-    st = mat('#8d8474', 7, .9); fence = area < 26000
+    brook = q.get('stream') or q.get('wild'); st = mat('#4a5f30', 15, .95) if q.get('wild') else mat('#6f7a4a', 15, .95) if brook else mat('#8d8474', 7, .9); fence = area < 26000 and not brook
     for (i, j), (T, L) in G_.items():
-        begin(); [raw([(p[0], .05, p[1]) for p in t], (0, 1, 0), WATERM) for t in T]
+        begin(); wm = mat('#33482a', 16, .16) if q.get('wild') else WATERM; [raw([(p[0], .05, p[1]) for p in t], (0, 1, 0), wm) for t in T]
         for k in L:
-            a, b, na, nb = E[k], E[(k + 1) % n], N2[k], N2[(k + 1) % n]; at = lambda p, o, d, y: (p[0] + o[0] * d, y, p[1] + o[1] * d); U = [(1.5, .02), (.55, .55), (.1, .55), (-1.3, .04)]
+            a, b, na, nb = E[k], E[(k + 1) % n], N2[k], N2[(k + 1) % n]; at = lambda p, o, d, y: (p[0] + o[0] * d, y, p[1] + o[1] * d); U = [(1.3, .02), (.5, .2), (.1, .19), (-.8, .03)] if brook else [(1.5, .02), (.55, .55), (.1, .55), (-1.3, .04)]
             for (d0, y0), (d1, y1) in zip(U, U[1:]): f = (y1 - y0) / (d0 - d1); l = math.hypot(1, f); nn = (na[0] * f / l, 1 / l, na[1] * f / l); raw([at(a, na, d0, y0), at(b, nb, d0, y0), at(b, nb, d1, y1), at(a, na, d1, y1)], nn, st)
-            th = math.atan2(b[0] - a[0], b[1] - a[1]); mx, mz = (a[0] + b[0]) / 2 + na[0] * .33, (a[1] + b[1]) / 2 + na[1] * .33; hl = math.hypot(b[0] - a[0], b[1] - a[1]) / 2 + .1; EXTRA.append([round(mx, 2), round(mz, 2), round(th, 4), .3, round(hl, 2), .55])
+            th = math.atan2(b[0] - a[0], b[1] - a[1]); mx, mz = (a[0] + b[0]) / 2 + na[0] * .33, (a[1] + b[1]) / 2 + na[1] * .33; hl = math.hypot(b[0] - a[0], b[1] - a[1]) / 2 + .1; brook or EXTRA.append([round(mx, 2), round(mz, 2), round(th, 4), .3, round(hl, 2), .55])
             if fence: pa, pb = at(a, na, .33, .55), at(b, nb, .33, .55); RAILS.append([[round(v, 2) for v in pa], [round(v, 2) for v in pb], 1.1, hx('#3d6a86')]); EXTRA.append([round(mx, 2), round(mz, 2), round(th, 4), .05, round(hl, 2), 1.65, .55]); wire((pa[0], 0.5, pa[2] + .001), (pa[0] + .001, 1.68, pa[2]), .04)
         finish(i * 64 + 32, j * 64 + 32)
 def track(q):
@@ -472,6 +487,7 @@ def track(q):
             for o in ((0,) if ng else (-.8, 0, .8)):
                 x, z = p[0] + math.sin(p[2]) * o, p[1] + math.cos(p[2]) * o; f = lambda u, v, y: (x + math.cos(p[2]) * u + math.sin(p[2]) * v, y, z - math.sin(p[2]) * u + math.cos(p[2]) * v); hw = g * 1.75; d = .11; y = H + .05; raw([f(-hw, -d, y), f(hw, -d, y), f(hw, d, y), f(-hw, d, y)], (0, 1, 0), sl); [raw([f(-hw, e * d, H - .02), f(hw, e * d, H - .02), f(hw, e * d, y), f(-hw, e * d, y)], (math.sin(p[2]) * e, 0, math.cos(p[2]) * e), sl) for e in (-1, 1)]
         DET[0] = 0; m = C_[len(C_) // 2]; finish(m[0], m[1])
+exec(open(H0 + '/metro_big.py').read())
 if __name__ == '__main__':
     PLAN = json.load(open(WK + '/plan.json')); only = os.environ.get('ONLY', '').split(',') if os.environ.get('ONLY') else None
     for q in PLAN:
@@ -479,4 +495,4 @@ if __name__ == '__main__':
         f0 = len(QP); lake(q) if q['k'] == 'lake' else track(q) if q['k'] == 'track' else place(q); c = COUNT.setdefault(q['k'], [0, 0]); c[0] += 1; c[1] += len(QP) - f0
     print({k: (v[0], v[1] // v[0]) for k, v in COUNT.items()}); assert len(QP) == len(QD) == len(QM) == len(QN), (len(QP), len(QD))
     used = sorted(set(QM)); ix = {m: i for i, m in enumerate(used)}; names = sorted({n[2] for n in NAMES}); k = [len(p) for p in QP]
-    json.dump(dict(mat=[MAT[m] for m in used], m=[ix[m] for m in QM], d=QD, at=AT, mass=MASS, pave=PAVE, names=names, spots=LABEL), open(WK + '/marks.json', 'w'), separators=(',', ':'), ensure_ascii=False); np.savez_compressed(WK + '/marks.npz', n=np.array(k, np.int32), P=np.array([v for p in QP for v in p], np.float32), N=np.array([v for p in QN for v in p], np.float32)); print(len(QP), 'faces', sum(k), 'corners', len(AT), 'places', len(names), 'boards', len(MASS), 'bodies', round(time.time() - T0, 1), 's')
+    json.dump(dict(mat=[MAT[m] for m in used], m=[ix[m] for m in QM], d=QD, at=AT, mass=MASS, pave=PAVE, names=names, spots=LABEL, flex=FLEX, live=LIVE), open(WK + '/marks.json', 'w'), separators=(',', ':'), ensure_ascii=False); np.savez_compressed(WK + '/marks.npz', n=np.array(k, np.int32), P=np.array([v for p in QP for v in p], np.float32), N=np.array([v for p in QN for v in p], np.float32)); print(len(QP), 'faces', sum(k), 'corners', len(AT), 'places', len(names), 'boards', len(MASS), 'bodies', round(time.time() - T0, 1), 's')

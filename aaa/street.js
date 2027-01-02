@@ -133,7 +133,7 @@ export async function createStreet({ scene, camera, roam, world, crash, actors, 
   // ---- a wedding: the lamps, the drums, the dancers, the lorry with the loudspeakers, the bridegroom's car under its flowers
   function wedding() {
     const dir = heading(), s0 = [92, 108, 124, 140, -70, -90].map((q) => my.s + q * dir).find((q) => junctionAhead(q) > 60 && open(q, -16, 34) && clear(1, q - 32, q + 42)); if (s0 === undefined) return null;
-    const truck = car('mini', s0, 5.45, 1, 0, 1, CREAM), groom = car('sedan', s0 - 12.5, 5.45, 1, 0, 1, WHITE), list = [], add = (look, ds, d, role, k = 0) => { const o = at(s0 + ds, d), e = mk(look, o.x, 0.035, o.z, o.th, {}, { ds, d, role, k }); list.push(e); return e; }, big = crowdSize.max > 14, huge = crowdSize.max > 30;
+    const truck = car('mini', s0, 5.45, 1, 0, 1, CREAM), groom = car('sedan', s0 - 12.5, 5.45, 1, 0, 1, WHITE), list = []; truck._deco = [['dj', 0, 0, 0]]; groom._deco = [['flowers', 0, 0, 0]]; const add = (look, ds, d, role, k = 0) => { const o = at(s0 + ds, d), e = mk(look, o.x, 0.035, o.z, o.th, {}, { ds, d, role, k }); list.push(e); return e; }, big = crowdSize.max > 14, huge = crowdSize.max > 30;
     for (const i of huge ? [0, 1, 2] : [0, 1]) for (const e of [-1, 1]) add(['civil6', 'civil2'][i % 2], 3.5 + i * 3.4, 5.45 + e * 2.15, 'lamp', i); for (let i = 0; i < (big ? 4 : 2); i++) add(['civil7', 'civil2', 'civil6', 'civil0'][i], 4.7 + (i >> 1) * 1.7, 5.45 + (i % 2 ? 0.75 : -0.75), 'dhol', i); for (let i = 0; i < (huge ? 9 : big ? 6 : 4); i++) add(['civil2', 'civil3', 'civil7', 'civil1', 'civil4', 'civil2', 'civil5', 'civil7', 'civil3'][i], 8.0 + Math.floor(i / 3) * 1.8 + (i % 2) * 0.5, 5.45 + ((i % 3) - 1) * 1.35, 'dance', i); if (big) for (let i = 0; i < 3; i++) add(['civil1', 'civil5', 'civil3'][i], -4.4 - i * 1.5, 7.35 - (i % 2) * 0.4, 'guest', i);
     let t = 0, go = 0, burst = 1.5, shagun = false; const m = (e, S) => at(S + e.ds, e.d, T2);
     return { name: 'wedding', list, s: () => truck.s, x: () => at(truck.s, 5.45, T2).x, step(dt) {
@@ -146,17 +146,17 @@ export async function createStreet({ scene, camera, roam, world, crash, actors, 
       if ((burst -= dt) < 0 && far < 120) { burst = night() ? 1.6 + rnd() * 2.2 : 5 + rnd() * 6; fireworks(o.x + (rnd() - 0.5) * 9, night() ? 19 + rnd() * 9 : 0.3, o.z + (rnd() - 0.5) * 9, night()); }
       if (far < 24 && rnd() < dt * 0.25) { const e = pick(list); if (e && e.sc) tell(e, LINES.wedding); } if (roam.mode === 'pied' && !roam.j.dance) { const n = list.find((e) => e.sc && e.role === 'dance' && e.far < 5); if (n) acts.ask({ rank: 4, title: 'Baraat', opts: [{ key: 'E', label: 'Dance', fn: () => { roam.j.dance = { t: 9, clip: pick(['dance', 'dance2', 'dance3']) }; tell(n, LINES.danceOn); if (!shagun) { shagun = true; setTimeout(() => { if (roam.j.dance) { cash(101); hint('₹101 shagun from the groom’s uncle', ''); play('cheer', { x: n.X, z: n.Z, y: 1.5, gain: 0.7 }); } }, 4200); } } }] }); }
       return !(far > 165 || (t > 110 && far > 75 && !inPicture(o.x, o.z)));
-    }, draw() { if (!alive(truck)) return; const o = at(truck.s, 5.45); kit.at('dj', o.x, 0.035, o.z, o.th); if (alive(groom)) { at(groom.s, 5.45, T2); kit.at('flowers', T2.x, 0.035, T2.z, T2.th); } for (const e of list) if (e.role === 'dhol' && e.sc) { const c = Math.cos(e.H), n = Math.sin(e.H); kit.at('dhol', e.X + n * 0.30, e.Y + 0.97, e.Z + c * 0.30, e.H, 0, 0.12); } }, end() { dismiss(list); for (const c of [truck, groom]) { c.v = 8; if (c === truck) c._kind = 'mini'; } } };
+    }, draw() { if (!alive(truck)) return; for (const e of list) if (e.role === 'dhol' && e.sc) { const c = Math.cos(e.H), n = Math.sin(e.H); kit.at('dhol', e.X + n * 0.30, e.Y + 0.97, e.Z + c * 0.30, e.H, 0, 0.12); } }, end() { dismiss(list); for (const c of [truck, groom]) { c.v = 8; if (c === truck) c._kind = 'mini'; } } };
   }
   const crackers = { burst: null }; function fireworks(x, y, z, up) { if (crackers.burst) crackers.burst(x, y, z, up); play(up ? 'boom_far' : 'gun_far', { x, y, z, gain: up ? 0.6 : 0.4, ref: 20, late: up ? 0.12 : 0 }); }
 
   // ---- a minister passes: everybody has to make room
   function convoy() {
-    const s0 = my.s + 175, cars = [0, 1, 2, 3].map((i) => car(i === 3 ? 'sedan' : 'suv', s0 + i * 12.5, -1.95, 9, 17, -1, WHITE)); let said = false;
+    const s0 = my.s + 175, cars = [0, 1, 2, 3].map((i) => car(i === 3 ? 'sedan' : 'suv', s0 + i * 12.5, -1.95, 9, 17, -1, WHITE)); cars.forEach((c, i) => { c._deco = [['beacon', 0, i === 3 ? 1.45 : 1.735, 0]]; }); let said = false;
     return { name: 'convoy', list: [], step(dt) {
       const L_ = cars.filter(alive); if (!L_.length) return false; const lead = L_[0]; for (const c of world.traffic) if (c.lane === -1 && c.dir < 0) { const g = c.s - lead.s, near = g < 8 && g > -48 || (g >= 8 && g < 60); if (c.d0 === undefined) c.d0 = c.d; c.d += ((near ? -4.75 : c.d0) - c.d) * Math.min(1, dt * 1.6); if (near) c.cur = Math.max(0, c.cur - dt * 5); }
       at(lead.s, lead.d, T2); hearing.ears.hold('siren', 'amb_siren', { x: T2.x, y: 1.8, z: T2.z, gain: 0.95, ref: 12, roll: 1.05, send: 0.4 }); const d = Math.hypot(T2.x - my.x, T2.z - my.z); if (d < 45 && !said) { const e = roam.pnj.find((n) => n.etat === 'flane' && Math.hypot(n.x - my.x, n.z - my.z) < 16); if (e) { said = true; tell(e, LINES.vip); } } return lead.s > my.s - 58;
-    }, draw() { for (const [i, c] of cars.entries()) if (alive(c)) { at(c.s, c.d, T2); kit.at('beacon', T2.x, 0.035 + (i === 3 ? 1.45 : 1.735), T2.z, T2.th + Math.PI); } }, end() { for (const c of world.traffic) if (c.d0 !== undefined) { c.d = c.d0; delete c.d0; } } };
+    }, draw() {}, end() { for (const c of world.traffic) if (c.d0 !== undefined) { c.d = c.d0; delete c.d0; } } };
   }
   // ---- the lights go out, and come back
   function powercut() {
@@ -281,7 +281,7 @@ export async function createStreet({ scene, camera, roam, world, crash, actors, 
     // the people, after the game's own; then the things
     people() { const max = clamp(Math.round(crowdSize.max * 0.72), 7, 40); shown = [...cast].filter((e) => e.far < crowdSize.R + 25).sort((a, b) => a.far - b.far).slice(0, max); for (const e of shown) actors.extra(e); if (ride && ride.on && !ride.cab && roam.mode === 'moto') actors.pillion(ride, roam.moto); for (const p of plugs) p.people(); },
     draw(dt) {
-      for (const k in F) for (const s of F[k].stored) if (s) kit.at(k, s[0], s[1], s[2], s[3]); { const p = SITES.find((q) => q.k === 'pump'); kit.at('pump', p.x, p.y, p.z, p.yaw); } for (const s of BUMPS) for (const e of [1, -1]) { at(s, 3.78 * e, T2); kit.at('bump', T2.x, 0.035, T2.z, T2.th); }
+      if (roam.keep) roam.keep.draw(kit); for (const k in F) for (const s of F[k].stored) if (s) kit.at(k, s[0], s[1], s[2], s[3]); { const p = SITES.find((q) => q.k === 'pump'); kit.at('pump', p.x, p.y, p.z, p.yaw); } for (const s of BUMPS) for (const e of [1, -1]) { at(s, 3.78 * e, T2); kit.at('bump', T2.x, 0.035, T2.z, T2.th); }
       if (ev) ev.draw(); for (const q of small) q.draw(); for (const f of fruit) if (!found.includes(f.i)) kit.at('santra', f.x, f.y + Math.sin(time * 2 + f.i) * 0.09, f.z, time * 1.4 + f.i, 0, 0.18); sky(dt); for (const p of plugs) p.draw(dt);
     },
     begin() { kit.begin(camera); for (const p of plugs) p.begin(); }, end(dt) { kit.end(); for (const p of plugs) p.end(dt); talk.frame(dt, true); }, plugs, film: null, quiet: false,

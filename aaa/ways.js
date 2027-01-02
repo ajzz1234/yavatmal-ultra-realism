@@ -3,7 +3,7 @@
 // sight. At the Postal Ground the loop itself lies there again. Streets: blender/metro_ways.py.
 import { MAP } from '../src/mapdata.js';
 import { setUpright } from '../src/crash_phys.js';
-import { bin } from './core.js';
+import { bin, hood } from './core.js';
 
 const { hypot, abs, min, max, floor, round, sin, cos, atan2, sqrt, PI } = Math, N = MAP.n, L = MAP.L, DS = L / N, R = MAP.route, mod = (a, n) => ((a % n) + n) % n, wrap = (a) => a - 2 * PI * round(a / (2 * PI)), clamp = (x, a, b) => min(b, max(a, x));
 const AHEAD = 1000, BACK = 380, FAR = 1e5, hash = (n) => { const x = sin(n * 127.1 + 311.7) * 43758.5453; return x - floor(x); };
@@ -65,7 +65,7 @@ export function createWays({ S, at, near }, { roam, world, crash, street, camera
   function lay(k, from) {
     const a = mod(k, N); if (X[a] > FAR / 2) { R[a * 3] = FAR; R[a * 3 + 1] = FAR; R[a * 3 + 2] = R[mod(from, N) * 3 + 2]; HS[a] = 2.5; GS[a] = PS[a] = MS[a] = BUSY[a] = 0; return; }
     let x = 0, z = 0, h = 0, g = 0, w = 0, fp = 99, fm = 99, r = 0; for (let o = -5; o <= 5; o++) { const q = mod(k + o, N); if (X[q] > FAR / 2) continue; const e = 6 - abs(o); x += X[q] * e; z += Z[q] * e; h += H[q] * e; g += GG[q] * e; w += e; if (abs(o) < 3) { fp = min(fp, FP[q]); fm = min(fm, FM[q]); } r = max(r, S[Q[q]].r); }
-    R[a * 3] = x / w; R[a * 3 + 1] = z / w; HS[a] = h / w; GS[a] = g / w; PS[a] = fp; MS[a] = fm; const built = (fp < 15.5) + (fm < 15.5); BUSY[a] = r >= 2 ? 0.16 + 0.32 * built : 0.05 + 0.14 * built; free2[a * 2] = max(fm, 3); free2[a * 2 + 1] = max(fp, 3);
+    R[a * 3] = x / w; R[a * 3 + 1] = z / w; HS[a] = h / w; GS[a] = g / w; PS[a] = fp; MS[a] = fm; const built = (fp < 15.5) + (fm < 15.5); BUSY[a] = r >= 2 ? 0.16 + 0.32 * built : 0.08 + 0.20 * built; free2[a * 2] = max(fm, 3); free2[a * 2 + 1] = max(fp, 3);
   }
   function aim(k, from) { const a = mod(k, N), p = mod(k - 1, N), q = mod(k + 1, N); let dx = R[q * 3] - R[p * 3], dz = R[q * 3 + 1] - R[p * 3 + 1]; const f = R[mod(from, N) * 3 + 2]; if (abs(dx) > 50 || abs(dz) > 50 || hypot(dx, dz) < 0.05) { R[a * 3 + 2] = f; return; } R[a * 3 + 2] = f + wrap(atan2(dx, dz) - f); }
   // the end of the laid piece has moved: go on from the street that lies there
@@ -88,8 +88,8 @@ export function createWays({ S, at, near }, { roam, world, crash, street, camera
   world.genStreet = function () { if (!away.on) return was.genStreet.call(this); }; 
   // cars stand at the edge of every street, each in its own place in the town: 10 to 30 m apart where shops and houses are. (s, d) are worked out from the road that is laid at the moment; k.X, k.Z, k.H are the place itself
   const lots = new Map(); let ids = 0; function lot(k) {
-    let l = lots.get(k); if (l) return l; lots.set(k, (l = [])); const s = S[k]; if (s.kind || s.r < 1) return l; let left = 9 + hash(k * 3.3) * 14; for (let i = 1; i < s.n; i++) { const dx = s.X[i] - s.X[i - 1], dz = s.Z[i] - s.Z[i - 1], n = hypot(dx, dz) || 1; while (left < n) {
-      const u = left / n, x = s.X[i - 1] + dx * u, z = s.Z[i - 1] + dz * u, th = atan2(dx, dz), q = hash(k * 7.7 + i * 3.1 + left), sd = q < 0.5 ? 1 : -1; left += 7 + hash(k * 1.9 + i + left * 5) * (s.r >= 3 ? 26 : s.r === 2 ? 34 : 60); if (inside(x, z)) continue; const w = min(sd < 0 ? s.fp[i] : s.fm[i], sd < 0 ? s.fp[i - 1] : s.fm[i - 1]) / 4, e = s.h + (s.g ? min(s.g[i], s.g[i - 1]) / 4 : 0); if (w > 15.4 && hash(k + i * 9.1) > 0.14) continue; const d = w > e + 2.5 ? e + 1.15 : s.h >= 4 && w > e + 0.4 ? e - 0.95 : 0; if (!d) continue;
+    let l = lots.get(k); if (l) return l; lots.set(k, (l = [])); const s = S[k]; if (s.kind) return l; let left = 9 + hash(k * 3.3) * 14; for (let i = 1; i < s.n; i++) { const dx = s.X[i] - s.X[i - 1], dz = s.Z[i] - s.Z[i - 1], n = hypot(dx, dz) || 1; while (left < n) {
+      const u = left / n, x = s.X[i - 1] + dx * u, z = s.Z[i - 1] + dz * u, th = atan2(dx, dz), q = hash(k * 7.7 + i * 3.1 + left), sd = q < 0.5 ? 1 : -1; left += 7 + hash(k * 1.9 + i + left * 5) * (s.r >= 3 ? 24 : s.r === 2 ? 30 : s.r === 1 ? 50 : 110); if (inside(x, z)) continue; const w = min(sd < 0 ? s.fp[i] : s.fm[i], sd < 0 ? s.fp[i - 1] : s.fm[i - 1]) / 4, e = s.h + (s.g ? min(s.g[i], s.g[i - 1]) / 4 : 0); if (w > 15.4 && hash(k + i * 9.1) > 0.14) continue; const d = w > e + 2.5 ? e + 1.15 : s.h >= 4 && w > e + 0.4 ? e - 0.95 : 0; if (!d) continue;
       let busy = false; for (let j = 0; j < s.n; j++) if (s.node[j] >= 0 && hypot(s.X[j] - x, s.Z[j] - z) < 13) busy = true; if (busy) continue; const X = x - cos(th) * d * sd, Z = z + sin(th) * d * sd; if (roam.obst.pousser(X, Z, 0.9, 0, 0.35).choc) continue; l.push({ id: ++ids, X, Z, H: sd < 0 ? th : th + PI, paint: floor(q * 97) % 8, shape: floor(q * 53) % 4, s: 0, d: 0 }); } left -= n; } return l;
   }
   // (on the loop nobody parks across the mouth of a side street: the way through the town leads there)
@@ -138,7 +138,7 @@ export function createWays({ S, at, near }, { roam, world, crash, street, camera
     put(kp, c); for (let k = kp + 1; k < kp + AHEAD; k++) put(k, next(F)); for (let k = kp - 1; k >= kp - BACK; k--) put(k, flip(next(B))); away.hi = kp + AHEAD; away.lo = kp - BACK; R[mod(kp - 1, N) * 3 + 2] = w.th;
     for (let k = away.lo + 5; k < away.hi - 5; k++) lay(k, k - 1); for (let k = kp; k < away.hi - 6; k++) aim(k, k - 1); for (let k = kp - 1; k >= away.lo + 6; k--) aim(k, k + 1); roam.indice = mod(kp, N); settle(list, me);
   }
-  const inside = (x, z) => x > CORE.bounds[0] + 8 && x < CORE.bounds[1] - 8 && z > CORE.bounds[2] + 8 && z < CORE.bounds[3] - 8; let last = null, T = 0, wait = 0;
+  const inside = (x, z) => x > CORE.bounds[0] + 8 && x < CORE.bounds[1] - 8 && z > CORE.bounds[2] + 8 && z < CORE.bounds[3] - 8 && !hood(x, z); let last = null, T = 0, wait = 0;
   // who goes down wakes up at the nearest hospital, who is taken along gets out at the nearest police station: the places of the town map
   const H0 = MAP.lm.hospital.slice(), P0 = MAP.lm.police.slice(), door = (n, x, z) => { const q = near(x, z, 90, 1) || near(x, z, 90); if (!q) return null; const a = atan2(x - q.x, z - q.z), w = q.s.h + (q.s.g ? q.s.g[q.i] / 4 : 0) + 0.9, X = q.x + sin(a) * w, Z = q.z + cos(a) * w; return { n, x: X, z: Z, lm: [X - sin(a + PI) * 13, Z - cos(a + PI) * 13, a + PI] }; }; let beds = null, cells = null;
   function care(me) {

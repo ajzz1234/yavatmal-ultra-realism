@@ -19,7 +19,7 @@ export function eating(kind, t, out = {}) {
 
 // ---- drops that fly and the stains they leave
 export function createSpit(scene, { roam, world, hearing }) {
-  const DROPS = 90, STAINS = TOUCH ? 110 : 220, OLD = TOUCH ? 90 : 170, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), Zp = new THREE.Vector3(0, 0, 1), D = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3();
+  const DROPS = TOUCH ? 110 : 170, STAINS = TOUCH ? 110 : 220, OLD = TOUCH ? 90 : 170, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), Zp = new THREE.Vector3(0, 0, 1), D = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3();
   const dm = new THREE.MeshStandardNodeMaterial({ color: 0x6e0a06, roughness: 0.12, metalness: 0 }); lit(dm); const drops = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), dm, DROPS); drops.count = 0; drops.frustumCulled = false; drops.castShadow = false; scene.add(drops);
   // a splash: a body with fingers, drops thrown round it, and on a wall the runs downwards. info: seed, 0 ground 1 wall, age (0 wet and red … 1 old and brown)
   const g = new THREE.PlaneGeometry(1, 1), info = new THREE.InstancedBufferAttribute(new Float32Array((STAINS + OLD) * 3), 3); g.setAttribute('info', info); const m = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), I = attribute('info', 'vec3');
@@ -55,7 +55,7 @@ export function createSpit(scene, { roam, world, hearing }) {
     stains.count = n; stains.visible = n > 0; stains.instanceMatrix.needsUpdate = info.needsUpdate = true;
   }
   return {
-    spit, mark, lay, marks, olds, fly, step(dt, cam) {
+    spit, mark, lay, marks, olds, fly, floor: floorAt, stale() { dirty = true; }, step(dt, cam) {
       for (let i = fly.length - 1; i >= 0; i--) {
         const d = fly[i]; d.t += dt; if (d.t < 0) continue; const px = d.x, pz = d.z; d.vy -= 9.81 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; const q = d.y < 3.2 ? roam.obst.pousser(d.x, d.z, 0.05, d.y, 0.1) : null;
         if (q && q.choc && Math.hypot(q.nx || 0, q.nz || 0) > 0.9) { if (d.main) mark(q.x - q.nx * 0.05, d.y, q.z - q.nz * 0.05, q.nx, 0, q.nz, (0.34 + rnd() * 0.18) * d.big); else if (rnd() < 0.4) mark(q.x - q.nx * 0.05, d.y, q.z - q.nz * 0.05, q.nx, 0, q.nz, 0.10 + rnd() * 0.08); fly.splice(i, 1); continue; }

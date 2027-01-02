@@ -10,7 +10,7 @@ const LONG = { bus: [1.7, 0.21], lorry: [1.45, 0.2], truck: [1.45, 0.2], tractor
 export function createChase(roam) {
   const stock = roam.camera.bind(roam), haul = [1, 0]; const own = (dt) => {
     const L = roam.mode === 'auto' && roam.auto && roam.auto.look, H = L ? (L.cart ? CART : LONG[L.glbKey]) : null; if (!H) { haul[0] = 1; haul[1] = 0; return stock(dt); }
-    ease(haul, H[0], 0.3, dt); const c = roam.cam, z = roam.zoom, k = 1 - Math.exp(-dt * ((roam.centrer || 0) - dt > 0 ? 5 : 1.4)); if (c.libre <= 0 || (roam.centrer || 0) - dt > 0) c.pitch += (H[1] - 0.17) * k / (1 - k); roam.zoom = z * haul[0]; try { return stock(dt); } finally { roam.zoom = z; }
+    if (H[0] > 1.15 && roam.mode !== roam.modeCam && roam.mode === 'auto') { haul[0] = H[0]; haul[1] = 0; roam.camL = Math.max(roam.camL || 0, 7.2 * roam.zoom * H[0] * 0.85); } ease(haul, H[0], 0.3, dt); const c = roam.cam, z = roam.zoom, k = 1 - Math.exp(-dt * ((roam.centrer || 0) - dt > 0 ? 5 : 1.4)); if (c.libre <= 0 || (roam.centrer || 0) - dt > 0) c.pitch += (H[1] - 0.17) * k / (1 - k); roam.zoom = z * haul[0]; try { return stock(dt); } finally { roam.zoom = z; }
   }, lx = [0, 0], lz = [0, 0], up = [0, 0], turn = [0, 0], far = [1, 0]; let on = false, px = 0, pz = 0, long = 0;
   roam.camera = (dt) => {
     const j = roam.j, c = roam.cam; if (roam.mode !== 'pied' || roam.grimpe) { on = false; return own(dt); }

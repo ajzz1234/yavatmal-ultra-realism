@@ -1,5 +1,6 @@
 // The town's two-wheelers (blender/twowheelers.py): commuter motorcycle, the hero's own RX 100, the big Bullet, scooter and moped. Those that stand about and those in the traffic are drawn many at a time in two
 // levels of detail; the hero's in parts: the handlebar turns, the wheels roll, the fork dives, the side stand folds. Any paint, lacquered.
+import { moves } from './moves.js';
 import { THREE, RICH, TOUCH, asset, bin, json, unpackMesh, lit, grounded } from './core.js';
 import { lampMesh } from './fleet.js';
 import { attribute, uniform, vec3, vec4, float, normalWorld, select, varying, smoothstep, uv, length, max } from 'three/tsl';
@@ -39,7 +40,7 @@ export async function bikeFleet(scene, kind, count, { moving = false } = {}) {
   const pose = (s) => { O.position.set(s.x, s.y, s.z); O.rotation.set(0, s.yaw, s.lean, 'YXZ'); O.scale.setScalar(s.sc || 1); O.updateMatrix(); return O.matrix; };
   function show(list) {
     let a = 0, b = 0, c = 0; for (const s of list) {
-      const m = pose(s), d = hypot(s.x - eye.x, s.z - eye.z); if (d < NEAR) { put(near[0], a, m, s.c); if (moving) for (const [q, e, r] of [[1, I.front, I.rf], [2, I.back, I.rr]]) put(near[q], a, M.multiplyMatrices(m, T.makeRotationX((s.turn / r) % 6.283185).setPosition(0, e[1], e[0])), s.c); a++; } else put(far, b++, m, s.c);
+      const m = pose(s), d = hypot(s.x - eye.x, s.z - eye.z); if (moving && d < 95) moves.at(kind, s.x, s.y, s.z, s.yaw, 0.5, 1.9, size[2] / 2 + 0.1); if (d < NEAR) { put(near[0], a, m, s.c); if (moving) for (const [q, e, r] of [[1, I.front, I.rf], [2, I.back, I.rr]]) put(near[q], a, M.multiplyMatrices(m, T.makeRotationX((s.turn / r) % 6.283185).setPosition(0, e[1], e[0])), s.c); a++; } else put(far, b++, m, s.c);
       if (lamps) lamps.setMatrixAt(c, m); O.rotation.set(0, s.yaw, 0); O.updateMatrix(); dark.setMatrixAt(c, O.matrix); c++;
     } for (const im of near) send(im, a); send(far, b); send(dark, c); if (lamps) send(lamps, c); f.shown = [a, b];
   }
@@ -70,7 +71,7 @@ export async function createBike(scene, max_ = 3) {
     info: C.info, begin() { for (const k in sets) for (const n in sets[k]) sets[k][n].count = 0; },
     // s: { kind, x, y, z, yaw, roll, rear, nod, steer, turn (metres rolled), spinR (more turns of the back wheel), stand (0 up, 1 down), paint }
     add(s) {
-      const I = C.info[s.kind], L = parts(s.kind); if (L.body.count >= max_) return; const c = s.paint || PAINT[s.kind][0]; B.compose(V.set(s.x, s.y, s.z), Q.setFromEuler(E.set(0, s.yaw, s.roll || 0)), one); tip(I, s.rear || 0, s.nod || 0, P); P.premultiply(B); put(L, 'body', P, c); if (L.lamps) { L.lamps.setMatrixAt(L.lamps.count++, P); }
+      const I = C.info[s.kind], L = parts(s.kind); if (L.body.count >= max_) return; moves.at('own' + s.kind, s.x, s.y, s.z, s.yaw, 0.6, 1.9, 1.15); const c = s.paint || PAINT[s.kind][0]; B.compose(V.set(s.x, s.y, s.z), Q.setFromEuler(E.set(0, s.yaw, s.roll || 0)), one); tip(I, s.rear || 0, s.nod || 0, P); P.premultiply(B); put(L, 'body', P, c); if (L.lamps) { L.lamps.setMatrixAt(L.lamps.count++, P); }
       turnFront(I, s.steer || 0, D); W.multiplyMatrices(P, D); put(L, 'front', W, c); tip(I, s.rear || 0, 0, P); P.premultiply(B); F.copy(D); W.multiplyMatrices(P, F); put(L, 'wheel_f', W.multiply(at(0, I.front[1], I.front[0], ((s.turn || 0) / I.rf) % 6.283185)), c); put(L, 'wheel_r', W.multiplyMatrices(P, at(0, I.back[1], I.back[0], ((s.turn || 0) / I.rr + (s.spinR || 0)) % 6.283185)), c);
       if (!(s.air > 0.25)) { B.compose(V.set(s.x, s.y - (s.air || 0), s.z), Q.setFromEuler(E.set(0, s.yaw, 0)), one); put(L, 'dark', B); if (!s.air && Math.abs(s.roll || 0) < 0.95) { if (!(s.rear > 0.04)) put(L, 'pad_f', B); if (!(s.rear < -0.04)) put(L, 'pad_r', B); } B.compose(V.set(s.x, s.y, s.z), Q.setFromEuler(E.set(0, s.yaw, s.roll || 0)), one); }
       tip(I, s.rear || 0, s.nod || 0, P); P.premultiply(B); put(L, 'stand', W.multiplyMatrices(P, at(...I.stand, 1.42 * (1 - (s.stand || 0)))), c);

@@ -18,7 +18,7 @@ export function createOwner({ game, store }) {
   const S = Object.assign({ cash: 0, have: [], paint: {}, tune: {}, bike: 'rx', shirt: 0, shirts: [0], bag: {}, tea: {}, arms: [] }, (() => { try { return JSON.parse(store.get('own', '{}')) || {}; } catch (e) { return {}; } })()), has = (id) => { const w = G(id); return !!w && (!w.price || S.have.includes(id)); };
   let kept = '', keptT = 0; const save = () => { S.cash = Math.round(roam.argent); S.arms = [...roam.weapons.owned].filter((a) => a !== 'fist'); const s = JSON.stringify(S); if (s !== kept) { kept = s; store.set('own', s); } };
   const hue = (i) => new THREE.Color(PAINTS[i % PAINTS.length][1]), note = (a, b = '') => tools() && tools().hint(a, b, 4), sound = (n, o) => game.hearing.play(n, o), pay = (n) => { if (roam.argent < n) { sound('ui_no', { gain: 0.6 }); return false; } if (n) { roam.argent -= n; sound('ui_cash', { gain: 0.6 }); } return true; };
-  const dress = () => { const c = SHIRTS[S.shirt] && SHIRTS[S.shirt][1]; roam.shirt = c === null || c === undefined ? null : new THREE.Color(c); };
+  const dress = () => { const c = roam.boss && !S.shirt ? 0x17181b : SHIRTS[S.shirt] && SHIRTS[S.shirt][1]; roam.shirt = c === null || c === undefined ? null : new THREE.Color(c); };
 
   // ---- a free place near the hero: the edge of the road first, else round about on the open ground
   const at = (s, d) => { world.road.at(s, T); return [T.x + cos(T.th) * d, T.z - sin(T.th) * d, T.th]; };
@@ -26,6 +26,8 @@ export function createOwner({ game, store }) {
     for (let k = -1; k <= 1; k += len > 2 ? 0.5 : 1) if (roam.obst.pousser(x + sin(th) * len * k, z + cos(th) * len * k, r, 0, 0.35).choc) return false; const R = len + 1.3, near = (o, q = R) => hypot(o.x - x, o.z - z) < q; if (near(roam.j, len > 2 ? 2.5 : 1.35)) return false; if (brk.near(x, z, R).some((p) => p.kind !== 'bump' && !p.gone && near(p, (p.r || 0.5) + (len > 2 ? 1.5 : 0.7)))) return false; if (roam.pnj.some((p) => near(p, len > 2 ? 1.7 : 0.8))) return false;
     for (const v of [mounts.rx, roam.moto]) if (v && near(v, len > 2 ? 2.4 : 1.3)) return false; const p = roam.gun.proche(x, z, roam.indice), s = roam.recaler(p.s); return !(roam.garees || []).some((k) => !k._crushed && abs(k.s - s) < len + 2.6 && abs(k.d - p.d) < 2.1) && !world.traffic.some((c) => abs(c.s - s) < len + 5 + (c.cur || 0) && abs(c.d - p.d) < 2.3);
   }
+  // right beside the hero, its side towards them, so near that one step leads to the door
+  function beside(len) { const j = roam.j, yaw = roam.cam.yaw; for (const R of [2.95, 3.25]) for (const a of [1.35, -1.35, 1.75, -1.75]) { const x = j.x + sin(yaw + a) * R, z = j.z + cos(yaw + a) * R; if (clear(x, z, yaw, len, 1.05)) return { x, z, th: wrap(yaw) }; } return place(false); }
   function place(two) {
     const j = roam.j, q = roam.gun.proche(j.x, j.z, roam.indice), s0 = roam.recaler(q.s), len = two ? 1.0 : 2.3, r = two ? 0.42 : 0.98, yaw = roam.cam.yaw; if (abs(q.d) < 14.5) {
       const e = q.d >= 0 ? 1 : -1, f = cos(wrap(yaw - at(s0, 0)[2])) >= 0 ? 1 : -1; for (const ds of two ? [2.6, 3.6, 4.8, 6.2, -3, -4.5, 8, -6.5, 10, 13] : [5, 6.5, 8.5, -5.5, 11, -8, 14, -11, 18, 22]) for (const d of two ? [6.75, 5.6, 4.2] : [5.5, 4.4, 2.6]) { const [x, z, th] = at(s0 + ds * f, d * e), h = e > 0 ? th : th + PI; if (clear(x, z, h, len, r)) return { x, z, th: wrap(h) }; }
@@ -41,6 +43,7 @@ export function createOwner({ game, store }) {
     if (w.two) { const p = own(w); if (!p) return null; if (S.paint[w.id] !== undefined && p.f.dye) p.f.dye(p.i, hue(S.paint[w.id])); mounts.bring(p, q.x, q.z, q.th); return p; }
     Object.assign(roam.auto, { x: q.x, z: q.z, th: q.th, v: 0, hy: 0, hvy: 0, lat: 0, braquage: 0, wrecked: false, fares: false, look: lookOf(w), crashBody: crash.mkHeroBody(), fy: undefined, tuned: !!S.tune[w.id] }); return roam.auto;
   }
+  const stand = (q, look) => { Object.assign(roam.auto, { x: q.x, z: q.z, th: q.th, v: 0, hy: 0, hvy: 0, lat: 0, braquage: 0, wrecked: false, fares: false, look, crashBody: crash.mkHeroBody(), fy: undefined, tuned: false }); return roam.auto; };      // any vehicle at all (the cheats)
   let calls = 0; function call(id) {
     const w = G(id), j = roam.j; if (!w || !has(id) || roam.message) return false; if (['heli', 'tank'].includes(roam.mode) || (roam.mode === 'pied' && (j.y || 0) > 1.3)) { note('Come down to the street first'); return false; } if (roam.board.on) return false;
     if (roam.mode !== 'pied') { const v = roam.mode === 'moto' ? roam.moto : roam.auto; if (abs(v.v) > 2.5) { note('Stop first, then call'); return false; } if (idOf(v) === id) { note(`You are on it`); return false; } mounts.passes.getOff(true); }
@@ -69,5 +72,5 @@ export function createOwner({ game, store }) {
   { const steal = roam.voler.bind(roam); roam.voler = (h) => { const m = roam.moto; steal(h); if (h.p && roam.moto !== m) { const id = idOf(roam.moto); roam.moto.tuned = !!(id && S.tune[id]); } else if (!h.p && h.asp && h.asp.genre !== 'moto') roam.auto.tuned = false; }; }
   { const run = roam.pasVehicule.bind(roam); roam.pasVehicule = (dt, e, v) => { const v0 = v.v; run(dt, e, v); if (v.tuned && e.av > 0.1 && v.v > v0 && v0 > 0) v.v += (v.v - v0) * 0.4; }; }
   dress(); addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
-  return { S, has, call, buy, paint, canPaint, tune, idOf, pay, save, note, sound, dress, put, place, G, hue, get mine() { return mine; }, step(dt) { if ((keptT += dt) > 6) { keptT = 0; if (roam.j) save(); } }, get vehicle() { return roam.mode === 'moto' ? roam.moto : roam.mode === 'auto' ? roam.auto : null; } };
+  return { S, has, call, buy, paint, canPaint, tune, idOf, pay, save, note, sound, dress, put, stand, place, beside, G, hue, get mine() { return mine; }, step(dt) { if ((keptT += dt) > 6) { keptT = 0; if (roam.j) save(); } }, get vehicle() { return roam.mode === 'moto' ? roam.moto : roam.mode === 'auto' ? roam.auto : null; } };
 }

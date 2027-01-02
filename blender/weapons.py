@@ -51,6 +51,39 @@ bm.faces.new(rows[0]); bm.faces.new(rows[-1][::-1]); keep(bm, '#d9b583', .48, 0,
 plate([(.0118, .30), (.0132, .30), (.0132, .50), (.0118, .50)], .062, '#c8202a', .4, 0, bevel=.0004); plate([(.0125, .335), (.0138, .335), (.0138, .40), (.0125, .40)], .056, '#f1efe6', .4, 0, bevel=.0003); plate([(.0118, .215), (.0130, .215), (.0130, .27), (.0118, .27)], .05, '#143a7a', .4, 0, bevel=.0004)
 new('lathi')      # the policeman's bamboo cane
 turned([v for i in range(8) for v in ((-.28 + i * .15, .0128), (-.28 + i * .15 + .012, .0150), (-.28 + i * .15 + .024, .0128))] + [(.90, .0122)], '#c08a45', .42, 0, (0, 0, 0), (0, 1, 0), 10); [turned([(0, .0152), (.03, .0152)], '#6d5a34', .35, .8, (0, y, 0), (0, 1, 0), 10) for y in (-.283, .872)]
+# ---- the weapons of the don: a curved sword, a heavy chain (handle and one link, the game strings them up), a chain saw
+new('talwar')
+turned([(0, .034), (.004, .036), (.007, .030), (.010, .012)], '#b08a3c', .28, .95, (0, -.062, 0), (0, 1, 0), 18); turned([(0, .008), (.012, .010), (.018, .004)], '#b08a3c', .28, .95, (0, -.062, 0), (0, -1, 0), 10)
+turned([(-.052, .0115), (-.03, .0145), (0, .0165), (.03, .0145), (.050, .0120)], '#8d6f31', .36, .9, (0, 0, 0), (0, 1, 0), 14, .78); [turned([(0, .0162), (.003, .0162)], '#d9b65c', .25, 1, (0, y, 0), (0, 1, 0), 12, .78) for y in (-.034, -.012, .012, .034)]
+plate([(-.050, .050), (.050, .050), (.054, .056), (.050, .063), (-.050, .063), (-.054, .056)], .017, '#b08a3c', .28, .95, bevel=.003); pipe([(0, .056, .050), (0, .030, .066), (0, -.030, .060), (0, -.056, .030)], .0042, '#b08a3c', .28, .95, 8)
+bm = bmesh.new(); N = 22; A, E = [], []
+for i in range(N + 1):
+    t = i / N; y = .060 + t * .74; bend = -.115 * t ** 2.1; w = .019 * (1 - .18 * t) * (1 + .22 * math.exp(-((t - .80) / .12) ** 2)) if t < .86 else .019 * .86 * max(.03, (1 - ((t - .86) / .14) ** 1.7)); tk = .0032 * (1 - .55 * t); A.append([bm.verts.new(B(sx * tk, y, bend - w)) for sx in (-1, 1)]); E.append([bm.verts.new(B(sx * tk * .8, y, bend + w * .25)) for sx in (-1, 1)] + [bm.verts.new(B(0, y, bend + w))])
+for i in range(N):
+    a, b, c, d = A[i], A[i + 1], E[i], E[i + 1]; bm.faces.new((a[0], a[1], b[1], b[0])); bm.faces.new((a[0], b[0], d[0], c[0])); bm.faces.new((a[1], c[1], d[1], b[1])); bm.faces.new((c[0], d[0], d[2], c[2])); bm.faces.new((c[1], c[2], d[2], d[1]))
+bm.faces.new((A[N][0], A[N][1], E[N][1], E[N][2], E[N][0])); bm.faces.new((A[0][1], A[0][0], E[0][0], E[0][2], E[0][1])); keep(bm, '#d3d8de', .14, 1, .6)
+new('chain')      # what the fist holds: cloth wound round the last links
+turned([(-.06, .017), (-.055, .021), (-.02, .0195), (.02, .0205), (.055, .021), (.06, .016)], '#5a1512', .9, 0, (0, 0, 0), (0, 1, 0), 12); [turned([(0, .0222), (.004, .0222)], '#7a211b', .9, 0, (0, y, 0), (0, 1, 0), 12) for y in (-.045, -.022, 0, .024, .046)]
+new('link')       # 52 mm of 9 mm steel, its length along y
+def ring(l, w, r, col, seg=10): n = 20; P = [((math.cos(a) * w), (l if math.sin(a) > 0 else -l) * (1 if abs(math.sin(a)) > 1e-6 else 0) + math.sin(a) * w, 0) for a in [2 * math.pi * (k + .5) / n for k in range(n)]]; pipe(P + [P[0]], r, col, .34, .95, seg)
+ring(.016, .0135, .0052, '#7d828a')
+new('hook')       # the weight at its end: a padlock sized lump of iron
+turned([(-.045, .010), (-.040, .026), (-.018, .034), (.018, .034), (.040, .026), (.045, .010)], '#4b4f55', .42, .9, (0, -.045, 0), (0, 1, 0), 8); [turned([(0, .036), (.006, .036)], '#8a8f97', .3, .95, (0, y, 0), (0, 1, 0), 8) for y in (-.062, -.034)]
+new('chainsaw')   # rear handle in the right fist, the bar points where the fingers point
+plate([(.060, .050), (.300, .050), (.315, .075), (.315, .190), (.285, .225), (.110, .225), (.070, .185), (.052, .110)], .105, '#d8561a', .34, .1, bevel=.014, seg=3); plate([(.075, .060), (.30, .060), (.30, .10), (.085, .10)], .112, '#26282b', .55, .4, bevel=.006); plate([(.12, .215), (.27, .215), (.262, .246), (.128, .246)], .082, '#1d1f22', .5, .2, bevel=.008, seg=2)
+plate([(-.075, -.018), (.065, -.026), (.075, .010), (.060, .020), (-.040, .026), (-.055, .070), (-.030, .125), (.066, .150), (.066, .176), (-.052, .160), (-.092, .100), (-.096, .010)], .032, '#1b1c1e', .8, 0, bevel=.007, seg=3)
+pipe([(-.062, .10, .225), (-.085, .20, .235), (-.070, .285, .245), (.060, .290, .245), (.080, .24, .235), (.078, .09, .225)], .0115, '#1b1c1e', .8, 0, 10); plate([(.285, .205), (.300, .205), (.322, .300), (.308, .302)], .105, '#1d1f22', .5, .1, bevel=.003)
+plate([(.30, .088), (.74, .098), (.775, .110), (.790, .130), (.775, .150), (.74, .162), (.30, .168)], .006, '#c3c8ce', .22, 1, bevel=.0012); plate([(.30, .078), (.742, .089), (.785, .104), (.802, .130), (.785, .156), (.742, .171), (.30, .178), (.30, .168), (.74, .161), (.774, .149), (.788, .130), (.774, .111), (.74, .099), (.30, .088)], .009, '#2c2e31', .36, .9, bevel=.0008)
+for k in range(14): [box(-.0058, .0058, y0 - .005, y0 + .005, .325 + k * .030, .338 + k * .030, '#9aa0a8', .25, 1, .001) for y0 in (.079 + k * .0008, .179 - k * .0006)]
+turned([(0, .034), (.008, .038), (.016, .030)], '#1d1f22', .5, .3, (.0535, .145, .19), (1, 0, 0), 18); turned([(0, .012), (.05, .014), (.055, .010)], '#6b6f75', .4, .9, (.03, .085, .315), (0, 0, 1), 12); box(-.054, -.0525, .125, .165, .12, .26, '#f4efe2', .4, 0, .0004)
+# ---- the police: a side-handle baton and the clear riot shield (its frame here, the pane is drawn by the game)
+new('baton')
+turned([(-.15, .012), (-.145, .0155), (.005, .0155), (.02, .0165), (.43, .0160), (.445, .012)], '#17181a', .42, .1, (0, 0, 0), (0, 1, 0), 14); [turned([(0, .0172), (.004, .0172)], '#2b2c2f', .6, 0, (0, y, 0), (0, 1, 0), 14) for y in (-.055, -.035, -.015, .005, .025, .045)]; turned([(0, .0125), (.10, .0125), (.105, .0165), (.125, .0150)], '#17181a', .42, .1, (0, .085, 0), (1, 0, 0), 12); turned([(0, .0166), (.012, .0166)], '#b9bec6', .25, 1, (0, .41, 0), (0, 1, 0), 14)
+new('shield')     # strapped to the left forearm: y up, the front looks along +z
+def pane(u, v): return (u * .27, .47 * v + .02, .075 - .085 * u * u)
+for v in (-1, 1): pipe([pane(u / 6, v) for u in range(-6, 7)], .010, '#16171a', .5, .2, 8)
+for u in (-1, 1): pipe([pane(u, v / 6) for v in range(-6, 7)], .010, '#16171a', .5, .2, 8)
+pipe([(-.10, .02, .055), (-.10, .02, -.01), (.10, .02, -.01), (.10, .02, .055)], .011, '#1b1c1e', .8, 0, 8); pipe([(-.10, -.13, .055), (-.10, -.13, .0), (.10, -.13, .0), (.10, -.13, .055)], .009, '#1b1c1e', .8, 0, 8); box(-.19, .19, .155, .245, .0775, .0805, '#0c2f6b', .5, 0, .0006)
 # ---- the rest
 new('phone')
 box(-.036, .036, -.075, .075, -.004, .004, '#101114', .25, .3, .0025); plate([(.0041, -.071), (.0046, -.071), (.0046, .071), (.0041, .071)], .067, '#7fb4e8', .08, 0, bevel=0); box(.012, .030, .040, .068, -.0062, -.004, '#1c1d22', .2, .5, .001)
@@ -71,4 +104,4 @@ if len(sys.argv) > 2:
             if (col, rough, metal) not in M: x = M[(col, rough, metal)] = bpy.data.materials.new('m'); x.use_nodes = True; b = x.node_tree.nodes['Principled BSDF']; b.inputs['Base Color'].default_value = (*srgb(col), 1); b.inputs['Roughness'].default_value = rough; b.inputs['Metallic'].default_value = metal
             o.data.materials.append(M[(col, rough, metal)]); o.matrix_world = __import__('mathutils').Matrix.Translation(((i % 6) * 0, -((i % 6) - 2.5) * 1.05, -(i // 6) * .95)) @ o.matrix_world
     w = scene.world or bpy.data.worlds.new('w'); scene.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (.55, .62, .7, 1); s = bpy.data.objects.new('s', bpy.data.lights.new('s', 'SUN')); s.data.energy = 3; s.data.angle = .2; s.rotation_euler = (.5, .9, 0); scene.collection.objects.link(s)
-    c = bpy.data.objects.new('c', bpy.data.cameras.new('c')); c.data.type = 'ORTHO'; c.data.ortho_scale = 6.4; c.location = (4, -.9, -.55); c.rotation_euler = (math.radians(76), 0, math.radians(78)); scene.collection.objects.link(c); scene.camera = c; cycles(scene, 24, 1800, 900, True); scene.render.filepath = sys.argv[2]; bpy.ops.render.render(write_still=True)
+    c = bpy.data.objects.new('c', bpy.data.cameras.new('c')); c.data.type = 'ORTHO'; c.data.ortho_scale = 6.8; c.location = (4, -.9, -.55); c.rotation_euler = (math.radians(76), 0, math.radians(78)); scene.collection.objects.link(c); scene.camera = c; cycles(scene, 24, 1800, 900, True); scene.render.filepath = sys.argv[2]; bpy.ops.render.render(write_still=True)

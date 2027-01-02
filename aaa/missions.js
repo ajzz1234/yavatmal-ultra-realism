@@ -227,3 +227,5 @@ export const MISSIONS = [
     },
   ] },
 ];
+// for the second chapter, out in the whole town (chapter2.js)
+export { aaji, pintya, chimi, bhairav, bandu, vithu, raghu, atStall, pan, TALK, AAJI, NEXT, THIRD, CONE_L, ARMS };

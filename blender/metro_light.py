@@ -3,9 +3,10 @@
 l_i_j.bin.gz, bytes, every row stored as differences: road edge 512² (signed distance, 128 = edge, ±6 m) | cover 4 x 256² (grass, paving, closeness to walls, fields) | shade heights 3 x 256² (clear,
 sunset, night; .2 m) | sky seen from .6, 4, 8, 13 m, 4 x 128² | bounced light for 3 skies x 2 heights: colour 3 x g², direction 3 x g² (g = 128 round the old town, 64 outside: the first byte says it)
 last, after dark: the pools of light under the street lamps and before the shops, 3 x 128²"""
-import sys, os, json, math, gzip, time, glob; import numpy as np; from numba import njit; from PIL import Image; from scipy.ndimage import distance_transform_edt as edt, gaussian_filter as blur, shift as nshift, zoom; from multiprocessing import get_context
+import sys, os, json, math, gzip, time, glob; import numpy as np; from numba import njit; from PIL import Image, ImageDraw; from scipy.ndimage import distance_transform_edt as edt, gaussian_filter as blur, shift as nshift, zoom; from multiprocessing import get_context
 W, DATA, CORE, AS, OUT = sys.argv[1:6]; T0 = time.time(); log = lambda *a: print(f'[{time.time() - T0:5.1f}]', *a, flush=True); os.makedirs(OUT, exist_ok=True); M = json.load(open(W + '/map.json')); C = json.load(open(CORE + '/map.json')); X0, X1, Z0, Z1 = M['ext']; NX, NZ = X1 - X0, Z1 - Z0; CB = M['core']; LON, LAT, KX, KZ = 78.129098, 20.394415, 104345., 110700.
 TH, TC = np.array([9.5, 10.5, 9, 11, 2.2, 9.5]), np.array([3.1, 3.2, 3.2, 2.2, .8, 1.7])
+CROWN, TALL = np.array([3.4, 6.0, 4.0, 4.6, .8, 2.6]), np.array([9.2, 11, 10.5, 9.5, 2.2, 8.5])      # of the kinds in map.json (neem, rain tree, peepal, banyan, bush, palm)
 @njit(cache=True)
 def rast(A, Q, x0, z0):      # turned boxes (x z yaw hw hd value) into a map of 1 m; hd < 0: a disc
     for q in range(len(Q)):
@@ -80,10 +81,10 @@ def trace(H, T, G, WALL, SH, SV, sun, sunE, skyE, y0, rays, g, mar):      # blen
                 for ch in range(3): A[q, r, c, ch] = acc[q, ch] / rays; D[q, r, c, ch] = acc[q, 3 + ch] / lu
     return A, D, ok
 # ---------------------------------------------------------------- the whole city in maps of 1 m
-H, T = np.zeros((NZ, NX), np.uint8), np.zeros((NZ, NX), np.uint8); core = lambda x, z, m=0.: CB[0] - m < x < CB[1] + m and CB[2] - m < z < CB[3] + m; hv = lambda v: min(255., v * 5)
+H, T = np.zeros((NZ, NX), np.uint8), np.zeros((NZ, NX), np.uint8); SDF = np.load(CORE + '/in.npy'); sdc = lambda x, z: SDF[np.clip(np.asarray(z, float) + 1400, 0, 2799).astype(int), np.clip(np.asarray(x, float) + 1400, 0, 2799).astype(int)]; core = lambda x, z, m=0.: sdc(x, z) > -m; hv = lambda v: min(255., v * 5)
 Q = [(b[0], b[1], b[2], b[3] / 2, b[4] / 2, hv(b[12] if b[6] == 3 else b[5] * 3.2 + .9)) for b in M['boxes']] + [(b[0], b[1], b[2], b[3] / 2, b[4] / 2, hv(b[5] * 3.2 + .9)) for b in C['buildings']] + [(s[0], s[1], s[2] or 0., s[3], s[4] if s[2] is not None else -1., hv(s[5])) for s in json.load(open(CORE + '/solids.json')) if s[5] > 2.2 and (len(s) < 7 or s[6] < 1)]
 for f in glob.glob(W + '/sol_*.json'): Q += [(s[0], s[1], s[2], s[3], s[4], hv(s[5])) for s in json.load(open(f))]
-rast(H, np.array(Q, np.float64), float(X0), float(Z0)); rast(T, np.array([(t[0], t[1], 0, TC[t[2]] * t[3], -1., hv(TH[t[2]] * t[3] * .92)) for t in M['trees'] + C['trees']], np.float64), float(X0), float(Z0)); log('heights', len(Q))
+rast(H, np.array(Q, np.float64), float(X0), float(Z0)); rast(T, np.array([(t[0], t[1], 0, TC[t[2]] * t[3], -1., hv(TH[t[2]] * t[3] * .92)) for t in C['trees']] + [(t[0], t[1], 0, CROWN[t[2]] * t[3] * .9, -1., hv(TALL[t[2]] * t[3] * (.8 if t[2] != 4 else 1))) for t in M['trees']], np.float64), float(X0), float(Z0)); log('heights', len(Q))
 PV = np.zeros((NZ, NX), np.uint8); rng = np.random.default_rng(5); P_ = []
 for k, b in enumerate(M['boxes']):      # beaten or cemented forecourts before shops, schools and offices, small yards beside houses
     a, d, gap = b[2], b[4], b[11]; n = (math.sin(a), math.cos(a)); q = min(max(gap, 1.2), 9 if b[6] == 2 else 3.2 if b[6] == 0 else 2.2)
@@ -92,13 +93,15 @@ for q in json.load(open(W + '/marks.json')).get('pave', []) if os.path.exists(W 
 P_ += [tuple(q) for q in json.load(open(W + '/walks.json'))] if os.path.exists(W + '/walks.json') else []      # the footpaths of the main roads (metro_city.py)
 for r in M['roads']:      # cart tracks and paths: trodden earth
     if r['c'] in ('track', 'path', 'footway'): P_ += [((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, math.atan2(b[0] - a[0], b[1] - a[1]), r['h'], math.hypot(b[0] - a[0], b[1] - a[1]) / 2, 128) for a, b in zip(r['p'], r['p'][1:])]
+CONC = [((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, math.atan2(b[0] - a[0], b[1] - a[1]), r['h'] + .2, math.hypot(b[0] - a[0], b[1] - a[1]) / 2 + .6, 255) for r in M['roads'] if r.get('m') for a, b in zip(r['p'], r['p'][1:])]; P_ += CONC      # (cement concrete: under a road, full value in the map of paving means concrete, see world.js)
 rast(PV, np.array(P_, np.float64), float(X0), float(Z0)); log('forecourts')
-z = np.load(DATA + '/wc.npz'); wc, t = z['a'], z['t']; s2z = np.load(DATA + '/s2.npz'); s2, st2 = s2z['a'].astype(np.float32), s2z['t']; fit = np.array(json.load(open(W + '/s2fit.json')))
+z = np.load(DATA + '/wc.npz'); wc, t = z['a'], z['t']; s2z = np.load(DATA + ('/s2_green.npz' if os.path.exists(DATA + '/s2_green.npz') else '/s2.npz')); s2, st2 = s2z['a'].astype(np.float32), s2z['t']; fit = np.array(json.load(open(W + '/s2fit.json')))
 def ground(x, z):      # the satellite's word at places of the game: class of cover, colour
     lon, lat = LON - x / KX, LAT + z / KZ; c = wc[np.clip(((lat - t[5]) / t[4]).astype(int), 0, wc.shape[0] - 1), np.clip(((lon - t[2]) / t[0]).astype(int), 0, wc.shape[1] - 1)]
     e, n = fit[0] + x * fit[1] + z * fit[2], fit[3] + x * fit[4] + z * fit[5]; u, v = (e - st2[2]) / st2[0] - .5, (n - st2[5]) / st2[4] - .5; i, j = np.clip(np.floor(u).astype(int), 0, s2.shape[2] - 2), np.clip(np.floor(v).astype(int), 0, s2.shape[1] - 2); f, g = np.clip(u - i, 0, 1), np.clip(v - j, 0, 1); return c, (s2[:, j, i] * (1 - f) + s2[:, j, i + 1] * f) * (1 - g) + (s2[:, j + 1, i] * (1 - f) + s2[:, j + 1, i + 1] * f) * g
-q4 = 4; gx, gz = np.meshgrid(X0 - 64 + (np.arange((NX + 128) // q4) + .5) * q4, Z0 - 64 + (np.arange((NZ + 128) // q4) + .5) * q4); wcl, col = ground(gx, gz); green = np.clip((col[1] - .5 * col[0] - .5 * col[2]) / (col.sum(0) / 3 + 1) * 6 + .15, 0, 1); isf = np.isin(wcl, (40,)).astype(np.float32); wild = np.isin(wcl, (10, 20, 30)).astype(np.float32)
-GRS = blur((wild * .55 + isf * .35) * (.35 + .65 * green), 1.5); FLD = blur(isf + wild * .5, 1.5).clip(0, 1); WAT = blur((wcl == 80).astype(np.float32), 1.); log('cover', float(isf.mean()), float(wild.mean()), float((wcl == 80).mean()), float(green.mean()))
+q4 = 4; gx, gz = np.meshgrid(X0 - 64 + (np.arange((NX + 128) // q4) + .5) * q4, Z0 - 64 + (np.arange((NZ + 128) // q4) + .5) * q4); wcl, col = ground(gx, gz); green = np.clip((col[1] - .5 * col[0] - .5 * col[2]) / (col.sum(0) / 3 + 1) * 4.2 + .1, 0, 1); isf = np.isin(wcl, (40,)).astype(np.float32); wild = np.isin(wcl, (10, 20, 30)).astype(np.float32)
+BLT = np.load(W + '/built.npy'); BLT = BLT[np.clip((gz - Z0) // 8, 0, BLT.shape[0] - 1).astype(int), np.clip((gx - X0) // 8, 0, BLT.shape[1] - 1).astype(int)]; town = np.clip((BLT - .10) * 4, 0, 1); PLT = np.load(W + '/plots.npy'); PLT = np.asarray(PLT, np.float32)[np.clip((gz - Z0) // 8, 0, PLT.shape[0] - 1).astype(int), np.clip((gx - X0) // 8, 0, PLT.shape[1] - 1).astype(int)]; town = np.maximum(town, blur(PLT, 1.2))      # (share of built-up land within 72 m: inside the town an open plot is no field: grass and weeds, no plough lines)
+GRS = blur(np.maximum((wild * .55 + isf * .35) * (.35 + .65 * green), town * (wcl != 80) * (.40 + .60 * green)), 1.2).astype(np.float32); WD = Image.new('L', GRS.shape[::-1]); [ImageDraw.Draw(WD).polygon([((a - X0 + 64) / q4, (b - Z0 + 64) / q4) for a, b in p], fill=255) for p in M['weed']]; WD = blur(np.asarray(WD).astype(np.float32) / 255, 1.2); GRS = np.maximum(GRS, WD); FLD = blur((isf + wild * .5) * (1 - town), 1.5).clip(0, 1) * (1 - WD); WAT = blur((wcl == 80).astype(np.float32), 1.); log('cover', float(isf.mean()), float(wild.mean()), float((wcl == 80).mean()), float(green.mean()))
 CC = np.asarray(Image.open(AS + '/world/cover.webp').convert('RGB')).astype(np.float32); LMX, LMZ, LMS = -1043., -1042., 1792.; SK = json.load(open(AS + '/sky/skies.json')); GI = json.load(open(AS + '/world/gi.json')); SKN = ('clear', 'sunset', 'night'); GIN = ('clear', 'sunset', 'dull'); LV = np.array([SK[k]['light'] for k in SKN], float); LV /= np.linalg.norm(LV, axis=1)[:, None]
 SUNE = np.array([[6., 5.52, 4.68], [9., 7.11, 4.5], [0, 0, 0]]); SKYE = np.array([[1.26, 1.46, 2.13], [.70, .79, 1.06], [3., 3., 3.]])
 DIRT = ('track', 'path', 'footway'); segs = [(*a, *b, r['h']) for r in M['roads'] if r['c'] not in DIRT for a, b in zip(r['p'], r['p'][1:]) if not core((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, -4)] + [(f[i], f[i + 1], f[i + 2], f[i + 3], h) for h, k, f in C['roads'] for i in range(0, len(f) - 3, 2)]; R = np.array(C['route']).reshape(-1, 3); segs += [(*R[i, :2], *R[(i + 1) % len(R), :2], 7.7) for i in range(len(R))]; segs = np.array(segs, np.float64); smin, smax = np.minimum(segs[:, :2], segs[:, 2:4]) - segs[:, 4:5] - 7, np.maximum(segs[:, :2], segs[:, 2:4]) + segs[:, 4:5] + 7
@@ -116,11 +119,15 @@ def lamps():      # floodlights of the places everybody knows: statues, temples,
     for p in json.load(open(W + '/plan.json')):
         k, w, d, sn, cs = p['k'], p.get('w') or 6, p.get('d') or 6, math.sin(p.get('a') or 0), math.cos(p.get('a') or 0); at = lambda u, v: (p['x'] + cs * u + sn * v, p['z'] - sn * u + cs * v)
         if k in ('shivaji', 'ambedkar'): yield (*at(0, 0), 13., *WARM, 1.); yield (*at(0, 5), 9., *WARM, .5)
-        elif k in ('temple', 'vihara', 'mosque', 'hemad'): yield (*at(0, 0), max(w, d) * .5 + 7, *GOLD, .6); yield (*at(0, d / 2 + 3), 9., *WARM, .55)
+        elif k in ('temple', 'vihara', 'mosque', 'hemad', 'church', 'gurudwara'): yield (*at(0, 0), max(w, d) * .5 + 7, *GOLD, .6); yield (*at(0, d / 2 + 3), 9., *WARM, .55)
         elif k == 'fuel': yield (*at(-w * .2, 0), 15., *COOL, .62); yield (*at(w * .2, 0), 15., *COOL, .62)
         elif k in ('bus', 'rail_old', 'rail_new'):
             for i in range(n := max(2, round(w / 13))): yield (*at((i + .5) / n * w - w / 2, d / 2 + 3), 15., *(WARM if k != 'bus' else COOL), .5)
         elif k == 'mast': yield (*at(0, 0), 36., *WARM, .8)
+        elif k == 'pandal': yield (*at(0, -1), 13., *GOLD, 1.); yield (*at(0, d / 2), 14., *WARM, .95); yield (*at(0, d / 2 + 7), 11., *WARM, .6)
+        elif k == 'snack': yield (*at(0, 1.2), 8., *WARM, .9)
+        elif k == 'cinema': yield (*at(-w * .28, d / 2), 13., *WARM, .8); yield (*at(w * .28, d / 2), 13., *WARM, .8)
+        elif k == 'firest': yield (*at(0, d / 2 + 2), 12., *COOL, .6)
         elif k == 'gate':
             for e in (-.5, .5): yield (*at(e * w, 1.5), 7., *WARM, .55)
 for q in lamps(): LP.setdefault((int((q[0] - X0) // 256), int((q[1] - Z0) // 256)), []).append(q)
@@ -141,13 +148,15 @@ def win(A, i, j, m=MAR):      # one square and its surroundings
     x, z = i * 256 - m, j * 256 - m; n = 256 + 2 * m; o = np.zeros((n, n), A.dtype); a, b, c, d = max(x, 0), min(x + n, NX), max(z, 0), min(z + n, NZ); o[c - z:d - z, a - x:b - x] = A[c:d, a:b]; return o
 def smooth(A, i, j, m, step=1):      # from the maps of 4 m, in between by straight lines
     n = (256 + 2 * m) // step; u = ((np.arange(n) + .5) * step + i * 256 - m + 64) / q4 - .5; v = ((np.arange(n) + .5) * step + j * 256 - m + 64) / q4 - .5; u, v = np.clip(u, 0, A.shape[1] - 1.01), np.clip(v, 0, A.shape[0] - 1.01); a, b = u.astype(int), v.astype(int); f, g = (u - a)[None], (v - b)[:, None]; P = lambda y, x: A[y[:, None], x[None]]; return (P(b, a) * (1 - f) + P(b, a + 1) * f) * (1 - g) + (P(b + 1, a) * (1 - f) + P(b + 1, a + 1) * f) * g
+PGM = Image.new('L', (2800, 2800)); ImageDraw.Draw(PGM).polygon([(x + 1400, z + 1400) for x, z in zip(C['ground'][::2], C['ground'][1::2])], fill=255); PGM = 1 - blur(np.asarray(PGM).astype(np.float32) / 255, 4.).clip(0, 1)      # (the Postal Ground stays bare earth; everywhere else the old centre is as green as the satellite sees it)
+def bare(X, Z): return PGM[np.clip(Z + 1400, 0, 2799).astype(int), np.clip(X + 1400, 0, 2799).astype(int)]
 def corecover(x, z): u, v = (x - LMX) / LMS * CC.shape[1] - .5, (z - LMZ) / LMS * CC.shape[0] - .5; a, b = np.clip(u.astype(int), 0, CC.shape[1] - 2), np.clip(v.astype(int), 0, CC.shape[0] - 2); f, g = (u - a)[None, :, None], (v - b)[:, None, None]; P = lambda y, x: CC[y[:, None], x[None]]; return (P(b, a) * (1 - f) + P(b, a + 1) * f) * (1 - g) + (P(b + 1, a) * (1 - f) + P(b + 1, a + 1) * f) * g
 shf = lambda A, dx, dz: nshift(A, (-dz, -dx), order=1, mode='nearest', prefilter=False)
 def make(ij):
     i, j = ij; x0, z0 = X0 + i * 256, Z0 + j * 256; n = 256 + 2 * MAR; hb = win(H, i, j).astype(np.float32) / 5; tr = win(T, i, j).astype(np.float32) / 5; h = np.maximum(hb, tr * .95); inner = slice(MAR, MAR + 256)
     k = (smax[:, 0] > x0 - MAR) & (smin[:, 0] < x0 + 256 + MAR) & (smax[:, 1] > z0 - MAR) & (smin[:, 1] < z0 + 256 + MAR); sd = near_road(segs[k], x0 - 8., z0 - 8., 544, .5)[16:528, 16:528]; sdw = near_road(segs[k], float(x0 - MAR), float(z0 - MAR), n, 1.); road = np.clip(128 - sd / 6 * 127, 0, 255)
-    gr, fl = smooth(GRS, i, j, MAR), smooth(FLD, i, j, MAR); pv = blur(win(PV, i, j).astype(np.float32) / 255, .7); xs, zs = x0 - MAR + np.arange(n) + .5, z0 - MAR + np.arange(n) + .5; X, Z = np.meshgrid(xs, zs); e = np.minimum(np.minimum(X - CB[0], CB[1] - X), np.minimum(Z - max(CB[2], LMZ), min(CB[3], LMZ + LMS) - Z)); w = np.clip(e / 24 + .5, 0, 1)
-    if w.max() > 0: cc = corecover(xs, zs) / 255; gr = gr * (1 - w) + cc[..., 0] * w; pv = pv * (1 - w) + cc[..., 1] * w; fl = fl * (1 - w)
+    gr, fl = smooth(GRS, i, j, MAR), smooth(FLD, i, j, MAR); pv = blur(win(PV, i, j).astype(np.float32) / 255, .7); xs, zs = x0 - MAR + np.arange(n) + .5, z0 - MAR + np.arange(n) + .5; X, Z = np.meshgrid(xs, zs); e = np.minimum(sdc(X, Z), np.minimum(Z - LMZ, LMZ + LMS - Z)); w = np.clip(e / 12 + .5, 0, 1)
+    if w.max() > 0: cc = corecover(xs, zs) / 255; gr = gr * (1 - w) + np.maximum(cc[..., 0], gr * bare(X, Z)) * w; pv = pv * (1 - w) + cc[..., 1] * (1 - .92 * np.clip((smooth(blur(green.astype(np.float32), 1.2), i, j, MAR) - .5) / .35, 0, 1) * np.clip((sdw - 4) / 3, 0, 1)) * w; fl = fl * (1 - w)
     cl = np.clip(1 - edt(hb < 1.5) / 3.5, 0, 1); cov = np.stack([gr, pv, cl, fl * np.clip(sdw / 5, 0, 1)])[:, inner, inner]; q = np.round(cov * 31) * 8.2
     S = []
     for l in LV:
@@ -161,7 +170,7 @@ def make(ij):
             y = BAY.get((i + a, j + b))
             if y is not None and len(y): u, v = np.floor(y[:, 0] - xs[0] + .5).astype(int), np.floor(y[:, 2] - zs[0] + .5).astype(int); m = (u >= 0) & (v >= 0) & (u < n) & (v < n); wall[v[m], u[m]] = np.clip(y[m, 3:6], 0, 1) ** 2.2 * .78; has[v[m], u[m]] = True
     if has.any(): ix = edt(~has, return_distances=False, return_indices=True); wall = wall[ix[0], ix[1]]
-    G = np.array([.235, .150, .082]) * (1 - gr[..., None]) + np.array([.13, .15, .055]) * gr[..., None]; G = G * (1 - pv[..., None]) + np.array([.34, .31, .27]) * pv[..., None]; rd = np.clip(.5 - sdw * 1.5, 0, 1)[..., None]; G = (G * (1 - rd) + np.array([.085, .08, .075]) * rd).astype(np.float32); ga, gd = [], []
+    G = np.array([.235, .150, .082]) * (1 - gr[..., None]) + np.array([.13, .15, .055]) * gr[..., None]; G = G * (1 - pv[..., None]) + np.array([.34, .31, .27]) * pv[..., None]; rd = np.clip(.5 - sdw * 1.5, 0, 1)[..., None]; cr_ = np.clip(pv * 6 - 4.6, 0, 1)[..., None] * (1 - w[..., None]); G = (G * (1 - rd) + (np.array([.085, .08, .075]) * (1 - cr_) + np.array([.27, .25, .21]) * cr_) * rd).astype(np.float32); ga, gd = [], []
     for y in (1.4, 8.):
         A, D, ok = trace(hb, tr, G, wall, S, SVw, LV, SUNE, SKYE, y, 72, g, float(MAR)); ix = edt(ok == 0, return_distances=False, return_indices=True) if ok.any() else None
         if ix is not None: A, D = A[:, ix[0], ix[1]], D[:, ix[0], ix[1]]
@@ -175,16 +184,17 @@ def make(ij):
     return len(d)
 def far():      # the whole town from above, 4096 wide (2.5 m), and the country round it, for everything past the travelling window (square root of the colour)
     from pathlib import Path; n, m = 8192, NZ * 8192 // NX; px = NX / n; xs, zs = X0 + (np.arange(n) + .5) * px, Z0 + (np.arange(m) + .5) * px; ix, iz = np.clip((xs - X0).astype(int), 0, NX - 1), np.clip((zs - Z0).astype(int), 0, NZ - 1); lin = lambda a: ((a / 255 + .055) / 1.055) ** 2.4
-    def sat(x, z): c, col = ground(x, z); g = lin(col); y = .25 * g[0] + .6 * g[1] + .15 * g[2]; return np.stack([y + (g[k] - y) * .74 for k in range(3)], -1)
-    gx, gz = np.meshgrid(X0 + (np.arange(2048) + .5) * NX / 2048, Z0 + (np.arange(m // 4) + .5) * NZ / (m // 4)); A = sat(gx, gz); ref = np.median(A.reshape(-1, 3), 0); k = .135 / (ref @ [.25, .6, .15]); warm = np.array([1.0, 1.0, 1.06]); log('satellite', ref, k); A = np.clip(A * k * warm, .012, .8).astype(np.float32); A = np.stack([np.asarray(Image.fromarray(A[..., c]).resize((n, m), Image.BICUBIC)) for c in range(3)], -1)
+    def sat(x, z): c, col = ground(x, z); g = lin(col); y = .25 * g[0] + .6 * g[1] + .15 * g[2]; return np.stack([y + (g[0] - y) * .80, g[1] * 1.10, y + (g[2] - y) * .92], -1)      # (Sentinel-2 sees this earth redder than an eye standing on it)
+    def soft(A): y = (A @ [.25, .6, .15])[..., None]; return A * np.where(y > .16, (.16 + (y - .16) * .3) / np.maximum(y, .01), 1)      # (bright bare plots: ten metres of picture mix sheet roofs and earth, on the ground that would be white blotches)
+    gx, gz = np.meshgrid(X0 + (np.arange(2048) + .5) * NX / 2048, Z0 + (np.arange(m // 4) + .5) * NZ / (m // 4)); A = sat(gx, gz); ref = np.median(A.reshape(-1, 3), 0); k = .112 / (ref @ [.25, .6, .15]); warm = np.array([1.0, 1.0, 1.0]); log('satellite', ref, k); A = soft(np.clip(A * k * warm, .012, .8)).astype(np.float32); A = np.stack([np.asarray(Image.fromarray(A[..., c]).resize((n, m), Image.BICUBIC)) for c in range(3)], -1)
     h = H[iz][:, ix].astype(np.float32) / 5; t = T[iz][:, ix].astype(np.float32) / 5; pv = PV[iz][:, ix].astype(np.float32)[..., None] / 255; D = np.full((m, n), 6., np.float32)
     for i in range(NX // 256):
         for j in range(NZ // 256): k_ = (smax[:, 0] > X0 + i * 256) & (smin[:, 0] < X0 + i * 256 + 256) & (smax[:, 1] > Z0 + j * 256) & (smin[:, 1] < Z0 + j * 256 + 256); a, b, c, d = i * n * 256 // NX, (i + 1) * n * 256 // NX, j * m * 256 // NZ, (j + 1) * m * 256 // NZ; q = near_road(segs[k_], float(X0 + i * 256), float(Z0 + j * 256), 256, 1.); D[c:d, a:b] = np.asarray(Image.fromarray(q).resize((b - a, d - c), Image.BILINEAR))
-    rnd = np.random.default_rng(3); tone = rnd.random((m // 6 + 1, n // 6 + 1)).astype(np.float32); tone = np.repeat(np.repeat(tone, 6, 0), 6, 1)[:m, :n, None]; roof = np.where(tone > .9, np.array([.30, .13, .08]), np.where(tone > .72, np.array([.30, .34, .37]), np.array([.36, .34, .30]) * (.6 + tone * .7))); A = A * (1 - pv * .5) + np.array([.30, .27, .22]) * pv * .5
-    rd = np.clip(.5 - D, 0, 1)[..., None]; A = A * (1 - rd) + np.array([.10, .095, .088]) * rd; l = LV[0]; q = np.zeros_like(h)
+    rnd = np.random.default_rng(3); tone = rnd.random((m // 6 + 1, n // 6 + 1)).astype(np.float32); tone = np.repeat(np.repeat(tone, 6, 0), 6, 1)[:m, :n, None]; roof = np.where(tone > .95, np.array([.24, .13, .09]), np.where(tone > .84, np.array([.30, .36, .42]), np.array([.40, .39, .355]) * (.5 + tone * .75))); A = A * (1 - pv * .5) + np.array([.30, .27, .22]) * pv * .5
+    rd = np.clip(.5 - D, 0, 1)[..., None]; A = A * (1 - rd) + (np.array([.125, .116, .10]) * (1 - np.clip(pv * 8 - 6, 0, 1)) + np.array([.27, .25, .21]) * np.clip(pv * 8 - 6, 0, 1)) * rd; l = LV[0]; q = np.zeros_like(h)
     for d in (2, 4, 6, 9, 12, 16): s_ = nshift(h, (-l[2] / l[1] * d / px, -l[0] / l[1] * d / px), order=0); q = np.maximum(q, (s_ > d + h) * 1.)
     A = np.where((h > 1.5)[..., None], roof, A); A = np.where(((t > 2) & (t > h))[..., None], np.array([.035, .055, .018]) * (.7 + tone * .8), A); A *= (1 - .55 * q)[..., None]; im = lambda a: Image.fromarray((np.sqrt(np.clip(a * 2, 0, 1)) * 255 + .5).astype(np.uint8)); im(A).resize((4096, m // 2), Image.BOX).save(OUT + '/far.webp', quality=88, method=6)
-    gx, gz = np.meshgrid(-7168 + (np.arange(1024) + .5) * 16, -8192 + (np.arange(1024) + .5) * 16); im(np.clip(sat(gx, gz) * k * warm, .012, .8)).save(OUT + '/out.webp', quality=86, method=6); log('far', os.path.getsize(OUT + '/far.webp') // 1024, 'KB')
+    gx, gz = np.meshgrid(-7168 + (np.arange(1024) + .5) * 16, -8192 + (np.arange(1024) + .5) * 16); im(soft(np.clip(sat(gx, gz) * k * warm, .012, .8))).save(OUT + '/out.webp', quality=86, method=6); log('far', os.path.getsize(OUT + '/far.webp') // 1024, 'KB')
 if __name__ == '__main__' and sys.argv[6:] == ['far']: far(); sys.exit()
 if __name__ == '__main__':
     AT = [tuple(map(float, q.split(','))) for q in sys.argv[7:]] if sys.argv[6:7] == ['at'] else None      # at x,z,r ...: only the squares round these places

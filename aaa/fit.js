@@ -2,7 +2,10 @@
 // screen: a few real frames, each waited for until the graphics chip is done, so the screen's own rhythm does not hide what is left. Only what a phone cannot hold is taken away: where the
 // graphics chip is slow, sharpness first, then the setting; where the processor is slow the picture stays as good as it was and fewer far things are drawn (DYN.less). It is kept for the day.
 import { Q, TOUCH, RICH, BUILD, startLean } from './core.js';
-const DPR = { Low: 1.3, Medium: 1.6, High: 2, Ultra: 2.25 }, GOOD = 16, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), day = () => Math.floor(Date.now() / 864e5), nap = () => new Promise((r) => requestAnimationFrame(r));
+// The screen gets more pixels than are drawn: clear.js makes up the rest out of the pictures before. SHARE: how much of the width is really drawn, on phones and on computers
+export const CLEAR = Q.get('clear') !== '0'; const SHARE = TOUCH ? { Low: 0.66, Medium: 0.64, High: 0.66, Ultra: 0.78 } : { Low: 0.67, Medium: 0.77, High: 1, Ultra: 1 };
+export function pixels(dpr, tier, k) { if (!CLEAR) return { canvas: dpr * k, part: 1 }; const c = Math.min(1, Math.max(0.6, k * 1.25)), s = +Q.get('share') || SHARE[tier] || 1; return { canvas: dpr * c, part: Math.min(1, Math.max(0.3, s * k / c)) }; }
+const DPR = CLEAR ? { Low: 1.5, Medium: 1.9, High: 2.25, Ultra: 2.6 } : { Low: 1.3, Medium: 1.6, High: 2, Ultra: 2.25 }, GOOD = 16, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), day = () => Math.floor(Date.now() / 864e5), nap = () => new Promise((r) => requestAnimationFrame(r));
 // phones: drawn pixels per page pixel (their screens have 2.6 to 3.5)
 export function sharpness(TIERS) { const px = +Q.get('px'); for (const n in TIERS) if (px) TIERS[n].dpr = px; else if (TOUCH) TIERS[n].dpr = DPR[n]; return TIERS; }
 const read = (key) => { try { const v = JSON.parse(localStorage.getItem(key)); return TOUCH && v && v.b === BUILD && v.d === day() && v.r === RICH ? v : null; } catch { return null; } };

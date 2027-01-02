@@ -57,3 +57,5 @@ body.touch #mini { width: 112px; height: 112px; bottom: auto; top: var(--st); } 
 @media (prefers-reduced-motion: reduce) { #load .art, .set.busy .gfx button.on::after { animation: none; } }
 #load .say small { display: block; margin: 10px 0 14px; font-size: 12px; line-height: 1.45; color: var(--dim); overflow-wrap: anywhere; } #load .say button { display: block; min-height: 46px; padding: 0 22px; border: 0; border-radius: 3px; background: var(--paper); color: var(--ink); font: 600 19px/1 var(--head); cursor: pointer; } #load.fail { opacity: 1; pointer-events: auto; } #load.fail .mark { bottom: auto; top: calc(var(--st, 16px) + 24px); }
 #fps { position: fixed; right: 6px; top: 4px; z-index: 99; max-width: 72vw; text-align: right; font: 500 11px/1.25 var(--head); color: #d8d2c4; pointer-events: none; }
+
+.set.phone { display: none; } body.phone .set.phone { display: flex; } #gyro-say { color: var(--gold) !important; font-size: 15px; } #gyro-say:empty { display: none; }

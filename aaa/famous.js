@@ -168,6 +168,7 @@ export async function createFamous({ scene, camera, roam, world, actors, hearing
   }
 
   // ------------------------------------------------------------------ which places are awake
+  // (more of them stand in the whole town, in the Android app: lively.js)
   const ZONES = [{ k: 'school', f: SC, x: 5, z: 2, r: 95, far: 300, set: pupils, run: lesson }, { k: 'azad', f: AZ, x: 5, z: 25, r: 85, far: 290, set: bazaar, run: trade }, { k: 'akhada', f: AK, x: 0, z: 0, r: 60, far: 150, set: wrestlers, run: train }, { k: 'work', f: WK, x: 0, z: 0, r: 60, far: 170, set: modeller, run: shaping }, { k: 'pandal', f: PD, x: 0, z: 0, r: 75, far: 270, set: devotees, run: prayer }];
   for (const z of ZONES) { const p = z.f.at(z.x, z.z); z.X = p[0]; z.Z = p[1]; z.on = false; z.d = 1e9; }
   const zone = (k) => ZONES.find((z) => z.k === k), wake = (k) => { const z = zone(k); if (!z.on) { z.on = true; z.set(true); } return z; }; let fixed = 0; const giantTag = { v: Infinity, cam: true, m: 9999, it: { gone: true } }, stairTag = { ...giantTag, stairs: true };
@@ -181,11 +182,11 @@ export async function createFamous({ scene, camera, roam, world, actors, hearing
     const v = roam.mode === 'moto' ? roam.moto : roam.mode === 'auto' ? roam.auto : null; if (!v || !isSchool(v.x, v.z) || kids.length === 0) return; if (Math.abs(v.v) > 3.2) { v.v *= 0.94; if (scold <= 0) { scold = 8; T.hint('Slowly', 'Children at play'); } } }
 
   const api = {
-    kit, folk, own, inF, away, say, faces, walk, day, kids, staff, stall, pit, yardW, fest, state, hero, cone, clinch, GRIP, ring, strike1, change, GONG, zone, wake, isSchool, spots: SPOT, frames: { SC, AZ, AK, WK, PD }, peace: false, NAMASTE, giantTag, get time() { return time; }, floorAt,
+    kit, folk, own, inF, away, say, faces, walk, day, kids, staff, stall, pit, yardW, fest, state, hero, cone, clinch, GRIP, ring, strike1, change, GONG, zone, wake, isSchool, spots: SPOT, frames: { SC, AZ, AK, WK, PD }, peace: false, NAMASTE, giantTag, V3: THREE.Vector3, town: null, ZONES, still, fix, T, street, near, small, solids, vfx, bodies: people, play, jaw: actors.jaw, hold: (...a) => hearing.ears.hold(...a), smoke: (...a) => skids && skids.smoke(...a), get roam() { return roam; }, LINES: LINES2, get time() { return time; }, floorAt,
     chimiHere(on) { stall.chimi = on; const z = zone('azad'); if (z.on) { bazaar(false); bazaar(true); } },
     step(dt) {
       time += dt; scold -= dt; settleSolids(); if (roam.mode === 'heli' && roam.gun.hel) { const h = roam.gun.hel; for (const z of ZONES) z.d = hypot(z.X - h.x, z.Z - h.z); } else for (const z of ZONES) z.d = near(z.X, z.Z); giantTag.it.gone = !state.giant;
-      for (const z of ZONES) { const on = z.d < z.r || (z.on && z.d < z.r + 18); if (on !== z.on && !z.pin) { z.on = on; z.set(on); } if (z.on) z.run(dt); } gently(); eatNow(dt); apart(); for (const e of folk) e.far = near(e.x, e.z);
+      for (const z of ZONES) { const on = z.d < z.r || (z.on && z.d < z.r + 18); if (on !== z.on && !z.pin) { z.on = on; z.set(on); } if (z.on) z.run(dt); } gently(); eatNow(dt); if (api.town) api.town.step(dt); apart(); for (const e of folk) e.far = near(e.x, e.z);
     },
     people() { const max = clamp(Math.round(crowdSize.max * 0.8), 9, 26); let n = 0; for (const e of [...folk].filter((q) => !q.hide && q.far < crowdSize.R + 30).sort((a, b) => (b.star ? 1 : 0) - (a.star ? 1 : 0) || a.far - b.far)) { if (n++ >= max) break; actors.extra(e); } },
     draw() {

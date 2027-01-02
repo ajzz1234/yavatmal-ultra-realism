@@ -1,5 +1,6 @@
 // The Indian roadster and the cycle rickshaw (blender/bicycles.py): the ones that stand about, in one piece each, and the one being ridden, in parts that turn.
 import { shade, patches } from './bikes.js';
+import { moves } from './moves.js';
 import { THREE, asset, bin, json, unpackMesh, lit, grounded } from './core.js';
 import { attribute, vec4, normalWorld } from 'three/tsl';
 const { sin, cos, PI } = Math, NEAR = 22;
@@ -36,7 +37,7 @@ export async function createCycle(scene) {
   function draw(s) {
     for (const n in M) M[n].count = 0;
     if (s) {
-      const cab = s.kind === 'pedicab', d = cab ? I.cab.shift : 0, [cz, cy] = I.crank; if (Math.abs(s.pitch || 0) < 0.5) { B.compose(V.set(s.x, s.y, s.z), Q.setFromEuler(E.set(s.pitch || 0, s.yaw, 0)), one); put(cab ? 'dark_cab' : 'dark', B); } B.compose(V.set(s.x, s.y, s.z), Q.setFromEuler(E.set(s.pitch || 0, s.yaw, s.roll || 0)), one);
+      moves.at('owncycle', s.x, s.y, s.z, s.yaw, s.kind === 'pedicab' ? 0.65 : 0.5, 1.9, s.kind === 'pedicab' ? 1.5 : 1.0); const cab = s.kind === 'pedicab', d = cab ? I.cab.shift : 0, [cz, cy] = I.crank; if (Math.abs(s.pitch || 0) < 0.5) { B.compose(V.set(s.x, s.y, s.z), Q.setFromEuler(E.set(s.pitch || 0, s.yaw, 0)), one); put(cab ? 'dark_cab' : 'dark', B); } B.compose(V.set(s.x, s.y, s.z), Q.setFromEuler(E.set(s.pitch || 0, s.yaw, s.roll || 0)), one);
       put(cab ? 'cab' : 'frame', B); F.makeRotationAxis(axis, s.steer || 0); V.set(0, I.steer[1], I.steer[0]).applyMatrix4(F); F.setPosition(-V.x, I.steer[1] - V.y, I.steer[0] - V.z + d); F.premultiply(B); put('front', F);
       put('wheel', W.multiplyMatrices(F, at(0, I.front[1], I.front[0], s.spin))); if (cab) for (const g of [1, -1]) put('wheel', W.multiplyMatrices(B, at(g * I.cab.track, I.wheel, I.cab.axle, s.spin))); else { put('wheel', W.multiplyMatrices(B, at(0, I.back[1], I.back[0], s.spin))); put('stand', W.multiplyMatrices(B, at(0, I.back[1], I.back[0], 1.5 * (1 - s.stand)))); }
       put('crank', W.multiplyMatrices(B, at(0, cy, cz + d, s.crank))); for (const [i, g] of [[0, 1], [1, -1]]) put('pedal', W.multiplyMatrices(B, at(g * I.pedal, cy - g * sin(s.crank) * I.arm, cz + d + g * cos(s.crank) * I.arm, s.foot ? s.foot[i] : 0)));

@@ -1,7 +1,7 @@
 // written by blender/stamp.py: content mark and size of every file in assets/
-export const BUILD = "f25502";
+export const BUILD = "cc8051";
 export const V = {
-"anim-LICENSES.txt": "c2028f7ba3-1656",
+"anim-LICENSES.txt": "2fb5caa9b1-1815",
 "fonts/LICENSE-Mukta.txt": "5de9205a3b-4861",
 "fonts/LICENSE-Teko.txt": "87373a80b1-4384",
 "fonts/mukta-latin-500-normal.woff2": "42fe1664fe-21236",
@@ -39,8 +39,8 @@ export const V = {
 "models/trees.json": "e9d2e64db3-6775",
 "models/twowheelers.bin.gz": "7683672885-3221424",
 "models/twowheelers.json": "e23ec03590-8940",
-"models/weapons.bin": "63870e0c36-160556",
-"models/weapons.json": "88bfe25236-2034",
+"models/weapons.bin": "548a48ef6c-298768",
+"models/weapons.json": "ffdf205976-2997",
 "music/after_dark.mp3": "95b79a2506-1853898",
 "music/cotton_city.mp3": "c37813ddf8-1869261",
 "music/cutting_chai.mp3": "e9154231b7-1848048",
@@ -60,6 +60,8 @@ export const V = {
 "music/smash_run.mp3": "e25f29d3b2-1861933",
 "music/tasha_thunder.mp3": "7e72709397-1866337",
 "nav.bin.gz": "49e9eb28d6-97055",
+"people/arms.bin": "20fbeae14f-133324",
+"people/arms.json": "bafa63fa37-1218",
 "people/army.bin": "7b508f972c-248447",
 "people/army_c.webp": "0e9d55093d-93646",
 "people/army_m.webp": "2a0481c94b-24086",

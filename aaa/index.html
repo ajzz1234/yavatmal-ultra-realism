@@ -20,7 +20,7 @@
   <div class="mark"><h1 lang="mr">यवतमाळ</h1><p>Yavatmal, Maharashtra</p></div>
   <nav>
     <button id="go" class="main" disabled><b>Play</b><span>Getting the town ready</span></button>
-    <button data-do="story" disabled><b>Story</b><span>The Taste of Yavatmal</span></button>
+    <button data-do="story" disabled><b>Story</b><span>Don or police?</span></button>
     <button data-do="smash" disabled><b>Smash run</b></button>
     <a href="../survival/"><b>Online survival</b><span>1 to 4 players</span></a>
     <button data-do="tour"><b>Look around</b></button>
@@ -31,6 +31,7 @@
 <div id="tour"><div class="shots" id="shots"></div><button data-do="title">Back</button></div>
 
 <div id="map" data-do="map"><canvas id="minimap" width="512" height="336"></canvas></div>
+<button id="cheat-btn" data-do="cheats" aria-label="Cheats"><svg viewBox="0 0 24 24"><path d="M12 2.2c2.1 3.2 7.6 6.3 7.6 10.6a4.1 4.1 0 0 1-6.6 3.2c.2 2 .9 3.9 2.4 5.3H8.600c1.500-1.400 2.200-3.300 2.400-5.300a4.100 4.100 0 0 1-6.600-3.200C4.400 8.500 9.900 5.400 12 2.200z"/></svg></button>
 <div id="street-name"></div>
 <div id="task"><b></b><span></span><i></i><u><s></s></u></div>
 <div id="score"><div id="sc-total">0</div><div id="sc-serie"><span id="sc-pts"></span><span id="sc-mult"></span></div><div id="sc-info"></div><div id="sc-pop"></div></div>
@@ -54,6 +55,7 @@
       <button data-tab="vehicles">Vehicles</button>
       <button data-tab="bag">Bag</button>
       <button data-do="photo" id="photo-btn">Photo</button>
+      <button data-tab="cheats">Cheats</button>
       <button data-tab="settings">Settings</button>
       <button data-tab="keys">Controls</button>
       <button data-do="mode" id="mode-btn">Smash run</button>
@@ -67,16 +69,22 @@
     <div class="tab" data-for="jobs"><div id="jobs"></div></div>
     <div class="tab" data-for="vehicles"><div id="vehicles" class="cards"></div></div>
     <div class="tab" data-for="bag"><div id="bag" class="cards"></div></div>
+    <div class="tab" data-for="cheats"><div id="cheats"></div></div>
     <div class="tab" data-for="deal"><div id="deal" class="cards"></div></div>
     <div class="tab" data-for="settings">
       <div class="set"><h3>Weather</h3><div class="opts" id="sky-menu"></div></div>
       <div class="set"><h3>Graphics</h3><div class="opts" id="gfx"></div></div>
+      <div class="set"><h3>Colours</h3><div class="opts" id="film-menu"></div></div>
       <div class="set"><h3>Camera</h3><div class="opts" id="cam-menu"></div></div>
       <div class="set"><h3>Radio</h3><div class="opts" id="radio-menu"></div></div>
       <div class="set"><h3>Music</h3><div class="opts" id="vol-music"></div></div>
       <div class="set"><h3>Sound effects</h3><div class="opts" id="vol-fx"></div></div>
+      <div class="set phone"><h3>Steering with the thumb</h3><div class="opts" id="wheel-menu"></div></div>
+      <div class="set phone"><h3>Gyroscope, look and aim</h3><div class="opts" id="gyro-menu"></div></div>
+      <div class="set phone"><h3>Gyroscope, steer by tilting</h3><div class="opts" id="tilt-menu"></div></div>
+      <div class="set phone"><h3>Gyroscope, strength</h3><div class="opts" id="force-menu"></div><p id="gyro-say" role="status"></p></div>
       <div class="set"><h3>Touch buttons</h3><div class="opts"><button id="touch-btn">Show</button></div></div>
-      <p id="credits">Map © OpenStreetMap contributors (ODbL). Outlines and heights of the real buildings: Google Open Buildings and Open Buildings 2.5D Temporal (CC BY 4.0), adapted. Surfaces, skies and tree scans: Poly Haven (CC0). Some vehicles and props: mint.gg (CC0). Bodies and cloth: MakeHuman (CC0). Movement: mocap.cs.cmu.edu, created with funding from NSF EIA-0196217. Climbing: Mesh2Motion (CC0). Townspeople and riders: Microsoft Rocketbox (MIT). Type: Teko and Mukta (OFL). City, trees, people, bus, e-rickshaw, tank, cycles and weapons built and lit in Blender. Sounds: public domain recordings (CC0) from freesound.org, listed in assets/snd/CREDITS.txt. Songs: composed for this game with ACE-Step 1.5 (MIT).</p>
+      <p id="credits">Map © OpenStreetMap contributors (ODbL). Outlines and heights of the real buildings: Google Open Buildings and Open Buildings 2.5D Temporal (CC BY 4.0), adapted. Surfaces, skies and tree scans: Poly Haven (CC0). Some vehicles and props: mint.gg (CC0). Bodies and cloth: MakeHuman (CC0). Movement: mocap.cs.cmu.edu, created with funding from NSF EIA-0196217. Climbing: Mesh2Motion (CC0). Sword and shield fighting: Universal Animation Library by Quaternius (CC0). Townspeople and riders: Microsoft Rocketbox (MIT). Type: Teko and Mukta (OFL). City, trees, people, bus, e-rickshaw, tank, cycles and weapons built and lit in Blender. Sounds: public domain recordings (CC0) from freesound.org, listed in assets/snd/CREDITS.txt. Songs: composed for this game with ACE-Step 1.5 (MIT).</p>
     </div>
     <div class="tab" data-for="keys"><dl id="keys"></dl></div>
   </div>

@@ -1,5 +1,6 @@
 // The town's cars (blender/cars.py): hatchback, saloon, SUV and the old round taxi. Each is one body and one set of panes in two levels of detail, drawn many at a
 // time: lacquer over any paint, road dust that gathers low down, wheels that roll and steer, somebody at the wheel, lamps that burn after dark.
+import { moves } from './moves.js';
 import { THREE, U, TOUCH, RICH, asset, bin, json, tex2D, texRaw, unpackMesh, lit, toView, grounded } from './core.js';
 import { lampMesh } from './fleet.js';
 import { Fn, If, attribute, texture, uv, varying, uniform, vec3, vec4, float, mix, select, smoothstep, clamp, max, abs, dot, sin, cos, sign, step, cross, normalize, pow, atan, reflect, vec2, faceDirection, positionGeometry, normalGeometry, positionWorld, cameraPosition, mx_noise_float } from 'three/tsl';
@@ -80,7 +81,7 @@ export async function makeCars(scene, name, count, { parked = false, dirt = 0.6,
     // a: how far the driver's door stands open, in radians. alone: only the door is drawn here (the rest of the car is dented and drawn by wrecks.js)
     door: hinge || null, open(a, alone = false) { if (!hinge) return; ajar = a; f.alone = alone; if (a > 0) { const d = hinge; dA.value.set(d.zb, d.sill, d.belt, d.top); dB.value.set(d.xb, d.xt, d.zt, d.zf); dC.value.set(d.zw, d.hx, 0, 0); swing.value = a; } else for (const m of leaf) m.visible = false; }, get ajar() { return ajar; },
     // the first n are there: those close by in full detail, the others plainer, those behind the camera not at all
-    draw(n) { let a = 0, b = 0, c = 0; for (let i = 0; i < n; i++) { const s = S[i], x = s.p.x - view.x, z = s.p.z - view.z, d = Math.hypot(x, z); if (d > 16 && view.flat > 0.35 && x * view.dx + z * view.dz < -0.15 * d) continue; if (d < view.near) put(A, a++, s); else put(B, b++, s); put(C, c, s); if (lamps) lamps.setMatrixAt(c, M.compose(s.p, s.q, ONE)); c++; } send(near, A, a); send(far, B, b); if (hinge) { if (!ajar) swing.value = 0; for (const m of leaf) { m.visible = ajar > 0 && a > 0; m.geometry.instanceCount = a; } if (f.alone && ajar > 0) for (const m of near) m.visible = false; } send([shade], C, c); if (lamps) { lamps.visible = c > 0; lamps.count = c; lamps.instanceMatrix.needsUpdate = true; } f.shown = [a, b]; },
+    draw(n) { let a = 0, b = 0, c = 0; for (let i = 0; i < n; i++) { const s = S[i], x = s.p.x - view.x, z = s.p.z - view.z, d = Math.hypot(x, z); if (d > 16 && view.flat > 0.35 && x * view.dx + z * view.dz < -0.15 * d) continue; if (!parked && d < 95) moves.car(name, s.p, s.q, size); if (d < view.near) put(A, a++, s); else put(B, b++, s); put(C, c, s); if (lamps) lamps.setMatrixAt(c, M.compose(s.p, s.q, ONE)); c++; } send(near, A, a); send(far, B, b); if (hinge) { if (!ajar) swing.value = 0; for (const m of leaf) { m.visible = ajar > 0 && a > 0; m.geometry.instanceCount = a; } if (f.alone && ajar > 0) for (const m of near) m.visible = false; } send([shade], C, c); if (lamps) { lamps.visible = c > 0; lamps.count = c; lamps.instanceMatrix.needsUpdate = true; } f.shown = [a, b]; },
     hide(i) { S[i].p.y = -50; }, commit() { f.draw(count); },
   }; for (let i = 0; i < count; i++) f.tint(i, S[i].c); return f;
 }

@@ -6,15 +6,18 @@ import { createShops, GOODS } from './shops.js';
 import { createWanted } from './wanted.js';
 import { createFest } from './fest.js';
 import { createPad } from './pad.js';
+import { createCheats } from './cheats.js';
+import { createArsenal } from './arsenal.js';
+import { createBanter } from './banter.js';
 const $ = (id) => document.getElementById(id), body = document.body, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const GPIC = ['water', 'biscuits', 'samosa', 'sweets', 'fruit', 'medicine', 'petals', 'gulal', 'rocket', 'chai', 'gold', 'repair', 'tune', 'till', 'shirt', 'paint'];      // assets/img/goods.webp, four to a row
 
-export async function createMore({ game, store, scene, camera, canvas, jobs, menu, setSky, skyNow, draw, act, sizeUp }) {
+export async function createMore({ post = null, game, store, scene, camera, canvas, jobs, menu, setSky, skyNow, draw, act, sizeUp }) {
   const roam = game.roam, owner = createOwner({ game, store }), fest = createFest({ scene, game }), wanted = createWanted({ game }), t = game.street.tools, S = owner.S; let deal = null, shot = null, busyBed = false;
   const NEXT = () => (skyNow() === 'Golden hour' ? ['Sleep until night', 'Night'] : U.night.value > 0.5 ? ['Sleep until morning', 'Morning'] : ['Rest until evening', 'Golden hour']);
   async function sleep() { if (busyBed) return; busyBed = true; const f = $('fade'), [, to] = NEXT(); f.classList.add('on'); await wait(750); await setSky(to, false); const j = roam.j; j.pv = j.maxPv || 250; roam.nos = 100; owner.save(); await wait(350); f.classList.remove('on'); owner.note({ Morning: 'Good morning', Night: 'It is night over Yavatmal' }[to] || 'The sun is low', 'Rested, and healthy again'); busyBed = false; }
-  const shops = await createShops({ game, owner, scene, sleep, bed: () => NEXT()[0], busy: () => !!jobs.active, openDeal: (f) => { deal = f; menu(true, 'deal'); } }); shops.fest = fest.use; shops.seen = wanted.seen; const pad = createPad({ game, act });
+  const shops = await createShops({ game, owner, scene, sleep, bed: () => NEXT()[0], busy: () => !!jobs.active, openDeal: (f) => { deal = f; menu(true, 'deal'); } }); shops.fest = fest.use; shops.seen = wanted.seen; const pad = createPad({ game, act }), cheats = createCheats({ game, store, owner, act, menu, jobs, busy: () => !!(game.street && game.street.quiet) }), arsenal = createArsenal({ game, scene, camera, post }); roam.arsenal = game.actors3.arms = arsenal; const banter = createBanter({ game, people: game.actors3.people });
 
   // ---- cards: a picture, two lines, one button
   function card({ pic, at, cols, rows, swatch, name, text, side, label, price, off, on, fn }) {
@@ -59,12 +62,12 @@ export async function createMore({ game, store, scene, camera, canvas, jobs, men
     try { const file = new File([blob], `yavatmal-${Date.now().toString(36)}.jpg`, { type: 'image/jpeg' }); if (APP) { const d = await new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(blob); }); if (!APP.save(file.name, String(d).split(',')[1])) throw new Error('no room'); } else if (TOUCH && navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file] }); else { const a = el('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9000); } word.textContent = 'Saved'; } catch (e) { word.textContent = e && e.name === 'AbortError' ? 'Not saved' : 'This browser would not save it'; } saving = false; more.last = blob;
   }
 
-  const TABS = { vehicles, bag, deal: counter };
+  const TABS = { vehicles, bag, deal: counter, cheats: () => { purse(); cheats.page($('cheats')); } };
   const more = {
-    owner, shops, wanted, fest, pad, photo, aim, sleep, last: null, get shooting() { return !!shot; }, get shot() { return shot; }, tab(n) { if (TABS[n]) TABS[n](); if (n !== 'deal') deal = null; body.classList.toggle('dealing', n === 'deal'); const rich = !!TABS[n]; $('purse').hidden = !rich; }, use: (id) => shops.use(id), again() { const id = shops.last || Object.keys(shops.bag).find((k) => GOODS[k] && GOODS[k].throw); if (id) shops.use(id); },
+    owner, shops, wanted, fest, pad, cheats, arsenal, banter, photo, aim, sleep, last: null, get shooting() { return !!shot; }, get shot() { return shot; }, tab(n) { if (TABS[n]) TABS[n](); if (n !== 'deal') deal = null; body.classList.toggle('dealing', n === 'deal'); const rich = !!TABS[n]; $('purse').hidden = !rich; }, use: (id) => shops.use(id), again() { const id = shops.last || Object.keys(shops.bag).find((k) => GOODS[k] && GOODS[k].throw); if (id) shops.use(id); },
     step(dt) {
-      const a = game.street.acts; if (roam.mode === 'pied' && !roam.message && !roam.board.on) { if (roam.board.fallen()) a.ask({ rank: 4, title: 'It lies on its side', opts: [{ key: 'E', label: 'Set upright', fn: () => roam.board.raise() }] }); } wanted.step(dt); shops.step(dt); fest.step(dt); owner.step(dt);
+      const a = game.street.acts; if (roam.mode === 'pied' && !roam.message && !roam.board.on) { if (roam.board.fallen()) a.ask({ rank: 4, title: 'It lies on its side', opts: [{ key: 'E', label: 'Set upright', fn: () => roam.board.raise() }] }); } wanted.step(dt); cheats.step(); arsenal.step(dt); banter.step(dt); shops.step(dt); fest.step(dt); owner.step(dt);
     },
-    stop() { photo(false); shops.stop(); fest.stop(); owner.save(); },
+    stop() { photo(false); arsenal.reset(); banter.reset(); shops.stop(); fest.stop(); owner.save(); },
   }; return more;
 }

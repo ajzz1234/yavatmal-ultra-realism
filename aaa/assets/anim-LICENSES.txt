@@ -28,3 +28,4 @@ Animation data in people.bin.gz and the motion library
 2. Mesh2Motion animation library (ladder and ledge climbing): CC0 1.0, https://github.com/Mesh2Motion/mesh2motion-app
 3. CMU Graphics Lab Motion Capture Database: the data used in this project was obtained from mocap.cs.cmu.edu.
    The database was created with funding from NSF EIA-0196217.
+4. Universal Animation Library 1 and 2 by Quaternius (sword, shield and fighting clips): CC0 1.0, https://quaternius.com/packs/universalanimationlibrary2.html

@@ -9,7 +9,7 @@ from shapely import STRtree; from shapely.geometry import LineString, Point, Pol
 WK, CORE, SOL, NAMES, ST = sys.argv[2:7]; H0 = os.path.dirname(os.path.abspath(__file__)); M = json.load(open(WK + '/map0.json')); C = json.load(open(CORE)); NM = json.load(open(NAMES)); X0, X1, Z0, Z1 = M['ext']; CB = M['core']
 LON, LAT, KX, KZ = 78.129098, 20.394415, 104345, 110700; G = lambda lon, lat: (-(lon - LON) * KX, (lat - LAT) * KZ)
 def rect(x, z, a, w, d): c, k = math.cos(a), math.sin(a); return Polygon([(x + u * w / 2 * c + v * d / 2 * k, z - u * w / 2 * k + v * d / 2 * c) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
-incore = lambda x, z, m=0: CB[0] - m < x < CB[1] + m and CB[2] - m < z < CB[3] + m
+SDF = np.load(os.path.dirname(CORE) + '/in.npy'); sdc = lambda x, z: SDF[np.clip(np.asarray(z, float) + 1400, 0, 2799).astype(int), np.clip(np.asarray(x, float) + 1400, 0, 2799).astype(int)]; incore = lambda x, z, m=0: sdc(x, z) > -m      # (blender/metro_core.py: metres inside the old centre)
 RD = [(LineString(r['p']), r['h'], r['r'], r['c'] in ('track', 'path', 'footway'), r['n']) for r in M['roads'] if len(r['p']) > 1]; R3 = np.array(C['route']).reshape(-1, 3)[:, :2]; RD.append((LineString([*map(tuple, R3), tuple(R3[0])]), 10.9, 4, False, '')); RD += [(LineString(list(zip(f[::2], f[1::2]))), h, 2 if h > 4 else 0, False, '') for h, k, f in C['roads'] if len(f) >= 4]
 LN = [r[0] for r in RD]; LT = STRtree(LN); BUF = [l.buffer(h + .5 if not dirt else .8) for l, h, _, dirt, _ in RD]; BT = STRtree(BUF)
 B = [b for b in M['boxes']]; BP = [rect(*b[:5]) for b in B]; TB = STRtree(BP); CO = [rect(*b[:5]) for b in C['buildings']] + [rect(q[0], q[1], q[2], 2 * q[3], 2 * q[4]) if q[2] is not None else Point(q[0], q[1]).buffer(max(.3, q[3] or 0)) for q in json.load(open(SOL)) if incore(q[0], q[1], 60)] + [Point(t[0], t[1]).buffer(.9) for t in C['trees']]; TC = STRtree(CO)
@@ -48,6 +48,7 @@ def beside(x, z, w, d, gap=1.5, reach=70, least=-1, houses=0., span=36, sides=(1
                 if best is None or c < best[0]: best = (c, X, Z, math.atan2(-n[0] * sd, -n[1] * sd), int(j), sd, s)
     return best
 def take(k, x, z, a, w, d, m=.6, clear=True, **q): USED.append(rect(x, z, a, w, d)); PLAN.append(dict(k=k, x=round(x, 2), z=round(z, 2), a=round(math.remainder(a, math.tau), 4), w=round(w, 2), d=round(d, 2), **q)); clear and CLEAR.append([round(x, 2), round(z, 2), round(math.remainder(a, math.tau), 4), round(w + m, 2), round(d + m, 2)])
+exec(open(H0 + '/metro_sites2.py').read()); early()      # (stadium, main bus stand, ring college ...: first of all, the rest stands round them)
 def onhouse(x, z, wr, dr, reach=12, amax=420):      # the outline that the map means, its front turned to the street
     b = None; p = Point(x, z)
     for j in TB.query(p, 'dwithin', reach):
@@ -71,6 +72,7 @@ for g, kind, wr, dr in (('temple', 'temple', (5.4, 11.5), (8, 17)), ('mosque', '
     for p in P:
         if p['g'] != g or BADT.search(p['n']) or not far(p['x'], p['z']) or not fresh(p['x'], p['z']): continue
         if 'hemad' in p['n'].lower(): seen.pop(); continue
+        if re.search('Durgotsav|gurudwara', p['n'], re.I): continue      # a festival is no temple, and the gurudwara is built by itself
         n = p['n'].replace('Yavatmal', '').strip(' ,-') or p['n']; q = onhouse(p['x'], p['z'], wr, dr)
         if not q: b = beside(p['x'], p['z'], wr[0] + 1.6, dr[0] + 2, 1.2, 60, houses=.5); q = (b[1], b[2], b[3], wr[0] + 1.6, dr[0] + 2) if b else None
         if q: take(kind, *q[:5], n=n, v=len(PLAN)); cnt[kind] = cnt.get(kind, 0) + 1
@@ -110,7 +112,7 @@ def biggest(poly, sizes, step=3):      # the largest free rectangle in an area
                     if best is None or c < best[0]: best = (c, x, z, a)
         if best: return best, w, d
 AR = {(k, n): Polygon(ps[0]) for k, ps, n in M['areas']}; BS = [Polygon(ps[0]) for k, ps, n in M['areas'] if k == 'amenity=bus_station']
-for poly, nm, sizes in ((BS[0], 'Yavatmal Bus Stand', ((58, 34), (50, 30), (44, 26), (36, 24))), (BS[1], 'Yavatmal Bus Stand', ((52, 32), (44, 28), (36, 24))), (BS[2], 'Mini Bus Station', ((34, 22), (28, 20)))):
+for poly, nm, sizes in ((BS[1], 'Yavatmal Bus Stand', ((52, 32), (44, 28), (36, 24))), (BS[2], 'Mini Bus Station', ((34, 22), (28, 20)))):
     q = biggest(poly, sizes)
     if not q: print('no room', nm); continue
     (c, x, z, a), w, d = q; s = [street(x + math.sin(a + k * math.pi) * d, z + math.cos(a + k * math.pi) * d) for k in (0, 1)]; a += math.pi if (s[1] or [99])[0] < (s[0] or [99])[0] else 0; print(nm, round(x), round(z), w, d, round(c)); take('bus', x, z, a, w, d, n=nm)
@@ -219,7 +221,19 @@ for k, ps, n in M['areas']:
                 for j in range(int(z0 // 64), int(z1 // 64) + 1):
                     c = g.intersection(sbox(i * 64, j * 64, i * 64 + 64, j * 64 + 64))
                     if not c.is_empty: T += [[[round(v, 2) for v in q] for q in t.exterior.coords[:3]] for q in (c.geoms if hasattr(c, 'geoms') else [c]) if q.geom_type == 'Polygon' for t in shapely.constrained_delaunay_triangles(q).geoms]
-            PLAN.append(dict(k='lake', x=round(g.centroid.x, 1), z=round(g.centroid.y, 1), a=0, w=0, d=0, tri=T, edge=[[round(a, 2), round(b, 2)] for a, b in g.exterior.segmentize(4.).coords], n=n))
+            PLAN.append(dict(k='lake', x=round(g.centroid.x, 1), z=round(g.centroid.y, 1), a=0, w=0, d=0, tri=T, edge=[[round(a, 2), round(b, 2)] for a, b in g.exterior.segmentize(4.).coords], n=n, wild=int(any(math.hypot(g.centroid.x - l['p'][0][0], g.centroid.y - l['p'][0][1]) < 400 for l in json.load(open(H0 + '/metro_hand.json'))['lakes']))))
+# water weed: the mats that float on the lake east of Gandhi Nagar, in pieces of slightly different green
+HD_ = json.load(open(H0 + '/metro_hand.json')); LN_ = lambda p, w: shapely.LineString(p).buffer(w); OFF_ = unary_union([LN_(r['p'], r['r'] + .4) for r in json.load(open(sys.argv[2] + '/map0.json'))['roads'] if len(r['p']) > 1] + [LN_(p[1] if isinstance(p[0], str) else p, 1.) for p in HD_['paths']] + [LN_(p, 3.6) for _, p in HD_['streams']] + [Polygon(p).buffer(.2) for p in HD_['mats']])
+for m_, p_ in [(1, p) for p in HD_['mats']] + [(2, HD_['weed'][0])]:      # (2: the swamp on the shore, reeds and creepers)
+    g = Polygon(p_).buffer(0).difference(unary_union([w.buffer(.3) for w in WATER])); g = g.difference(OFF_) if m_ == 2 else g; x0, z0, x1, z1 = g.bounds
+    for i in range(int(x0 // 64), int(x1 // 64) + 1):
+        for j in range(int(z0 // 64), int(z1 // 64) + 1):
+            T = []
+            for u in range(8):
+                for v in range(8):
+                    c = g.intersection(sbox(i * 64 + u * 8, j * 64 + v * 8, i * 64 + u * 8 + 8, j * 64 + v * 8 + 8))
+                    if not c.is_empty: T += [[[round(e, 2) for e in q] for q in t.exterior.coords[:3]] for q in (c.geoms if hasattr(c, 'geoms') else [c]) if q.geom_type == 'Polygon' and q.area > .2 for t in shapely.constrained_delaunay_triangles(q).geoms]
+            if T: PLAN.append(dict(k='lake', x=i * 64 + 32, z=j * 64 + 32, a=0, w=0, d=0, tri=T, edge=[], n='', mat=m_))
 # ---------------------------------------------------------------- the lines: rails, pylons
 for k, p in M['rails']:
     l = LineString(p); ng = k == 'narrow_gauge'; step = .8 if ng else .66; Q = []; stn = next(q for q in PLAN if q['k'] == 'rail_new')
@@ -238,5 +252,6 @@ for x, z in M['wtower']: take('wtower', x, z, 0, 13, 13, n='यवतमाळ �
 for x, z in M['mast']: take('cmast', x, z, .3, 5, 5)
 for n, x, z in (('raymond', *G(78.0792, 20.3816)), ('girni', *G(78.0809, 20.3904))):
     b = ground(x, z, 3.2, 90, .3); b and take('chimney', b[1], b[2], 0, 5, 5)
+late()
 json.dump(dict(about='Generated by blender/metro_sites.py', clear=CLEAR, add=ADD), open(H0 + '/metro_sites.json', 'w'), separators=(',', ':')); json.dump(PLAN, open(WK + '/plan.json', 'w'), separators=(',', ':'), ensure_ascii=False)
 import collections; print(collections.Counter(q['k'] for q in PLAN), collections.Counter(q.get('style') for q in PLAN if q['k'] == 'gate'), len(CLEAR), 'cleared')

@@ -1,6 +1,7 @@
 // The people of Yavatmal: sixteen characters built in Blender (blender/people.py) moved by real motion recordings (blender/motion.py).
 // Every person on screen is one row of a small texture that holds the 36 bones; the graphics card bends the skin, so a whole street costs a few draws.
 // Steps follow the ground really covered (no sliding feet), hands reach what they hold, bodies lean into turns, flinch under blows, fall and get up.
+import { moves } from './moves.js';
 import { THREE, U, TOUCH, RICH, asset, bin, json, tex2D, texRaw, lit, toView, grounded } from './core.js';
 import { createMotion, TIMES } from './motion.js';
 import { distance, Fn, vec3, vec4, float, int, ivec2, attribute, uv, texture, textureLoad, varying, positionLocal, positionWorld, normalLocal, normalize, cross, dot, mix, max, dFdx, dFdy, inverseSqrt, faceDirection, smoothstep, pow, cameraPosition, positionGeometry, mx_noise_float } from 'three/tsl';
@@ -36,6 +37,7 @@ const GAIT = {
 };
 const TINTS = { civil0: [0xf0ece0, 0xdfe6e2, 0xe8dcc0], civil1: [0, 0x7c1a3c, 0x16397a, 0xb4481a, 0x5a1d6b, 0xb8860f], civil2: [0, 0x9a3a30, 0x4f7a52, 0x6b5a8c, 0xb09a5c], civil3: [0, 0x1f7a78, 0xb2375a, 0x4a3c8c, 0x3c7a34, 0xc45a22], civil4: [0, 0xc9d6e2, 0xd9cfae, 0xb7c9b0], civil5: [0, 0x1f5a3c, 0x223c7a, 0x6e4a16, 0x8a2a1a], civil6: [0, 0x7a2f3a, 0x3c6b3a, 0x6b4a8c], civil7: [0, 0x1f3f6e, 0x2c2c30, 0x3c7a4a, 0xc9a227], dada: [0, 0, 0xe9dcc4] };
 const LIPY = -0.027, down = (hi, lo, x) => float(1).sub(smoothstep(lo, hi, x));      // from 1 below lo to 0 above hi
+const MELEE = /bat|knife|lathi|talwar|chain/, ARMED = !/\/survival\//.test(location.pathname);      // (the weapon clips belong to the free roam alone)
 const ACT = { poing: { pre: 0.24, post: 0.32, tc: 0.45, full: 0 }, pied: { pre: 0.46, post: 0.5, tc: 0.5, full: 1 }, bat: { pre: 0.34, post: 0.42, tc: 0.44, full: 0 }, knife: { pre: 0.2, post: 0.28, tc: 0.42, full: 0 } };
 
 export function createPeople(scene, first = ['heros', ...Array.from({ length: 8 }, (_, i) => 'civil' + i)]) {
@@ -46,8 +48,8 @@ export function createPeople(scene, first = ['heros', ...Array.from({ length: 8 
   // ---- files
   let MM = null; Promise.all([json(asset('people/loco.json')), bin(asset('people/loco.bin'))]).then(([m, b]) => { MM = createMotion(b, m); }).catch((e) => console.warn('motion library', e));
   const ready = (async () => {
-    const [m, c, b] = await Promise.all([json(asset('people/people.json')), json(asset('people/clips.json')), bin(asset('people/clips.bin'))]); man = m; clips = {}; const S = 3 + NA * 4;
-    for (const [k, v] of Object.entries(c.clips)) { const s = new Int16Array(b, v.o, v.n * S), f = new Float32Array(s.length); for (let i = 0; i < v.n; i++) for (let j = 0; j < S; j++) f[i * S + j] = s[i * S + j] / (j < 3 ? 8192 : 32767); clips[k] = { ...v, k, f, fps: (v.loop ? v.n : v.n - 1) / v.dur }; }
+    const [m, c, b, c2, b2] = await Promise.all([json(asset('people/people.json')), json(asset('people/clips.json')), bin(asset('people/clips.bin')), ...(ARMED ? [json(asset('people/arms.json')), bin(asset('people/arms.bin'))] : [])]); man = m; clips = {}; const S = 3 + NA * 4;
+    for (const [C_, b_] of [[c, b], [c2, b2]]) if (C_) for (const [k, v] of Object.entries(C_.clips)) { const s = new Int16Array(b_, v.o, v.n * S), f = new Float32Array(s.length); for (let i = 0; i < v.n; i++) for (let j = 0; j < S; j++) f[i * S + j] = s[i * S + j] / (j < 3 ? 8192 : 32767); clips[k] = { ...v, k, f, fps: (v.loop ? v.n : v.n - 1) / v.dur }; }
     await load(first[0]); for (const n of first.slice(1)) load(n);
   })();
   // a look is fetched the first time someone wears it
@@ -225,7 +227,7 @@ export function createPeople(scene, first = ['heros', ...Array.from({ length: 8 
   function person(o) {
     let L = looks[o.look]; if (!L) load(o.look); if (!L || !L.ok) { L = looks.heros && o.look !== 'heros' && !/^civil/.test(o.look) ? null : null; return -1; }
     const dx = o.x - cam.x, dy = o.y - cam.y, dz = o.z - cam.z, D = Math.sqrt(dx * dx + dy * dy + dz * dz); let s = state.get(o.key); if (!s || s.look !== o.look && !(s.look === 'heros')) { s = fresh(o.seed ?? Math.random()); s.look = o.look; state.set(o.key, s); }
-    rebase(s, L, o); ball.center.set(o.x, o.y + 0.9, o.z); const shown = o.always || ((D < 14 || frustum.intersectsSphere(ball)) && !(api.veil && api.veil(o))), k = o.scale ?? 1; if (!shown) { s.x = o.x; s.z = o.z; s.y = o.y; s.th = s.face = o.th; s.t += dt; s.qdt = 0; lift(s); return -1; }
+    rebase(s, L, o); ball.center.set(o.x, o.y + 0.9, o.z); const shown = o.always || ((D < 14 || frustum.intersectsSphere(ball)) && !(api.veil && api.veil(o))), k = o.scale ?? 1; if (!shown) { s.x = o.x; s.z = o.z; s.y = o.y; s.th = s.face = o.th; s.t += dt; s.qdt = 0; lift(s); return -1; } if (D < 95) moves.at(o.key, o.x, o.y, o.z, o.th, 0.6, 2.15 * k, 0.65);
     // real speed over the ground, turning and slowing down, as the eye would see them
     if (s.x === null || Math.hypot(o.x - s.x, o.z - s.z) > 3) { s.x = o.x; s.z = o.z; s.y = o.y; s.th = s.face = o.th; s.v = o.speed ?? 0; s.sx = s.sz = 0; lift(s); } const th = (s.face = o.always || o.fight || o.speed !== undefined ? o.th : s.face + clamp(wrap(o.th - s.face), -dt * (3 + 5 * Math.abs(wrap(o.th - s.face))), dt * (3 + 5 * Math.abs(wrap(o.th - s.face))))), vx = o.speed !== undefined ? Math.sin(o.th) * o.speed : (o.x - s.x) / dt, vz = o.speed !== undefined ? Math.cos(o.th) * o.speed : (o.z - s.z) / dt, v = o.speed ?? Math.hypot(vx, vz), fwd = vx * Math.sin(th) + vz * Math.cos(th), e = 1 - Math.exp(-dt * 10), ov = s.v; s.v += (Math.min(v, 13) - s.v) * e; s.w += (wrap(th - s.th) / dt - s.w) * (1 - Math.exp(-dt * 7)); s.ax += ((s.v - ov) / dt - s.ax) * (1 - Math.exp(-dt * 5)); { const e2 = 1 - Math.exp(-dt * 22); const gx = s.sx, gz = s.sz; s.sx += (vx - s.sx) * e2; s.sz += (vz - s.sz) * e2; const e3 = 1 - Math.exp(-dt * 11); s.acx += (clamp((s.sx - gx) / dt, -16, 16) - s.acx) * e3; s.acz += (clamp((s.sz - gz) / dt, -16, 16) - s.acz) * e3; } s.x = o.x; s.z = o.z; s.th = th; s.t += dt;
     const G = GAIT[o.look] || GAIT.civil2, phoning = o.weapon === 'phone', mode = o.mode || 'free', leg = L.leg * k;
@@ -275,7 +277,7 @@ export function createPeople(scene, first = ['heros', ...Array.from({ length: 8 
     }
     else if (mode === 'kame_charge' || mode === 'kame_fire') { const g = clips.guard, f = mode === 'kame_fire'; sample(g, 0, Q, hip); hip[1] -= f ? 0.05 : 0.10; turn(1, 0, 1, 0, f ? 0.1 : -0.35); turn(2, 0, 1, 0, f ? 0.1 : -0.35); turn(3, 1, 0, 0, f ? 0.12 : 0.18); hip[0] += Math.sin(s.t * 60) * 0.004; curl = 0.12; }
     else if (mode === 'chute' || mode === 'releve') {
-      const front = s.pick % 3 === 1, F = clips[front ? 'fallF' : 'fall'], Up = clips[front ? 'upF' : 'up'], up = o.up || 0; if (up > 0) { if (!s.wasUp) { snap(s, 0.16); s.wasUp = true; } sample(Up, up * (Up.n - 1), Q, hip); curl = 0.15; } else { s.wasUp = false; if (s.first === undefined || s.ct < dt * 1.5) s.first = 0; sample(F, (s.ct + (s.saddle || 0)) * F.fps * (front ? 1 : 1.25), Q, hip); } limp = up <= 0;
+      const front = s.pick % 3 === 1, F = clips[front ? 'fallF' : 'fall'], Up = clips[front ? 'upF' : 'up'], up = o.up || 0; if (up > 0) { if (!s.wasUp) { snap(s, 0.16); s.wasUp = true; } sample(Up, up * (Up.n - 1), Q, hip); curl = 0.15; } else { s.wasUp = false; if (s.first === undefined || s.ct < dt * 1.5) s.first = 0; const E = o.fall && clips[o.fall]; if (E) sample(E, Math.min((o.fell ? E.dur : s.ct) * E.fps, E.n - 1.01), Q, hip); else sample(F, (s.ct + (s.saddle || 0)) * F.fps * (front ? 1 : 1.25), Q, hip); } limp = up <= 0;
     }
     else if (mode === 'saut' && !o.jet && MM && MM.acts.leap && D < 45) {      // a leap out of the run off the foot that stood last, or a jump from both feet; the arc of the fall says how far it has come
       const vy = o.vy || 0; if (s.ct <= dt * 1.5) { s.leap = s.v > 1.9; s.vy0 = Math.max(2.4, vy); s.m.m = s.leap ? s.foot === 0 : s.seed > 0.5; s.u = vy > 0.5 ? 0 : 0.45; } const c = MM.acts[s.leap ? 'leap' : 'hop'], up = clamp((s.vy0 - vy) / (2 * s.vy0), 0, 1); s.u = Math.max(s.u, Math.min(s.u + dt * 3.2, up < 1 ? up * 0.92 : 0.92 + 0.02 * Math.sin(s.t * 7)));
@@ -286,10 +288,11 @@ export function createPeople(scene, first = ['heros', ...Array.from({ length: 8 
     }
     else if (mode === 'roll' && MM && MM.acts.roll) { const c = MM.acts.roll; s.m.m = s.seed > 0.5; s.m.u = c.o + clamp(o.t, 0, 1) * (c.n - 1.01); MM.sample(s.m, Q, hip, s.mo); hip[0] = hip[2] = 0; curl = 0.4; both(false); }
     else if (mode === 'saut') { const J = clips.jump, u = o.jet ? 0.62 + 0.05 * Math.sin(s.t * 2.1) : clamp(0.62 - (o.vy || 0) * 0.055, 0.50, 0.86); sample(J, u * (J.n - 1), Q, hip); hip[1] = 1.0; hip[0] = hip[2] = 0; if (o.jet) { turn(0, 1, 0, 0, clamp(s.v * 0.035, 0, 0.75)); turn(0, 0, 0, 1, clamp(s.w * 0.12, -0.35, 0.35)); turn(A.thighL, 1, 0, 0, 0.35 + 0.08 * Math.sin(s.t * 1.7)); turn(A.thighR, 1, 0, 0, 0.5 + 0.08 * Math.sin(s.t * 1.7 + 1)); } curl = 0.35; }
+    else if (mode === 'blow') { const c = clips[o.blow.clip], t = clamp(o.blow.t, 0, c.dur - 1e-3); if (s.blow !== o.blow.clip || (!c.loop && t < s.bt - 0.2)) { if (s.ct > dt * 1.5) snap(s, 0.075); s.blow = o.blow.clip; } s.bt = t; sample(c, (c.loop ? o.blow.t : t) * c.fps, Q, hip); hip[0] *= 0.6; hip[2] *= 0.6; curl = 1; s.guard = 1.5; both(false); }
     else if (mode === 'clip') { const c = clips[o.clip]; sample(c, (o.at01 !== undefined ? o.at01 * c.dur : s.t) * c.fps, Q, hip); curl = o.curl ?? 0.25; }
     else if (mode === 'assis') { sample(clips.sit, s.t * clips.sit.fps, Q, hip); if (o.chair) { hip[1] += 0.36 / (k * L.leg); hip[2] -= 0.04; } }
     else {
-      const fight = ACT[mode], gun = o.weapon && !/bat|knife|lathi/.test(o.weapon), move = free(mode === 'garde' && s.v < 0.4 ? 0 : s.v); if (fight) s.guard = 2.4; else s.guard = Math.max(0, s.guard - dt);
+      const fight = ACT[mode], gun = o.weapon && !MELEE.test(o.weapon), move = free(mode === 'garde' && s.v < 0.4 ? 0 : s.v); if (fight) s.guard = 2.4; else s.guard = Math.max(0, s.guard - dt);
       // fists up while there is something to fear, and for a moment after the last blow
       const wary = !fight && !gun && (mode === 'garde' || (mode === 'touche' && o.fight) || s.guard > 0) ? 1 : 0; s.wg += (wary - s.wg) * (1 - Math.exp(-dt * (wary ? 12 : 5))); if (fight) s.wg = 1;
       if (s.wg > 0.01 && !(fight && !s.pu)) { const g = clips[s.seed > 0.5 ? 'guard' : 'guard2'], still = 1 - sm(0.1, 0.45, move); sample(g, s.t * g.fps, Q2, h2); mixIn(Q2, h2, s.wg * (mode === 'garde' ? 0.88 : 0.74) * (1 - 0.75 * sm(2, 4, s.v)), UPPER); if (still > 0) mixIn(Q2, h2, s.wg * still, LOWER); if (still > 0.5) stand(s.seed > 0.5 ? 'guard' : 'guard2', (s.t * g.fps) % g.n); curl = 0.25 + 0.7 * s.wg; }
@@ -333,7 +336,7 @@ export function createPeople(scene, first = ['heros', ...Array.from({ length: 8 
       else { const qR = handTurn(L, 'R', unit([0.1, d[1] + 0.35, d[2]]), unit([0.35, 0.8, -0.3])), qL = handTurn(L, 'L', unit([-0.75, d[1] + 0.35, 0.6]), unit([-0.1, 0.35, -0.9])); reach(L, A.armR, A.foreR, A.handR, wrist(L, 'R', qR, pt(-0.21, -0.02, 0.26 - kick * 0.07)), unit([-0.7, -0.75, 0]), w, qR); reach(L, A.armL, A.foreL, A.handL, wrist(L, 'L', qL, pt(-0.16, 0.0, 0.46 - kick * 0.07)), unit([0.4, -0.9, 0]), w, qL); }
       curl += (0.9 - curl) * w;
     }
-    if (o.weapon === 'bat' || o.weapon === 'knife' || o.weapon === 'lathi') curl = 1;
+    if (MELEE.test(o.weapon || '') || o.fist) curl = 1;
     if (o.hands || o.bite > 0.01) { const i1 = 1 / k;
       if (o.hands) for (const [q, g] of [['L', 1], ['R', -1]]) { const h = o.hands[q]; if (!h || !(h[3] > 0.01)) continue; const hq = handTurn(L, q, unit(h.slice(4, 7)), unit(h.slice(7, 10))); reach(L, A['arm' + q], A['fore' + q], A['hand' + q], wrist(L, q, hq, [h[0] * i1, h[1] * i1, h[2] * i1]), unit([g * 0.6, -0.8, -0.2]), h[3], hq); }
       if (o.bite > 0.01) { const q = o.left ? 'L' : 'R', g = o.left ? 1 : -1, hd = A.head, at3 = (x, y, z) => { qrot(tv, 0, Sq, hd * 4, x, y, z); return [O[hd * 3] + tv[0], O[hd * 3 + 1] + tv[1], O[hd * 3 + 2] + tv[2]]; }, hq = handTurn(L, q, unit([-g * 0.42, 0.62, -0.62]), unit([g * 0.55, 0.60, 0.45])); reach(L, A['arm' + q], A['fore' + q], A['hand' + q], wrist(L, q, hq, at3(g * 0.018, LIPY - 0.040, 0.128)), unit([g * 0.55, -0.85, 0.05]), o.bite, hq); curl += (0.55 - curl) * o.bite; } }
@@ -341,9 +344,9 @@ export function createPeople(scene, first = ['heros', ...Array.from({ length: 8 
     if (mode === 'joints') { let low = 9; for (let b = 0; b < NA; b++) low = Math.min(low, O[b * 3 + 1] - (b === A.head ? 0.10 : b < 6 ? 0.11 : 0.05)); low += o.floor || 0; if (low < 0) for (let b = 0; b < NA; b++) O[b * 3 + 1] -= low; }
     // soles on the ground: near by every foot is worked out, further off the whole person is set down
     if (mode === 'roll') { let low = 0; for (let b = 0; b < NA; b++) low = Math.min(low, O[b * 3 + 1] - (b === A.head ? 0.13 : b < 6 ? 0.12 : 0.06)); for (let b = 0; b < NA; b++) O[b * 3 + 1] -= low; }
-    const near_ = MM && D < NEAR && !limp && mode !== 'moto' && mode !== 'board' && mode !== 'roll' && mode !== 'saut' && !o.climb && mode !== 'assis' && mode !== 'joints' && mode !== 'releve' && mode !== 'chute' && !o.noik; if (near_) plant(o, s, L, k, th, s.v); else { lift(s); s.pd = 0; if (mode === 'saut') s.yo = 0; }
+    const near_ = MM && D < NEAR && !limp && mode !== 'moto' && mode !== 'board' && mode !== 'roll' && mode !== 'saut' && !o.climb && mode !== 'assis' && mode !== 'joints' && mode !== 'releve' && mode !== 'chute' && mode !== 'blow' && !o.noik; if (near_) plant(o, s, L, k, th, s.v); else { lift(s); s.pd = 0; if (mode === 'saut') s.yo = 0; }
     if (!near_ && !limp && mode !== 'moto' && mode !== 'board' && mode !== 'saut' && mode !== 'roll' && !o.climb && mode !== 'assis') { let low = 9; for (const q of 'LR') { for (const [b, t] of [['foot', [L.J[A['foot' + q]][0], 0, L.J[A['foot' + q]][2] - 0.05]], ['ball', [L.J[A['ball' + q]][0], 0, L.J[A['ball' + q]][2]]], ['ball', [L.tip[q === 'L' ? 3 : 4][0], 0.004, L.tip[q === 'L' ? 3 : 4][2]]]]) { const i = A[b + q], j = L.J[i]; qrot(tv, 0, Sq, i * 4, t[0] - j[0], t[1] - j[1], t[2] - j[2]); low = Math.min(low, O[i * 3 + 1] + tv[1]); } } if (mode !== 'releve' && mode !== 'chute' && low > -0.35 && low < 0.35 && (s.v < 2.6 || low < 0)) { const m = s.v < 2.2 || low < 0 ? 1 : 0; for (let b = 0; b < NA; b++) O[b * 3 + 1] -= low * m; } }
-    const cq = 1 - Math.exp(-dt * 18); s.curlR += (curl - s.curlR) * cq; s.curlL += ((o.weapon === 'bat' || o.weapon === 'knife' || o.weapon === 'lathi') && mode !== 'bat' ? 0.4 - s.curlL : curl - s.curlL) * cq; s.O = s.O || new Float32Array(NA * 3); s.O.set(O); s.S = s.S || new Float32Array(NA * 4); s.S.set(Sq); s.at = [o.x, o.y, o.z, th, o.roll || 0, k]; s.L = L; if (s.dyes === undefined) s.dyes = dyeOf(o.look, s.seed);
+    const cq = 1 - Math.exp(-dt * 18); s.curlR += (curl - s.curlR) * cq; s.curlL += (MELEE.test(o.weapon || '') && mode !== 'bat' && mode !== 'blow' && o.weapon !== 'baton' ? 0.4 - s.curlL : curl - s.curlL) * cq; s.O = s.O || new Float32Array(NA * 3); s.O.set(O); s.S = s.S || new Float32Array(NA * 4); s.S.set(Sq); s.at = [o.x, o.y, o.z, th, o.roll || 0, k]; s.L = L; if (s.dyes === undefined) s.dyes = dyeOf(o.look, s.seed);
     const lod = o.always ? 0 : D < near ? 0 : D < mid ? 1 : 2; return write(L, s, o.x, o.y, o.z, th, o.roll || 0, k, o.tint === undefined ? s.dyes : o.tint, lod);
   }
 

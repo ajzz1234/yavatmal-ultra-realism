@@ -4,6 +4,7 @@
 //   a solid is [x, z, turn (null: round), half width, half depth, top, base, tag]; tag: v = a vehicle slower than this is stopped (Infinity: always), cam = the camera too,
 //   it = the breakable it belongs to (gone: it is no longer there), beast = never climbed on
 import { MAP } from '../src/mapdata.js';
+import { gone } from './core.js';
 const ROW = [6.9, 10.75], CASE = 6, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 const place = (e, x, y, z, yaw, sc = 1, sy = 1, tag) => { const c = Math.cos(yaw), s = Math.sin(yaw), [u, v, w, d, top, base] = e; return [x + (u * c + v * s) * sc, z + (v * c - u * s) * sc, yaw, w * sc, d * sc, y + top * sy * sc, base ? y + base * sy * sc : -1, tag]; };
 export const shapes = () => fetch(new URL('./solid.json', import.meta.url)).then((r) => { if (!r.ok) throw new Error('solid.json ' + r.status); return r.json(); });
@@ -12,14 +13,14 @@ export const shapes = () => fetch(new URL('./solid.json', import.meta.url)).then
 export function standing(D, { CL, F, W }, has = () => false) {
   const hard = [], soft = [];
   if (CL) for (const q of CL.heaps.concat(CL.fixed)) for (const e of D.clutter[q[0]] || []) hard.push(place(e, q[1], q[2], q[3], q[4], q[5], q[6]));
-  if (W) { const f = W.facades.data; for (const [tx, tz, s, c] of f.B.tiles) for (let i = s; i < s + c; i++) { const o = i * 4, L = D.wall[f.names[f.a1[o + 2]]]; if (!L || f.a0[o + 1] > 60) continue; const x = f.a0[o] / 200 + (tx + 0.5) * f.T, z = f.a0[o + 2] / 200 + (tz + 0.5) * f.T, yaw = f.a0[o + 3] / 32767 * Math.PI; for (const e of L) { const v = e[1] + e[3] - 0.06; if (!has(x + e[0] * Math.cos(yaw) + v * Math.sin(yaw), z + v * Math.cos(yaw) - e[0] * Math.sin(yaw))) hard.push(place(e, x, f.a0[o + 1] / 200, z, yaw)); } } }
+  if (W) { const f = W.facades.data; for (const [tx, tz, s, c] of f.B.tiles) for (let i = s; i < s + c; i++) { const o = i * 4, L = D.wall[f.names[f.a1[o + 2]]]; if (!L || f.a0[o + 1] > 60 || f.a0[o + 1] < -9000) continue; const x = f.a0[o] / 200 + (tx + 0.5) * f.T, z = f.a0[o + 2] / 200 + (tz + 0.5) * f.T, yaw = f.a0[o + 3] / 32767 * Math.PI; for (const e of L) { const v = e[1] + e[3] - 0.06; if (!has(x + e[0] * Math.cos(yaw) + v * Math.sin(yaw), z + v * Math.cos(yaw) - e[0] * Math.sin(yaw))) hard.push(place(e, x, f.a0[o + 1] / 200, z, yaw)); } } }
   if (F) for (const t of F.trees) { if (t.sp === 4) { const h = D.tall * t.s * t.hs; if (h > 0.55) soft.push([t.x, t.z, null, t.s > 1.1 ? D.bush * t.s * 1.08 : clamp(D.bush * t.s, 0.2, 0.75), 0, t.y + h * 0.82, -1]); } else { const r = D.trunk[t.sp] * t.s; if (!t.solid || r > 0.34 * t.s) hard.push([t.x, t.z, null, r, 0, 4, -1]); } }
-  for (const e of D.extra || []) hard.push([e[0], e[1], e[2], e[3], e[4], e[5], e[6] || -1]);      // whatever else was drawn and not solid (blender/gaps.json)
+  for (const e of D.extra || []) if (!gone(e[0], e[1])) hard.push([e[0], e[1], e[2], e[3], e[4], e[5], e[6] || -1]);      // whatever else was drawn and not solid (blender/gaps.json)
   return { hard, soft };
 }
 
 export function createSolid(roam, D, { brk, world, crowd = () => null, life = () => null, say = () => {} }) {
-  const O = roam.obst, g = O.g, dyn = [];
+  const O = roam.obst, g = O.g, dyn = []; for (const [k, l] of g) if (l.some((s) => gone(s[0], s[1]))) g.set(k, l.filter((s) => !gone(s[0], s[1])));
   const put = (s) => { const r = s[2] === null ? s[3] : Math.hypot(s[3], s[4]); for (let i = Math.floor((s[0] - r) / CASE); i <= Math.floor((s[0] + r) / CASE); i++) for (let j = Math.floor((s[1] - r) / CASE); j <= Math.floor((s[1] + r) / CASE); j++) { const k = i * 4096 + j, l = g.get(k); if (!l) g.set(k, [s]); else l.push(s); } }, out = (s) => { const r = s[2] === null ? s[3] : Math.hypot(s[3], s[4]); for (let i = Math.floor((s[0] - r) / CASE); i <= Math.floor((s[0] + r) / CASE); i++) for (let j = Math.floor((s[1] - r) / CASE); j <= Math.floor((s[1] + r) / CASE); j++) { const l = g.get(i * 4096 + j), n = l ? l.indexOf(s) : -1; if (n >= 0) l.splice(n, 1); } };
   const BEAST = /cow|buffalo|goat|dog/, HEAVY = /cow|buffalo/, TWO = /^(moto|bullet|moped|scooter|cycle)$/, own = new Map(), hops = new Map(); let hold = null;
   let W0 = null; function build(parts) {
@@ -33,6 +34,8 @@ export function createSolid(roam, D, { brk, world, crowd = () => null, life = ()
     for (const it of items) { const t = it.src && it.src.t; if (it.kind === 'tree') L.push([it.x, it.z, null, D.trunk[t ? t.sp : 0] * (t ? t.s : 1), 0, 4, -1, { it, v: it.spec.vMin, m: 2500 }]); else if (it.kind === 'pole') L.push([it.x, it.z, null, 0.17, 0, 7.5, -1, { it, v: it.spec.vMin, m: 400 }]); }
     c.solid = L; for (const s of L) put(s);
   }
+  // its heaps and stalls come nearer to the player than its walls do
+  const heap = (c, L) => { c.solid2 = []; for (const q of L.heaps.concat(L.fixed)) for (const e of D.clutter[q[0]] || []) { const s = place(e, q[1], q[2], q[3], q[4], q[5], q[6]); s[6] = s[6] || -1; c.solid2.push(s); put(s); } }, unheap = (c) => { if (c.solid2) for (const s of c.solid2) out(s); c.solid2 = null; };
   const leave = (c) => { if (c.solid) for (const s of c.solid) out(s); c.solid = null; };
   // street furniture: each piece with its own boxes. Something too heavy for a slow car stops it; faster, and it is knocked over (breakables.js)
   function furnish(items, more = false) { if (!more) { for (const S of own.values()) for (const s of S) out(s); own.clear(); hops.clear(); } for (const it of items) { const L = D.kinds[it.kind]; if (!L || !it.f || own.has(it)) continue; const beast = BEAST.test(it.kind), tag = { it, beast, v: HEAVY.test(it.kind) ? Infinity : beast ? 0 : it.spec.m >= 40 ? it.spec.vMin : 0, cam: /kiosk|stall|cart|paan|chowki/.test(it.kind), m: it.spec.m, two: TWO.test(it.kind) }, S = L.map((e) => place(e, it.x, it.y, it.z, it.yaw, 1, 1, tag)); own.set(it, S); S.forEach(put); } }
@@ -70,6 +73,7 @@ export function createSolid(roam, D, { brk, world, crowd = () => null, life = ()
     if (roam.mode === 'pied' && world) { const time = (world._tGen || 0) + (world.tTrafic || 0); for (const e of world.pietons) { if (e.plat) continue; const s = e.s + e.vel * (time - e.t0); if (Math.abs(s - roam.sCourant) > 14) continue; world.road.at(s, A); const d = e.lat ? e.d0 + e.lat * (time - e.t0) : e.d, x = A.x + Math.cos(A.th) * d, z = A.z - Math.sin(A.th) * d; if (Math.hypot(x - X, z - Z) < 12) dyn.push([x, z, null, 0.24, 0, 1.7, -1, T_WHO]); } }
     const h = roam.gun && roam.gun.hel; if (h && roam.mode !== 'heli' && Math.hypot(h.x - X, h.z - Z) < 20) { const y = h.y - 0.4; for (const e of [[0, 0.2, 1.05, 2.5, 2.4, 0], [0, -4.6, 0.28, 2.6, 2.3, 0.9]]) dyn.push(place(e, h.x, y, h.z, h.th, 1, 1, T_METAL)); }
     const b = roam.mounts && roam.mounts.rx; if (b && b !== roam.moto && Math.hypot(b.x - X, b.z - Z) < 20) { T_OWN.at = b; dyn.push(place([0, 0, 0.22, 1.0, 1.0, 0], b.x, b.hy || 0, b.z, b.th, 1, 1, T_OWN)); }      // one's own bike, while another is ridden
+    if (roam.keep) for (const o of roam.keep.boxes()) if (Math.hypot(o.x - X, o.z - Z) < 22) dyn.push(place([0, 0, o.hw, o.hl, o.top, 0], o.x, 0, o.z, o.th, 1, 1, T_METAL));
     const k = roam.forces && roam.forces.tank; if (k && roam.mode !== 'tank' && Math.hypot(k.x - X, k.z - Z) < 20) dyn.push(place([0, 0, 1.65, 3.2, 2.1, 0], k.x, 0, k.z, k.th, 1, 1, T_TANK));
     // what has been knocked over is still there: a felled tree, a pole, an overturned cart
     for (const b of brk.bodies) { if (b.rest < 1.2) continue; if (!b.box) b.box = lying(b); const s = b.box; if (s && Math.hypot(s[0] - X, s[1] - Z) < 24) dyn.push(s); }
@@ -112,5 +116,5 @@ export function createSolid(roam, D, { brk, world, crowd = () => null, life = ()
   // how deep somebody stands in a bush or the hedge on the divider: 0 beside it, 1 in the middle of it
   function leaves(x, z, y = 0) { let k = 0; const l = g.get(Math.floor(x / CASE) * 4096 + Math.floor(z / CASE)); if (l) for (const s of l) if (s[7] && s[7].leaf && s[5] > y + 0.3) k = Math.max(k, 1 - Math.hypot(x - s[0], z - s[1]) / (s[3] + 0.32)); return Math.min(1, k * 1.8); }
   const fix = (boxes, x, y, z, yaw, tag) => { for (const e of boxes) put(place(e, x, y, z, yaw, 1, 1, tag)); };      // something built for good (the petrol pump); with a tag it can be taken away again
-  return { fix, build, join, leave, furnish, strip, shift, step, smash, gather, dyn, own, pushed, leaves };
+  return { fix, build, join, leave, heap, unheap, furnish, strip, shift, step, smash, gather, dyn, own, pushed, leaves };
 }
